@@ -1,0 +1,8 @@
+node_modules/
+dist/
+referencia/
+scripts/import/out/
+.env*
+test-results/
+playwright-report/
+.superpowers/
