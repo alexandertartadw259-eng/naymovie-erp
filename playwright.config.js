@@ -5,7 +5,9 @@ export default defineConfig({
   timeout: 60_000,
   reporter: [['list']],
   use: { baseURL: 'http://localhost:5173/', trace: 'retain-on-failure' },
+  webServer: { command: 'npm run dev', url: 'http://localhost:5173/', reuseExistingServer: true, timeout: 60_000 },
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } } },
+    { name: 'mobile', use: { ...devices['Pixel 7'] }, testMatch: /shell\.spec\.js/ },
   ],
 });

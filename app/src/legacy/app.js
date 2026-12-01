@@ -1,0 +1,1314 @@
+// Telas do ERP migradas do protótipo (expedicao-app.html v11).
+// As regras de negócio vivem em ../domain; este arquivo é a camada de telas, mantida na ordem
+// original do protótipo (cada bloco "vN" ajusta o anterior). Será desmontado por área nas etapas 4–6.
+import { st, fix as fixState, seedState, CO0 } from '../state.js';
+import { esc, nz, fz, smart, subseq } from '../domain/text.js';
+import { DAY, td, fd, hm, isoD, dias, addDays, d8, dmm, dAgo } from '../domain/dates.js';
+import { eqf, ovl, isExt, rk, RESA, kitOf, isMode, units, findU, rawUnit, quar, quarAll, cancS, use, where, preInfo, exByKey } from '../domain/stock.js';
+import { late, rmStatEx, rmStat, sem, busy } from '../domain/status.js';
+import { LV, UR, URC, SLA, urg, poOpen, poSla, unseenPO } from '../domain/urgency.js';
+import { CATS, catOf, docNo } from '../domain/catalog-rules.js';
+import { LOGO1, LOGO2 } from '../pdf/logos.js';
+import { DL } from '../ui/download.js';
+import { lib } from '../ui/libs.js';
+import { DEV_PROFILES } from '../auth-dev.js';
+
+const DATA = st.DATA, EQ = st.EQ, RES = st.RES;
+
+const $=s=>document.querySelector(s);
+const IC={dash:'<rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/>',av:'<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M9 15l2 2 4-4"/>',res:'<path d="M6 3h12v18l-6-4-6 4z"/>',exp:'<path d="M2 6h12v10H2zM14 9h5l3 3v4h-8z"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>',eq:'<path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10"/>',mt:'<path d="M14 6a4 4 0 0 0 5 5l-9 9a2.1 2.1 0 0 1-3-3l9-9a4 4 0 0 0-2-2z"/>',ind:'<circle cx="12" cy="12" r="9"/><path d="M5 5l14 14"/>',chk:'<path d="M4 6l2 2 3-3M4 14l2 2 3-3M13 7h8M13 15h8"/>',chat:'<path d="M4 5h16v11H9l-5 4z"/>',menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>',moon:'<path d="M20 14A8 8 0 0 1 10 4a8 8 0 1 0 10 10z"/>',out:'<path d="M9 21H5V3h4M16 7l5 5-5 5M21 12H9"/>',orc:'<path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h6M9 17h6"/>',cal:'<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/>',po:'<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.5 12h11l2-8H6"/>',rep:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',qr:'<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM20 14v3M14 20h3M20 20v1"/>',key:'<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3"/>',users:'<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6M17 5a3.5 3.5 0 0 1 0 6M22 20c0-3-1.5-5-4-5.5"/>'};
+const ic=k=>`<svg viewBox="0 0 24 24">${IC[k]}</svg>`;
+const PPL=DATA.ppl,KEY='nm-v2',PH=['SEPARACAO','CONFERINDO_SAIDA','EM_CAMPO','CONFERINDO_RETORNO','ENCERRADA'],PL=['Separação','Conferência de saída','Em campo','Conferência de retorno','Encerrada'];
+const MS=['Entrada','Em reparo','Aguardando peça','Concluído'],CH=['Geral','Locação','Expedição','Estoque','Manutenção','Compras'];
+const SF=[['v','Voltagem'],['m','Modos de cor'],['w','Potência (W)'],['t','Temperatura de cor'],['c','Conectividade'],['ip','Classificação IP'],['kg','Peso (kg)']];
+let M=[],P=[],EI={},U=null,view='dash',cx=null,Q='',T='',EXT='a',RF='a',CHN='Geral',PCH='Geral',syncTxt='Só neste aparelho',ref=null,CDB=null,PDB=null,IDB=null,pt,cur={},AV={n:'',a:'',b:'',q:1,s:''},seen=+(localStorage.getItem(KEY+'seen')||0);
+let USERS=[],UTS=0,UREF=null,SES=null,LOCK=false,READY=false,FAIL=0,LOCKT=0;try{SES=localStorage.getItem(KEY+'s')}catch(e){}
+const isG=()=>U&&(U.f=='Gestão'||U.admin);
+function seed(){return seedState()}
+function fix(){fixState(S)}
+function load(){try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}if(!S)S=seed();fix();try{M=JSON.parse(localStorage.getItem(KEY+'m'))||[];P=JSON.parse(localStorage.getItem(KEY+'p'))||[]}catch(e){}
+  try{const t=localStorage.getItem(KEY+'t');if(t)document.documentElement.dataset.theme=t;if(localStorage.getItem(KEY+'c')=='1')document.body.classList.add('col')}catch(e){}}
+function local(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function save(){S.ts=Date.now();local();push()}
+function setSync(t){syncTxt=t;document.querySelectorAll('.sy').forEach(e=>e.textContent=t)}
+function push(){if(!ref)return;clearTimeout(pt);pt=setTimeout(()=>{setSync('Sincronizando…');ref.set({ts:S.ts,state:S}).then(()=>setSync('Sincronizado'),()=>setSync('Falha ao sincronizar'))},600)}
+async function initSync(){
+  try{const db=await claude.use('db');if(!db){setReady();return}
+  ref=db.doc('ops2/state');CDB=db.collection('ops2-chat');PDB=db.collection('ops2-photos');IDB=db.collection('ops2-eqimg');UREF=db.doc('ops2/users');uSync();
+  const to=setTimeout(()=>setSync('Sem conexão com a nuvem'),10000);
+  ref.onSnapshot(snap=>{if(snap.metadata.hasPendingWrites)return;
+    if(!snap.exists){if(snap.metadata.fromCache)return;clearTimeout(to);S.ts=S.ts||Date.now();local();push();return}
+    clearTimeout(to);const r=snap.data();
+    if(r&&r.state&&r.ts>(S.ts||0)){S=r.state;fix();S.ts=r.ts;local();if(!$('#dlg').open)render();setSync('Sincronizado')}
+    else if(r&&r.ts<(S.ts||0))push();else setSync('Sincronizado')},()=>setSync('Sincronização indisponível'));
+  CDB.orderBy('ts','desc').limit(400).onSnapshot(s=>{M=s.docs.map(d=>d.data()).reverse();ml()});
+  PDB.orderBy('ts','desc').limit(300).onSnapshot(s=>{P=s.docs.map(d=>d.data());if($('#dlg').open&&cur.item)itemDlg(cur.item);else if(view=='exd')render()});
+  IDB.orderBy('ts','desc').limit(300).onSnapshot(s=>{EI={};s.docs.map(d=>d.data()).reverse().forEach(o=>EI[o.k]=o.d);if(!$('#dlg').open&&view=='eq')eqRefresh()});
+  }catch(e){}if(!UREF)setReady()}
+function say(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(say.t);say.t=setTimeout(()=>t.classList.remove('on'),2400)}
+function dlg(h){const d=$('#dlg');d.innerHTML=h;if(!d.open)d.showModal()}
+function close_(){$('#dlg').close()}
+$('#dlg').addEventListener('click',e=>{if(e.target.id==='dlg'&&!LOCK)close_()});$('#dlg').addEventListener('cancel',e=>{if(LOCK)e.preventDefault()});
+const me=()=>U?U.n:'Anônimo';
+function ev(eq,txt){S.ev.unshift({ts:Date.now(),eq,txt,by:me()});S.ev=S.ev.slice(0,400)}
+/* derivados */
+const chipS=s=>`<span class="chip ${s=='OK'?'ok':s?'bad':'n'}">${s||'Pendente'}</span>`;
+const phChip=x=>`<span class="chip ${x.phase=='EM_CAMPO'?'wr':x.phase=='ENCERRADA'?'ok':''}">${PL[PH.indexOf(x.phase)]}</span>`;
+const EX=id=>S.ex.find(x=>x.id==id);
+const spec=n=>Object.assign({},DATA.spec[n]||{},S.spec[n]||{});
+const thumb=n=>EI[n]?`<img class="th" src="${EI[n]}" alt="">`:`<div class="th">${esc(eqf(n).t.slice(0,3))}</div>`;
+const bar=(l,v,t,c)=>`<div class="bl"><span title="${esc(l)}">${esc(l)}</span><div class="bt"><i data-w="${t?Math.min(100,Math.round(v/t*100)):0}" style="${c?'background:'+c:''}"></i></div><b>${v}</b></div>`;
+function donut(sg){const C=2*Math.PI*42,t=sg.reduce((a,s)=>a+s.v,0)||1;let acc=0;
+  return `<div class="dn"><svg viewBox="0 0 100 100">${sg.map(s=>{const l=s.v/t*C,o=`<circle cx="50" cy="50" r="42" stroke="${s.c}" stroke-dasharray="0 ${C}" data-d="${l} ${C-l}" stroke-dashoffset="${-acc}"/>`;acc+=l;return o}).join('')}</svg><div class="lg">${sg.map(s=>`<div><i style="background:${s.c}"></i>${s.l} · <b>${s.v}</b></div>`).join('')}</div></div>`}
+function anim(){requestAnimationFrame(()=>setTimeout(()=>{document.querySelectorAll('[data-w]').forEach(e=>e.style.width=e.dataset.w+'%');document.querySelectorAll('circle[data-d]').forEach(e=>e.setAttribute('stroke-dasharray',e.dataset.d));
+  document.querySelectorAll('[data-n]').forEach(e=>{const t=+e.dataset.n,s=e.dataset.s||'',t0=performance.now();(function f(n){const p=Math.min(1,(n-t0)/700);e.textContent=Math.round(t*(1-Math.pow(1-p,3)))+s;if(p<1)requestAnimationFrame(f)})(t0)})},30))}
+const kp=(l,n,s,h,note)=>`<div class="k ${h?'hero':''}"><small>${l}</small><b data-n="${n}" data-s="${s||''}">0</b><em>${note||''}</em></div>`;
+const V={
+adm(){return admView()},cal(){return calView()},po(){return poView()},rep(){return repView()},dash(){return dashView()},bo(){return mtTabs()+boView()},mt(){return mtTabs()+V.mtq()},ind(){return mtTabs()+V.indv()},
+dash_old(){
+  const T0=td(),us=EQ.map(e=>({e,u:use(e.n,T0,T0)})),tot=us.reduce((a,x)=>a+x.u.q,0),H=us.reduce((a,x)=>a+x.u.h,0),Mn=us.reduce((a,x)=>a+x.u.man,0),I=us.reduce((a,x)=>a+x.u.ind,0),F=Math.max(0,tot-H-Mn-I);
+  const act=S.ex.filter(x=>x.phase!='ENCERRADA'),overdue=RESA().filter(r=>r.s=='ALUGADO'&&r.d&&r.d<T0);
+  const types=[...new Set(EQ.map(e=>e.t))].map(t=>{const l=us.filter(x=>x.e.t==t),q=l.reduce((a,x)=>a+x.u.q,0),h=l.reduce((a,x)=>a+x.u.h,0);return{t,q,h,p:q?Math.round(h/q*100):0}}).filter(x=>x.q).sort((a,b)=>b.p-a.p);
+  const cnt={};RES.forEach(r=>{if(r.s!='CANCELADO')cnt[r.eq]=(cnt[r.eq]||0)+r.q});const top=Object.entries(cnt).sort((a,b)=>b[1]-a[1]).slice(0,6);
+  const ph=PH.slice(0,4).map((p,i)=>[PL[i],act.filter(x=>x.phase==p).length]);
+  return `<div class="hd"><div><h1>Painel</h1><div class="sub">Visão de hoje · <span class="sy">${syncTxt}</span></div></div><div><button class="btn" onclick="go('av')">Checar disponibilidade</button> <button class="btn p" onclick="exDlg()">Nova expedição</button></div></div>
+  <div class="kpis">${kp('Ocupação hoje',tot?Math.round(H/tot*100):0,'%',1,H+' de '+tot+' unidades')}${kp('Unidades livres',F,'',0,'disponíveis agora')}${kp('Manutenção + indisp.',Mn+I,'',0,Mn+' reparo · '+I+' indisp.')}${kp('Devoluções vencidas',overdue.length,'',0,'locações com data passada')}</div>
+  <div class="g2"><div class="card h"><h3>Status do estoque</h3>${donut([{l:'Disponível',v:F,c:'#12A37A'},{l:'Alugado/reservado',v:H,c:'#2F5BFF'},{l:'Manutenção',v:Mn,c:'#E09A2B'},{l:'Indisponível',v:I,c:'#D9483B'}])}</div>
+  <div class="card h"><h3>Ocupação por tipo</h3>${types.slice(0,7).map(x=>bar(x.t,x.p,100)).join('').replace(/<b>(\d+)<\/b>/g,'<b>$1%</b>')}</div></div>
+  <div class="g2"><div class="card h"><h3>Equipamentos mais locados</h3>${top.map(x=>bar(x[0],x[1],top[0][1])).join('')}</div>
+  <div class="card h"><h3>Expedições por fase (${act.length} ativas)</h3>${ph.map(x=>bar(x[0],x[1],Math.max(1,act.length),'#12A37A')).join('')}${act.slice(0,4).map(exRow).join('')}</div></div>
+  <div class="g2"><div class="card h"><h3>Atenção: devoluções vencidas</h3>${overdue.slice(0,6).map(r=>`<div class="row"><div class="m"><b>${esc(r.eq)}</b><span>${esc(r.job)} · RM ${esc(r.rm)} · devolver em ${fd(r.d)}</span></div><span class="chip bad">${r.q} un</span></div>`).join('')||'<div class="empty">Nenhuma pendência.</div>'}</div>
+  <div class="card h"><h3>Últimas movimentações</h3>${S.ev.slice(0,6).map(e=>`<div class="row"><div class="m"><b>${esc(e.txt)}</b><span>${esc(e.eq)} · ${esc(e.by)} · ${hm(e.ts)}</span></div></div>`).join('')}</div></div>`},
+av(){
+  return `<div class="hd"><div><h1>Disponibilidade</h1><div class="sub">Varredura por período: onde está e se haverá equipamento</div></div></div>
+  <div class="card"><div class="g3"><div><label>Cliente / job</label><input value="${esc(AV.n)}" oninput="AV.n=this.value"></div><div><label>Quantidade</label><input type="number" min="1" value="${AV.q}" oninput="AV.q=Math.max(1,+this.value||1);avl()"></div>
+  <div><label>Data de carregamento</label><input type="date" value="${AV.a}" onchange="AV.a=this.value;avl()"></div><div><label>Data de devolução</label><input type="date" value="${AV.b}" onchange="AV.b=this.value;avl()"></div></div>
+  <label>Equipamento</label><input placeholder="Buscar por nome ou patrimônio" value="${esc(AV.s)}" oninput="AV.s=this.value.toLowerCase();avl()"></div>
+  <div class="card" id="avl">${avRows()}</div>`},
+res(){
+  const f={a:['ALUGADO','RESERVADO'],p:['PRÉ-RESERVA'],d:['DEVOLVIDO']}[RF],L=RESA().filter(r=>f.includes(r.s)&&(!Q||(r.eq+r.job+r.rm).toLowerCase().includes(Q))).sort((a,b)=>(b.c||'').localeCompare(a.c||''));
+  return `<div class="hd"><div><h1>Reservas</h1><div class="sub">${L.length} registros</div></div><button class="btn p" onclick="resDlg()">Nova reserva</button></div>
+  <div class="tabs">${[['a','Alugadas / reservadas'],['p','Pré-reservas'],['d','Devolvidas']].map(t=>`<button class="${RF==t[0]?'on':''}" onclick="RF='${t[0]}';render()">${t[1]}</button>`).join('')}</div>
+  <div class="f"><input placeholder="Buscar equipamento, job ou RM" value="${esc(Q)}" oninput="Q=this.value.toLowerCase();$('#rl').innerHTML=resRows()"></div><div class="card" id="rl">${resRows()}</div>`},
+exp(){
+  const L=S.ex.filter(x=>(x.phase!='ENCERRADA')==(EXT=='a'));
+  return `<div class="hd"><div><h1>Expedição</h1><div class="sub">Saída e retorno por RM</div></div><button class="btn p" onclick="exDlg()">Nova expedição</button></div>
+  <div class="tabs"><button class="${EXT=='a'?'on':''}" onclick="EXT='a';render()">Ativas</button><button class="${EXT=='e'?'on':''}" onclick="EXT='e';render()">Encerradas</button></div>
+  <div class="card">${L.map(exRow).join('')||'<div class="empty">Nada por aqui.</div>'}</div>`},
+exd(){
+  const x=EX(cx);if(!x){view='exp';return V.exp()}
+  const i=PH.indexOf(x.phase),nx=PL[i+1],can=['SEPARACAO','CONFERINDO_SAIDA'].includes(x.phase);
+  return `<div class="hd"><div><h1>RM ${esc(x.rm)}</h1><div class="sub">${esc(x.job)} · ${esc(x.cli)} · saída ${fd(x.sp)} · retorno ${fd(x.rp)}</div></div><button class="btn" onclick="go('exp')">Voltar</button></div>
+  <div class="card"><div class="steps">${PL.map((p,k)=>`<span class="chip ${k==i?'wr':k<i?'ok':'n'}">${p}</span>`).join('')}</div>
+  ${x.ret_by?`<div class="sub">Retirou: ${esc(x.ret_by)} (${esc(x.ret_doc)})</div>`:''}${x.dev_by?`<div class="sub">Devolveu: ${esc(x.dev_by)} (${esc(x.dev_doc)})</div>`:''}
+  <div class="act" style="justify-content:flex-start">${can?`<button class="btn s" onclick="itemAdd()">Adicionar item</button><button class="btn s" onclick="scanDlg(1)">Escanear QR</button>`:''}${i<4?`<button class="btn p s" onclick="advance()">Avançar para ${nx}</button>`:''}</div></div>
+  <div class="card"><h3>Itens (${x.items.length})</h3>${x.items.map(t=>`<div class="row c" onclick="itemDlg(${t.id})">${thumb(t.eq)}<div class="m"><b>${t.qty}× ${nm(t.eq)}</b><span>${t.unit?'Série '+(esc((rawUnit(t.unit)||{}).sn)||'pendente'):'Patrimônio '+(esc(eqf(t.eq).p)||'—')} ${t.os_o?'· '+esc(t.os_o):''}</span></div>${chipS(t.es)}${chipS(t.er)}<span class="chip n">${P.filter(p=>p.item==t.id&&p.ex==x.id).length} fotos</span></div>`).join('')||'<div class="empty">Adicione os equipamentos desta saída.</div>'}</div>
+  <div class="card"><h3>Chat desta expedição</h3>${chatBox('RM '+x.rm,'x')}</div>`},
+eq(){
+  return `<div class="hd"><div><h1>Equipamentos</h1><div class="sub">${EQ.length} modelos · fotos, ficha técnica e rastreabilidade</div></div>${quarAll().length?`<button class="btn" onclick="quarDlg()">Aguardando conferência (${quarAll().length})</button>`:''}</div>
+  <div class="f"><input placeholder="Buscar nome ou patrimônio" value="${esc(Q)}" oninput="Q=this.value.toLowerCase();eqRefresh()"><select onchange="T=this.value;eqRefresh()"><option value="">Todos os tipos</option>${[...new Set(EQ.map(e=>e.t))].map(t=>`<option ${t==T?'selected':''}>${t}</option>`).join('')}</select></div>
+  <div class="card" id="eql">${eqRows()}</div>`},
+mtq(){
+  const L=S.mt.filter(m=>(m.st!='Concluído')==(EXT=='a'));
+  return `<div class="hd"><div><h1>Manutenção</h1><div class="sub">Defeitos, reparos e peças</div></div><button class="btn p" onclick="mtDlg()">Registrar entrada</button></div>
+  <div class="tabs"><button class="${EXT=='a'?'on':''}" onclick="EXT='a';render()">Abertas</button><button class="${EXT=='e'?'on':''}" onclick="EXT='e';render()">Concluídas</button></div>
+  <div class="card">${L.map(m=>`<div class="row">${thumb(m.eq)}<div class="m"><b>${m.qty}× ${nm(m.eq)}</b><span>${esc(m.obs)||'Sem observação'} · entrada ${fd(m.ent)}${m.rm?' · RM '+esc(m.rm):''}${m.st!='Concluído'?' · '+urg(m.eq,m.ent||td()).txt:''}</span></div><button class="btn s" onclick="poNew(${EQ.findIndex(e=>e.n==m.eq)})">Pedir peça</button><select style="width:auto" onchange="mtSet(${m.id},this.value)">${MS.map(s=>`<option ${s==m.st?'selected':''}>${s}</option>`).join('')}</select></div>`).join('')||'<div class="empty">Nenhum item.</div>'}</div>`},
+indv(){
+  return `<div class="hd"><div><h1>Indisponíveis</h1><div class="sub">Perda, guardados e retirados da locação</div></div><button class="btn p" onclick="indDlg()">Registrar</button></div>
+  <div class="card">${S.ind.map((m,i)=>`<div class="row">${thumb(m.eq)}<div class="m"><b>${m.q||1}× ${esc(m.eq)}</b><span>${esc(m.motivo)||'—'} · ${esc(m.local)||'sem local'} · desde ${fd(m.ent)}</span></div><button class="btn s" onclick="indDel(${i})">Liberar</button></div>`).join('')||'<div class="empty">Nenhum equipamento indisponível.</div>'}</div>`},
+chk(){
+  const d=new Date(),wk=new Date(d);wk.setDate(d.getDate()-((d.getDay()+6)%7));const ks={'Diário':td(),'Semanal':wk.toISOString().slice(0,10),'Mensal':td().slice(0,7)};
+  return `<div class="hd"><div><h1>Checklists</h1><div class="sub">Rotina operacional</div></div></div><div class="g2">${Object.keys(DATA.chk).map(p=>{const L=DATA.chk[p],k=p+ks[p],dn=S.chk[k]||{},c=L.filter((_,i)=>dn[i]).length;
+  return `<div class="card h"><h3>${p} · ${c}/${L.length}</h3><div class="bt" style="margin-bottom:8px"><i data-w="${Math.round(c/L.length*100)}" style="background:#12A37A"></i></div>${L.map((t,i)=>`<label class="row" style="margin:0;cursor:pointer;color:var(--ink);font-size:14px"><input type="checkbox" style="width:auto" ${dn[i]?'checked':''} onchange="chkSet('${k}',${i},this.checked)"> <span style="${dn[i]?'text-decoration:line-through;color:var(--mut)':''}">${esc(t)}</span></label>`).join('')}</div>`}).join('')}</div>`},
+chat(){return `<div class="hd"><div><h1>Chat</h1><div class="sub">Todos os setores, no mesmo lugar</div></div></div>
+  <div class="tabs">${CH.map(c=>`<button class="${c==CHN?'on':''}" onclick="CHN='${c}';render()">${c}</button>`).join('')}</div><div class="card">${chatBox(CHN,'g')}</div>`}
+};
+function exRow(x){return `<div class="row c" onclick="openEx('${x.id}')"><div class="m"><b>RM ${esc(x.rm)} · ${esc(x.job)}</b><span>${esc(x.cli)} · ${fd(x.sp)} → ${fd(x.rp)} · ${x.items.length} itens</span></div>${late(x)?'<span class="chip bad">Atrasado</span>':''}${phChip(x)}</div>`}
+function eqList(){return EQ.filter(e=>(!T||e.t==T)&&(!Q||e.n.toLowerCase().includes(Q)||String(e.p).includes(Q)))}
+function eqRows(){const L=eqList();return L.slice(0,60).map(e=>{const u=use(e.n,td(),td());return `<div class="row c" onclick="eqDlg(${EQ.indexOf(e)})">${thumb(e.n)}<div class="m"><b>${nm(e.n)}</b><span>Patrimônio ${esc(e.p)||'—'} · ${esc(e.t)}${isMode(e.n)?' · por unidade':''}</span></div><span class="chip ${u.free<=0?'bad':'ok'}">${u.free} de ${e.q}</span></div>`}).join('')||'<div class="empty">Nenhum equipamento encontrado.</div>'}
+function eqRefresh(){$('#eql').innerHTML=eqRows()}
+function avRows(){
+  const a=AV.a||td(),b=AV.b||a,per=AV.a&&AV.b;
+  if(per&&b<a)return '<div class="empty">A devolução precisa ser depois do carregamento.</div>';
+  const L=EQ.filter(e=>!AV.s||e.n.toLowerCase().includes(AV.s)||String(e.p).includes(AV.s)).map(e=>({e,u:use(e.n,a,b)}));
+  L.sort((x,y)=>(y.u.free>=AV.q)-(x.u.free>=AV.q)||y.u.free-x.u.free);
+  return `<div class="sub" style="margin-bottom:6px">${per?'Período '+fd(a)+' → '+fd(b):'Sem datas: mostrando a situação de hoje'} · pedido: ${AV.q} un</div>`+L.slice(0,50).map(({e,u})=>`<div class="row c" onclick="avDlg(${EQ.indexOf(e)})">${thumb(e.n)}<div class="m"><b>${nm(e.n)}</b><span>${esc(where(e.n))}</span></div>${u.sf?`<span class="chip n">${u.sf} pré-res.</span>`:''}<span class="chip ${u.free>=AV.q?'ok':'bad'}">${u.free>=AV.q?'Disponível':'Indisponível'} · ${u.free}/${u.q}</span></div>`).join('')}
+function avl(){$('#avl').innerHTML=avRows()}
+function avDlg(i){const e=EQ[i],a=AV.a||td(),b=AV.b||a,u=use(e.n,a,b),ok=u.free>=AV.q;
+  dlg(`<h2>${esc(e.n)}</h2><div class="sub">Patrimônio ${esc(e.p)||'—'} · ${esc(e.t)}</div>
+  <div class="steps" style="margin-top:10px"><span class="chip ${ok?'ok':'bad'}">${ok?'Atende o pedido de '+AV.q:'Faltam '+(AV.q-u.free)}</span><span class="chip n">Estoque ${u.q}</span><span class="chip wr">Alugado ${u.h}</span><span class="chip bad">Manut./indisp. ${u.man+u.ind}</span></div>
+  <label>Onde está hoje</label><div class="sub">${esc(where(e.n))}</div>
+  <label>Conflitos no período (${fd(a)} → ${fd(b)})</label>${u.hard.concat(u.soft).map(r=>`<div class="sub">${r.q}× · ${esc(r.job)} · RM ${esc(r.rm)} · ${fd(r.c)} → ${fd(r.d)} · ${r.s}</div>`).join('')||'<div class="sub">Nenhum</div>'}
+  <div class="act"><button class="btn" onclick="close_()">Fechar</button>${!ok?`<button class="btn" onclick="demAdd(${i})">Registrar pedido não atendido</button>`:''}${ok&&AV.a&&AV.b&&AV.n?`<button class="btn p" onclick="avRes(${i})">Reservar para ${esc(AV.n)}</button>`:''}</div>${ok&&!(AV.a&&AV.b&&AV.n)?'<div class="sub" style="text-align:right;margin-top:6px">Preencha nome e datas para reservar.</div>':''}`)}
+function avRes(i){const e=EQ[i];S.res.push({s:'RESERVADO',rm:'',job:AV.n,v:me(),eq:e.n,q:AV.q,c:AV.a,d:AV.b});ev(e.n,'Reservado '+AV.q+' un para '+AV.n);save();close_();avl();say('Reserva criada')}
+function resAdd(){const j=$('#rj').value.trim(),c=$('#rc').value,d=$('#rd').value;if(!j||!c||!d){say('Informe job e as duas datas');return}
+  const n=$('#re').value,q=Math.max(1,+$('#rq').value||1),s=$('#rs').value,u=use(n,c,d);if(s!='PRÉ-RESERVA'&&u.free<q){say('Só há '+Math.max(0,u.free)+' disponível no período');return}
+  S.res.push({s,rm:$('#rr').value.trim(),job:j,v:me(),eq:n,q,c,d});ev(n,s+' de '+q+' un · '+j);save();close_();render();say('Reserva salva')}
+const NAV=[['dash','Painel','dash'],['cal','Calendário','cal'],['av','Disponibilidade','av'],['res','Reservas','res'],['exp','Expedição','exp'],['eq','Equipamentos','eq'],['mt','Manutenção','mt'],['po','Compras','po'],['chk','Checklists','chk'],['rep','Relatório','rep'],['chat','Chat','chat'],['adm','Administração','users']];
+function render(){
+  if(!U)return;if(!allow(view=='exd'?'exp':(view=='bo'||view=='ind')?'mt':view=='orcd'?'orc':view))view='dash';
+  const v=view=='exd'?'exp':(view=='bo'||view=='ind')?'mt':view=='orcd'?'orc':view;
+  $('#nav').innerHTML=`<div class="logo"><i></i><span>Naymovie</span></div>`+NAV.filter(n=>allow(n[0])).map(n=>`<button class="nb ${v==n[0]?'on':''}" onclick="go('${n[0]}')" title="${n[1]}">${ic(n[2])}<span>${n[1]}</span></button>`).join('')+`<div class="foot"><span class="sy">${syncTxt}</span></div>`;
+  const dk=document.documentElement.dataset.theme?document.documentElement.dataset.theme=='dark':matchMedia('(prefers-color-scheme:dark)').matches;
+  $('#top').innerHTML=`<button class="ib" onclick="menuT()" aria-label="Menu">${ic('menu')}</button><div class="who"><span>${esc(me())} · ${esc(U?U.f:'')}</span><button class="ib" onclick="scanDlg(0)" title="Escanear QR" aria-label="Escanear QR">${ic('qr')}</button><button class="ib" onclick="pwDlg()" title="Alterar minha senha" aria-label="Alterar minha senha">${ic('key')}</button><button class="ib" onclick="theme()" aria-label="Alternar tema">${ic(dk?'sun':'moon')}</button><button class="ib" onclick="logout()" title="Sair da conta" aria-label="Sair da conta">${ic('out')}</button></div>`;
+  $('#v').innerHTML=V[view]();ml();anim();fab()}
+function go(v){view=v;EXT='a';Q='';document.body.classList.remove('open');render();scrollTo(0,0)}
+function openEx(id){cx=id;view='exd';render();scrollTo(0,0)}
+function menuT(){if(innerWidth<=820)document.body.classList.toggle('open');else{document.body.classList.toggle('col');try{localStorage.setItem(KEY+'c',document.body.classList.contains('col')?'1':'0')}catch(e){}}}
+function theme(){const r=document.documentElement,d=r.dataset.theme?r.dataset.theme=='dark':matchMedia('(prefers-color-scheme:dark)').matches;r.dataset.theme=d?'light':'dark';try{localStorage.setItem(KEY+'t',r.dataset.theme)}catch(e){}render()}
+function whoDlg(){dlg(`<h2>Quem está usando?</h2><label>Seu nome</label><select id="w">${PPL.map((p,i)=>`<option value="${i}">${esc(p.n)} · ${esc(p.f)}</option>`).join('')}</select><div class="act"><button class="btn p" onclick="setU()">Entrar</button></div>`)}
+function setU(){U=PPL[+$('#w').value];try{localStorage.setItem(KEY+'u',JSON.stringify(U))}catch(e){}PCH=({'Locação':'Locação','Expedição':'Expedição','Estoque':'Estoque','Manutenção':'Manutenção'})[U.f]||'Geral';close_();render();say('Olá, '+U.n)}
+function chkSet(k,i,v){S.chk[k]=S.chk[k]||{};S.chk[k][i]=v;save();render()}
+/* expedição */
+function exDlg(){dlg(`<h2>Nova expedição</h2><label>RM</label><input id="rm" inputmode="numeric"><label>Job / projeto</label><input id="jb"><label>Cliente ou vendedor</label><input id="cl"><div class="g3"><div><label>Saída prevista</label><input id="sp" type="date" value="${td()}"></div><div><label>Retorno previsto</label><input id="rp" type="date"></div></div><div class="act"><button class="btn" onclick="close_()">Cancelar</button><button class="btn p" onclick="exAdd()">Criar expedição</button></div>`)}
+function exAdd(){const rm=$('#rm').value.trim(),jb=$('#jb').value.trim();if(!rm||!jb){say('Informe RM e job');return}
+  const x={id:'EXP-'+Date.now(),rm,job:jb,cli:$('#cl').value.trim(),sp:$('#sp').value,rp:$('#rp').value,phase:'SEPARACAO',items:[]};
+  S.ex.unshift(x);ev('RM '+rm,'Expedição criada');save();close_();openEx(x.id);say('Expedição criada')}
+function itemAdd_old(){const x=EX(cx);dlg(`<h2>Adicionar item</h2><label>Equipamento</label><select id="ie">${EQ.map(e=>`<option value="${esc(e.n)}">${esc(e.n)} (${Math.max(0,use(e.n,x.sp||td(),x.rp||x.sp||td()).free)} disp.)</option>`).join('')}</select><label>Quantidade</label><input id="iq" type="number" min="1" value="1"><div class="act"><button class="btn" onclick="close_()">Cancelar</button><button class="btn p" onclick="itemSave()">Adicionar</button></div>`)}
+function itemSave_old(){const x=EX(cx),n=$('#ie').value,q=Math.max(1,+$('#iq').value||1),d=use(n,x.sp||td(),x.rp||x.sp||td()).free;
+  if(q>d){say('Só há '+Math.max(0,d)+' disponível de '+n);return}
+  x.items.push({id:Date.now(),eq:n,qty:q,es:'',er:'',os_o:'',or_o:''});ev(n,q+' un separada(s) para RM '+x.rm);save();close_();render();say('Item adicionado')}
+function itemDlg_old(id){cur={item:id};const x=EX(cx),t=x.items.find(i=>i.id==id),out=['SEPARACAO','CONFERINDO_SAIDA'].includes(x.phase),k=out?'saida':'retorno',v=out?t.es:t.er,o=out?t.os_o:t.or_o;
+  dlg(`<h2>${t.qty}× ${esc(t.eq)}</h2><div class="sub">Patrimônio ${esc(eqf(t.eq).p)||'—'} · ${out?'conferência de saída':'conferência de retorno'}</div>
+  <label>Estado</label><select id="st">${['','OK','Avaria','Falta peça'].map(s=>`<option ${s==v?'selected':''} value="${s}">${s||'Selecione'}</option>`).join('')}</select>
+  <label>Observação</label><textarea id="ob">${esc(o)}</textarea>
+  <label>Fotos (${k})</label><input type="file" accept="image/*" capture="environment" onchange="addPhoto(${id},'${k}',this)">
+  <div class="ph">${P.filter(p=>p.item==id&&p.ex==x.id).map(p=>`<img src="${p.d}" alt="${p.kind}" onclick="window.open(this.src)">`).join('')}</div>
+  <div class="act"><button class="btn" onclick="close_()">Fechar</button><button class="btn p" onclick="itemOk(${id},${out})">Salvar conferência</button></div>`)}
+function itemOk_old(id,out){const x=EX(cx),t=x.items.find(i=>i.id==id),s=$('#st').value,o=$('#ob').value.trim();
+  if(out){t.es=s;t.os_o=o}else{t.er=s;t.or_o=o}
+  ev(t.eq,(out?'Saída':'Retorno')+' conferido: '+(s||'pendente')+(o?' · '+o:'')+' (RM '+x.rm+')');save();close_();render();say('Conferência salva')}
+function shrink(f,m,q){return new Promise(r=>{const rd=new FileReader();rd.onload=()=>{const i=new Image();i.onload=()=>{const k=Math.min(1,m/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);r(c.toDataURL('image/jpeg',q))};i.src=rd.result};rd.readAsDataURL(f)})}
+async function addPhoto_old(id,k,inp){const f=inp.files[0];if(!f)return;say('Enviando foto…');const d=await shrink(f,720,.6),o={ex:cx,item:id,kind:k,d,by:me(),ts:Date.now()};
+  if(PDB){try{await PDB.add(o)}catch(e){say('Falha ao enviar foto');return}}else{P.push(o);try{localStorage.setItem(KEY+'p',JSON.stringify(P))}catch(e){}itemDlg(id)}
+  const x=EX(cx),t=x.items.find(i=>i.id==id);ev(t.eq,'Foto de '+k+' adicionada (RM '+x.rm+')');save();say('Foto salva')}
+function advance(){const x=EX(cx),i=PH.indexOf(x.phase);
+  if(x.phase=='SEPARACAO'&&!x.items.length){say('Adicione ao menos um item');return}
+  if(x.phase=='CONFERINDO_SAIDA'){if(x.items.some(t=>!t.es)){say('Confira o estado de saída de todos os itens');return}return pessoaDlg('Quem está retirando?','ret')}
+  if(x.phase=='EM_CAMPO')return pessoaDlg('Quem está devolvendo?','dev');
+  if(x.phase=='CONFERINDO_RETORNO'){if(x.items.some(t=>!t.er)){say('Confira o estado de retorno de todos os itens');return}
+    x.items.forEach(t=>retItem(x,t))}
+  x.phase=PH[i+1];ev('RM '+x.rm,'Fase: '+PL[i+1]);save();render();say(PL[i+1])}
+function pessoaDlg(t,k){dlg(`<h2>${t}</h2><label>Nome</label><input id="pn"><label>Documento</label><input id="pd"><div class="act"><button class="btn" onclick="close_()">Cancelar</button><button class="btn p" onclick="pessoa('${k}')">Confirmar</button></div>`)}
+function pessoa(k){const n=$('#pn').value.trim(),d=$('#pd').value.trim();if(!n||!d){say('Informe nome e documento');return}
+  const x=EX(cx);x[k+'_by']=n;x[k+'_doc']=d;x.phase=k=='ret'?'EM_CAMPO':'CONFERINDO_RETORNO';ev('RM '+x.rm,(k=='ret'?'Saída liberada para ':'Retorno trazido por ')+n);save();close_();render();say('Fase atualizada')}
+/* equipamento: foto, ficha, rastreabilidade */
+function trace(n){const L=[];
+  RESA().filter(r=>r.eq==n&&r.c).forEach(r=>L.push({d:r.c,t:`Reserva · ${r.s} · ${r.job} (RM ${r.rm||'—'}) · ${fd(r.c)} → ${fd(r.d)}`}));
+  DATA.bo.filter(b=>b.eq==n).forEach(b=>L.push({d:b.ent||'',t:`Manutenção · ${b.obsE||''} ${b.obsR?'· '+b.obsR:''}${b.sai?' · saída '+fd(b.sai):''}`}));
+  S.mt.filter(m=>m.eq==n).forEach(m=>L.push({d:m.ent||'',t:`Manutenção atual · ${m.st} · ${m.obs||''}`}));
+  S.ind.filter(m=>m.eq==n).forEach(m=>L.push({d:m.ent||'',t:`Indisponível · ${m.motivo||''} ${m.local?'· '+m.local:''}`}));
+  S.ev.filter(v=>v.eq==n).forEach(v=>L.push({d:new Date(v.ts).toISOString().slice(0,10),t:`${v.txt} · ${v.by}`}));
+  return L.sort((a,b)=>b.d.localeCompare(a.d)).slice(0,14)}
+function eqDlg(i){const e=EQ[i],n=e.n,u=use(n,td(),td()),sp=spec(n);cur={eq:i};
+  dlg(`<h2>${nm(n)}</h2><div class="sub">Patrimônio ${esc(e.p)||'—'} · ${esc(e.t)}</div>
+  ${EI[n]?`<img class="hero-img" src="${EI[n]}" alt="">`:`<div class="hero-img th" style="width:100%;height:90px;margin-top:8px">Sem imagem</div>`}
+  <input type="file" accept="image/*" onchange="setImg(${i},this)">
+  <div class="steps" style="margin-top:10px"><span class="chip ok">Livre ${Math.max(0,u.free)}</span><span class="chip wr">Alugado ${u.h}</span><span class="chip bad">Manut./indisp. ${u.man+u.ind}</span><span class="chip n">Total ${e.q}</span></div>
+  <div class="sub">${esc(where(n))}</div>
+  ${eqExtra(i)}<label style="margin-top:14px;color:var(--ink)">Ficha técnica</label><div class="g3">${SF.map(f=>`<div><label>${f[1]}</label><input id="sf_${f[0]}" value="${esc(sp[f[0]]||'')}"></div>`).join('')}</div>
+  <label style="margin-top:14px;color:var(--ink)">Rastreabilidade</label><div class="tl">${trace(n).map(x=>`<div><b>${fd(x.d)}</b> · ${esc(x.t)}</div>`).join('')||'<div>Sem histórico</div>'}</div>
+  <div class="act"><button class="btn" onclick="close_()">Fechar</button><button class="btn p" onclick="specSave(${i})">Salvar ficha</button></div>`)}
+function specSave(i){const n=EQ[i].n;S.spec[n]={};SF.forEach(f=>S.spec[n][f[0]]=$('#sf_'+f[0]).value.trim());ev(n,'Ficha técnica atualizada');save();close_();say('Ficha salva')}
+async function setImg(i,inp){const f=inp.files[0];if(!f)return;const n=EQ[i].n;say('Enviando imagem…');const d=await shrink(f,640,.7);
+  if(IDB){try{await IDB.add({k:n,d,ts:Date.now()})}catch(e){say('Falha ao enviar');return}}else EI[n]=d;eqDlg(i);say('Imagem salva')}
+/* manutenção e indisponíveis */
+function mtDlg(){dlg(`<h2>Registrar entrada</h2><label>Equipamento</label><select id="me">${EQ.map(e=>`<option value="${esc(e.n)}">${esc(e.n)}</option>`).join('')}</select><label>Quantidade</label><input id="mq" type="number" min="1" value="1"><label>O que aconteceu?</label><textarea id="mo"></textarea><div class="act"><button class="btn" onclick="close_()">Cancelar</button><button class="btn p" onclick="mtAdd()">Registrar</button></div>`)}
+function mtAdd(){const n=$('#me').value;S.mt.unshift({id:Date.now(),eq:n,qty:Math.max(1,+$('#mq').value||1),obs:$('#mo').value.trim(),st:'Entrada',ent:td(),rm:''});ev(n,'Entrada em manutenção');save();close_();render();say('Registrado')}
+function mtSet(id,s){const m=S.mt.find(m=>m.id==id);m.st=s;if(m.bo){const b=S.bo.find(x=>x.id==m.bo);if(b&&s=='Concluído'&&['Aberto','Em manutenção'].includes(b.st)){b.st='Reparado';b.hist.unshift({ts:Date.now(),st:'Reparado',by:me()})}else if(b&&s=='Em reparo'&&b.st=='Aberto'){b.st='Em manutenção';b.hist.unshift({ts:Date.now(),st:'Em manutenção',by:me()})}}ev(m.eq,'Manutenção: '+s);save();render();say(s)}
+function indDlg(){dlg(`<h2>Registrar indisponível</h2><label>Equipamento</label><select id="ne">${EQ.map(e=>`<option value="${esc(e.n)}">${esc(e.n)}</option>`).join('')}</select><div class="g3"><div><label>Quantidade</label><input id="nq" type="number" min="1" value="1"></div><div><label>Local</label><input id="nl"></div></div><label>Motivo</label><input id="nm"><div class="act"><button class="btn" onclick="close_()">Cancelar</button><button class="btn p" onclick="indAdd()">Registrar</button></div>`)}
+function indAdd(){const n=$('#ne').value;S.ind.unshift({eq:n,q:Math.max(1,+$('#nq').value||1),motivo:$('#nm').value.trim(),local:$('#nl').value.trim(),ent:td()});ev(n,'Marcado como indisponível');save();close_();render();say('Registrado')}
+function indDel(i){const m=S.ind.splice(i,1)[0];ev(m.eq,'Liberado da indisponibilidade');save();render();say('Liberado')}
+/* chat */
+function msgsHtml(ch){const L=M.filter(m=>m.ch==ch);return L.map(m=>`<div class="mb ${m.by==me()?'me':''}"><small>${esc(m.by)} · ${esc(m.f||'')} · ${hm(m.ts)}</small>${esc(m.t)}</div>`).join('')||'<div class="empty">Sem mensagens.</div>'}
+function chatBox(ch,s){return `<div class="chat"><div class="ml" data-ch="${esc(ch)}">${msgsHtml(ch)}</div><div class="cin"><input id="cm${s}" placeholder="Mensagem para ${esc(ch)}" onkeydown="if(event.key=='Enter')send('${esc(ch)}','${s}')"><button class="btn p" onclick="send('${esc(ch)}','${s}')">Enviar</button></div></div>`}
+function ml(){document.querySelectorAll('.ml').forEach(e=>{e.innerHTML=msgsHtml(e.dataset.ch);e.scrollTop=e.scrollHeight});badge()}
+function send(ch,s){const i=$('#cm'+s),t=i.value.trim();if(!t)return;const m={ch,t,by:me(),f:U?U.f:'',ts:Date.now()};i.value='';
+  if(CDB)CDB.add(m).catch(()=>say('Falha ao enviar'));else{M.push(m);try{localStorage.setItem(KEY+'m',JSON.stringify(M))}catch(e){}ml()}}
+function fab(){const f=$('#fab');f.hidden=isG();if(isG())return;$('#fb').innerHTML=ic('chat')+'<b id="bg" hidden></b>';$('#fp').innerHTML=`<select style="margin-bottom:8px" onchange="PCH=this.value;fab();fabT(1)">${CH.map(c=>`<option ${c==PCH?'selected':''}>${c}</option>`).join('')}</select>${chatBox(PCH,'p')}`;badge()}
+function fabT(k){const f=$('#fab');if(k)f.classList.add('o');else f.classList.toggle('o');if(f.classList.contains('o')){seen=Date.now();try{localStorage.setItem(KEY+'seen',seen)}catch(e){}ml()}}
+function badge(){const b=$('#bg');if(!b)return;const n=$('#fab').classList.contains('o')?0:M.filter(m=>m.ts>seen&&m.by!=me()).length;b.hidden=!n;b.textContent=n}
+/* usuários, senhas e acesso */
+const TABS=NAV.map(n=>[n[0],n[1]]).filter(n=>n[0]!='chat'&&n[0]!='adm'&&n[0]!='dash'),FUN=['Gestão','Locação','Expedição','Estoque','Manutenção','Compras','Diretoria','Financeiro','Comercial','Outro'];
+let allow=id=>{if(!U)return false;if(id=='dash')return true;if(id=='chat')return isG();if(id=='adm')return !!U.admin;if(id=='rep')return isG();return U.admin||!U.tabs||U.tabs.includes(id)};
+async function hash(p,s){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s+':'+p));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+const rnd=()=>[...crypto.getRandomValues(new Uint8Array(8))].map(x=>x.toString(16).padStart(2,'0')).join('');
+async function mkUser(u,n,f,admin,pw,must,tabs){const s=rnd();return{u:u.toLowerCase(),n,f,admin:!!admin,s,h:await hash(pw,s),must:!!must,on:true,tabs:tabs||null}}
+function uLocal(){try{localStorage.setItem(KEY+'us',JSON.stringify({l:USERS,t:UTS}))}catch(e){}}
+function uSave(){UTS=Date.now();uLocal();if(UREF)UREF.set({t:UTS,l:USERS}).catch(()=>say('Falha ao sincronizar usuários'))}
+function uSync(){UREF.onSnapshot(s=>{if(s.metadata.hasPendingWrites)return;
+  if(!s.exists){if(s.metadata.fromCache)return;UTS=Date.now();uLocal();UREF.set({t:UTS,l:USERS});setReady();return}
+  const r=s.data();if(r.t>UTS){USERS=r.l;UTS=r.t;uLocal();chkSes()}else if(r.t<UTS)UREF.set({t:UTS,l:USERS});setReady()})}
+async function loadUsers(){try{const r=JSON.parse(localStorage.getItem(KEY+'us'));USERS=r.l;UTS=r.t}catch(e){}
+  if(!USERS.length){USERS=[await mkUser('admin','Administrador','Gestão',true,'admin123',true)];UTS=0;uLocal()}}
+function setReady(){if(READY)return;READY=true;if(!U&&!$('#lg').hidden)lgView()}
+function chkSes(){const u=USERS.find(x=>x.u==SES&&x.on);
+  if(u){const first=!U;U={u:u.u,n:u.n,f:u.f,admin:u.admin,tabs:u.tabs,must:u.must};if(first)start();else if(!$('#dlg').open)render()}
+  else if(U)logout()}
+function start(){$('#lg').hidden=true;document.body.style.overflow='';PCH=({'Locação':'Locação','Expedição':'Expedição','Estoque':'Estoque','Manutenção':'Manutenção'})[U.f]||'Geral';render();if(U.must)pwDlg(true)}
+function lgView(){const l=$('#lg');l.hidden=false;document.body.style.overflow='hidden';
+  l.innerHTML=`<div class="lc"><div class="logo" style="padding:0"><i></i><span>Naymovie</span></div><h2>Entrar</h2><div class="sub">Controle de equipamentos</div>
+  <label>Login</label><input id="lu" autocomplete="username" autocapitalize="none"><label>Senha</label><input id="lp" type="password" autocomplete="current-password" onkeydown="if(event.key=='Enter')doLogin()">
+  <div id="le">${READY?'':'Conectando…'}</div><button class="btn p" style="width:100%;margin-top:8px" onclick="doLogin()">Entrar</button></div>`;setTimeout(()=>{const e=$('#lu');if(e)e.focus()},50)}
+async function doLogin(){if(!READY){say('Conectando… aguarde um instante');return}
+  if(Date.now()<LOCKT){$('#le').textContent='Muitas tentativas. Aguarde alguns segundos.';return}
+  const u=USERS.find(x=>x.u==$('#lu').value.trim().toLowerCase()),p=$('#lp').value;
+  if(!u||!u.on||(await hash(p,u.s))!==u.h){FAIL++;if(FAIL>=5){LOCKT=Date.now()+30000;FAIL=0}$('#le').textContent='Login ou senha inválidos';return}
+  FAIL=0;SES=u.u;try{localStorage.setItem(KEY+'s',SES)}catch(e){}chkSes()}
+function logout(){SES=null;U=null;LOCK=false;try{localStorage.removeItem(KEY+'s')}catch(e){}if($('#dlg').open)close_();$('#fab').hidden=true;$('#fab').classList.remove('o');lgView()}
+function pwDlg(f){LOCK=!!f;dlg(`<h2>${f?'Defina sua nova senha':'Alterar minha senha'}</h2>${f?'<div class="sub">Por segurança, troque a senha do primeiro acesso.</div>':'<label>Senha atual</label><input id="p0" type="password" autocomplete="current-password">'}<label>Nova senha (mín. 6 caracteres)</label><input id="p1" type="password" autocomplete="new-password"><label>Repita a nova senha</label><input id="p2" type="password" autocomplete="new-password"><div class="act">${f?'':'<button class="btn" onclick="close_()">Cancelar</button>'}<button class="btn p" onclick="pwSave(${!!f})">Salvar senha</button></div>`)}
+async function pwSave(f){const u=USERS.find(x=>x.u==U.u),b=$('#p1').value;
+  if(!f&&(await hash($('#p0').value,u.s))!==u.h){say('Senha atual incorreta');return}
+  if(b.length<6||b!==$('#p2').value){say('Use 6+ caracteres e repita igual');return}
+  if(['admin123','trocar123','123456'].includes(b)){say('Escolha uma senha menos óbvia');return}
+  u.s=rnd();u.h=await hash(b,u.s);u.must=false;U.must=false;LOCK=false;uSave();close_();say('Senha atualizada')}
+function admView(){return `<div class="hd"><div><h1>Administração</h1><div class="sub">Usuários, senhas e acessos</div></div><div><button class="btn" onclick="usImport()">Importar equipe da planilha</button> <button class="btn p" onclick="usDlg()">Novo usuário</button></div></div>
+  <div class="card h"><h3>${USERS.length} usuários</h3>${USERS.map((x,i)=>`<div class="row"><div class="m"><b>${esc(x.n)} ${x.admin?'<span class="chip">Admin</span>':''}</b><span>login: ${esc(x.u)} · ${esc(x.f)} · ${x.tabs?x.tabs.length+' abas':'todas as abas'}</span></div>${x.must?'<span class="chip wr">Trocar senha</span>':''}${x.on?'':'<span class="chip bad">Bloqueado</span>'}<button class="btn s" onclick="usDlg(${i})">Editar</button></div>`).join('')}</div>
+  <div class="card"><h3>Sobre a segurança</h3><div class="sub">As senhas ficam guardadas apenas como hash, nunca em texto. Este login controla o acesso dentro do app; quem abre o link também precisa estar autorizado na conta Claude. Compartilhe o link só com pessoas de confiança.</div></div>`}
+function usDlg(i){const x=i==null?{u:'',n:'',f:'Locação',admin:false,on:true,tabs:null}:USERS[i];
+  dlg(`<h2>${i==null?'Novo usuário':'Editar usuário'}</h2><div class="g3"><div><label>Nome</label><input id="un" value="${esc(x.n)}"></div><div><label>Login</label><input id="uu" value="${esc(x.u)}" ${i==null?'':'disabled'}></div><div><label>Função</label><select id="uf">${FUN.map(f=>`<option ${f==x.f?'selected':''}>${f}</option>`).join('')}</select></div><div><label>Perfil</label><select id="ua"><option value="0">Usuário</option><option value="1" ${x.admin?'selected':''}>Administrador</option></select></div></div>
+  <label>${i==null?'Senha inicial (será trocada no primeiro acesso)':'Nova senha (vazio = manter; será trocada no próximo acesso)'}</label><input id="up" autocomplete="off">
+  <label>Abas liberadas</label><div class="steps">${TABS.map(t=>`<label class="chip n" style="cursor:pointer;margin:0"><input type="checkbox" style="width:auto;vertical-align:middle" class="ut" value="${t[0]}" ${!x.tabs||x.tabs.includes(t[0])?'checked':''}> ${t[1]}</label>`).join('')}</div>
+  ${i==null?'':`<label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="uo" ${x.on?'checked':''} style="width:auto"> Acesso ativo</label>`}
+  <div class="act">${i!=null&&x.u!=U.u?`<button class="btn s" style="color:var(--bad)" onclick="usDel(${i})">Excluir</button>`:''}<button class="btn" onclick="close_()">Cancelar</button><button class="btn p" onclick="usSave(${i==null?-1:i})">Salvar</button></div>`)}
+async function usSave(i){const n=$('#un').value.trim(),u=$('#uu').value.trim().toLowerCase(),pw=$('#up').value,tb=[...document.querySelectorAll('.ut:checked')].map(c=>c.value),tabs=tb.length==TABS.length?null:tb;
+  if(!n||!u){say('Informe nome e login');return}
+  if(i<0){if(USERS.some(x=>x.u==u)){say('Esse login já existe');return}if(pw.length<6){say('Senha inicial com 6+ caracteres');return}USERS.push(await mkUser(u,n,$('#uf').value,$('#ua').value=='1',pw,true,tabs))}
+  else{const x=USERS[i];x.n=n;x.f=$('#uf').value;x.admin=$('#ua').value=='1';x.tabs=tabs;x.on=$('#uo').checked;if(x.u==U.u){x.admin=true;x.on=true}
+    if(pw){if(pw.length<6){say('Senha com 6+ caracteres');return}x.s=rnd();x.h=await hash(pw,x.s);x.must=true}}
+  uSave();close_();render();say('Usuário salvo')}
+function usDel(i){if(USERS[i].u==U.u)return;USERS.splice(i,1);uSave();close_();render();say('Usuário excluído')}
+async function usImport(){let c=0;for(const p of PPL){if(p.n=='Gestor logístico')continue;const u=p.n.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'.').replace(/^\.|\.$/g,'');if(!u||USERS.some(x=>x.u==u))continue;USERS.push(await mkUser(u,p.n,FUN.includes(p.f)?p.f:'Outro',false,'trocar123',true));c++}
+  uSave();render();say(c+' importados · senha inicial: trocar123')}
+/* ===== v3: kits, unidades, QR, ocorrências, compras, calendário, relatório, backup ===== */
+const PS=['Solicitado','Em análise','Aguardando aprovação','Aprovado','Cartão liberado','Comprado','Recebido'];
+const BS=['Aberto','Em manutenção','Reparado','Conferido','Fechado'];
+const mkId=()=>'NM'+Date.now().toString(36).toUpperCase()+Math.random().toString(36).slice(2,5).toUpperCase();
+const QRL='qr',JQL='jsqr',XLL='xlsx';
+const kb=n=>kitOf(n)?'<span class="kt">KIT</span>':'';
+const nm=n=>esc(n)+kb(n);
+function uev(u,t){u.hist=u.hist||[];u.hist.unshift({ts:Date.now(),txt:t,by:me()});u.hist=u.hist.slice(0,30)}
+function postSys(ch,t){const m={ch,t,by:'Sistema',f:'',ts:Date.now()};if(CDB)CDB.add(m).catch(()=>{});else{M.push(m);try{localStorage.setItem(KEY+'m',JSON.stringify(M))}catch(e){}ml()}}
+/* urgência inteligente */
+function pend(){const L=[];
+  S.bo.filter(b=>b.st!='Fechado').forEach(b=>L.push({k:'Ocorrência',eq:b.eq,t:b.st+' · '+(b.desc||''),u:urg(b.eq,b.ts),act:"go('bo')"}));
+  S.mt.filter(m=>m.st!='Concluído'&&!m.bo).forEach(m=>L.push({k:'Manutenção',eq:m.eq,t:m.st+(m.obs?' · '+m.obs:''),u:urg(m.eq,m.ent||td()),act:"go('mt')"}));
+  S.po.filter(p=>!['Recebido','Recusado'].includes(p.st)).forEach(p=>L.push({k:'Compra',eq:p.eq,t:p.piece+' · '+p.st+(p.mot?' ('+p.mot+')':''),u:urg(p.eq,p.hist[0].ts),act:"go('po')"}));
+  quarAll().forEach(q=>L.push({k:'Conferência',eq:q.eq,t:'Retornou, aguardando conferência',u:urg(q.eq,q.u.ts||Date.now()),act:'quarDlg()'}));
+  return L.sort((a,b)=>b.u.sc-a.u.sc)}
+/* painel */
+function snapT(){const T0=td(),us=EQ.map(e=>({e,u:use(e.n,T0,T0)}));return{us,tot:us.reduce((a,x)=>a+x.u.q,0),H:us.reduce((a,x)=>a+x.u.h,0),Mn:us.reduce((a,x)=>a+x.u.man,0),I:us.reduce((a,x)=>a+x.u.ind,0)}}
+let CE=[];
+function dashView(){
+  const s=snapT(),F=Math.max(0,s.tot-s.H-s.Mn-s.I),P=pend(),T0=td(),n7=new Date();n7.setDate(n7.getDate()+7);const lim=n7.toISOString().slice(0,10);
+  CE=calEvents();const prox=[];CE.forEach((e,i)=>{if(e.c>=T0&&e.c<=lim)prox.push({d:e.c,t:'Saída',i,e});if(e.d>=T0&&e.d<=lim&&e.d!=e.c)prox.push({d:e.d,t:'Devolução',i,e})});prox.sort((a,b)=>a.d.localeCompare(b.d));
+  const cnt={};RES.forEach(r=>{if(r.s!='CANCELADO')cnt[r.eq]=(cnt[r.eq]||0)+r.q});const top=Object.entries(cnt).sort((a,b)=>b[1]-a[1]).slice(0,5);
+  const bk=U.admin&&(!S.lastBackup||dAgo(S.lastBackup)>90);
+  return `<div class="hd"><div><h1>Painel</h1><div class="sub">Visão de hoje · <span class="sy">${syncTxt}</span></div></div><div><button class="btn" onclick="go('av')">Checar disponibilidade</button> <button class="btn p" onclick="exDlg()">Nova expedição</button></div></div>
+  ${bk?`<div class="card" style="background:var(--wrs);color:var(--wr);cursor:pointer" onclick="go('adm')"><b>Backup trimestral pendente.</b> ${S.lastBackup?'Último há '+dAgo(S.lastBackup)+' dias.':'Nenhum backup feito ainda.'} Toque para abrir.</div>`:''}
+  <div class="kpis">${kp('Ocupação hoje',s.tot?Math.round(s.H/s.tot*100):0,'%',1,s.H+' de '+s.tot+' unidades')}${kp('Unidades livres',F,'',0,'disponíveis agora')}${kp('Parados',s.Mn+s.I,'',0,'manutenção e indisponíveis')}${kp('Pendências',P.length,'',0,P.filter(p=>p.u.lvl=='bad').length+' críticas')}</div>
+  <div class="g2"><div class="card h"><h3>Pendências por urgência</h3>${P.slice(0,6).map(p=>`<div class="row c" onclick="${p.act}"><div class="m"><b>${nm(p.eq)}</b><span>${esc(p.k)} · ${esc(p.t)} · ${p.u.txt}</span></div><span class="chip ${p.u.lvl}">${LV[p.u.lvl]}</span></div>`).join('')||'<div class="empty">Nenhuma pendência.</div>'}</div>
+  <div class="card h"><h3>Próximos 7 dias</h3>${prox.slice(0,7).map(x=>`<div class="row c" onclick="calDlg(${x.i})"><div class="m"><b>${esc(x.e.job)}</b><span>${fd(x.d)} · ${x.e.items.length} itens</span></div><span class="chip ${x.t=='Saída'?'':'wr'}">${x.t}</span></div>`).join('')||'<div class="empty">Nada agendado.</div>'}</div></div>
+  <div class="g2"><div class="card h"><h3>Status do estoque</h3>${donut([{l:'Disponível',v:F,c:'#12A37A'},{l:'Alugado/reservado',v:s.H,c:'#2F5BFF'},{l:'Manutenção',v:s.Mn,c:'#E09A2B'},{l:'Indisponível',v:s.I,c:'#D9483B'}])}</div>
+  <div class="card h"><h3>Mais locados</h3>${top.map(x=>bar(x[0],x[1],top[0][1])).join('')}</div></div>`}
+/* calendário */
+let CALV='w',CALD=new Date();
+function calEvents(){const g={};
+  RESA().filter(r=>['ALUGADO','RESERVADO','PRÉ-RESERVA'].includes(r.s)&&r.c).forEach(r=>{const k=(r.rm||'')+'|'+r.job+'|'+r.c+'|'+r.d;(g[k]=g[k]||{job:r.job,rm:r.rm,v:r.v,c:r.c,d:r.d||r.c,s:r.s,items:[]}).items.push({eq:r.eq,q:r.q})});
+  S.ex.forEach(x=>{if(x.phase=='ENCERRADA'||RES.some(r=>r.rm==x.rm))return;const k=x.rm+'|'+x.job+'|'+x.sp+'|'+x.rp;g[k]=g[k]||{job:x.job,rm:x.rm,v:x.cli,c:x.sp,d:x.rp||x.sp,s:'EXPEDIÇÃO',items:x.items.map(i=>({eq:i.eq,q:i.qty}))}});
+  return Object.values(g)}
+function calView(){
+  CE=calEvents();const base=new Date(CALD);let start,n;
+  if(CALV=='w'){const d=new Date(base);d.setDate(d.getDate()-((d.getDay()+6)%7));start=d;n=7}else{const f=new Date(base.getFullYear(),base.getMonth(),1);f.setDate(f.getDate()-((f.getDay()+6)%7));start=f;n=42}
+  const T0=td(),mo=base.getMonth(),by={};CE.forEach((e,i)=>{(by[e.c]=by[e.c]||[]).push({t:'s',i,e});if(e.d!=e.c)(by[e.d]=by[e.d]||[]).push({t:'d',i,e})});
+  const cells=[...Array(n)].map((_,k)=>{const d=new Date(start);d.setDate(start.getDate()+k);const s=isoD(d),L=by[s]||[],mx=CALV=='w'?30:3;
+    return `<div class="cd ${s==T0?'t':''} ${CALV=='m'&&d.getMonth()!=mo?'o':''}"><h4>${['seg','ter','qua','qui','sex','sáb','dom'][k%7]} ${d.getDate()}</h4>${L.slice(0,mx).map(x=>`<button class="ev ${x.t=='d'?'r':''}" onclick="calDlg(${x.i})" title="${esc(x.e.job)}">${x.t=='s'?'↑':'↓'} ${esc(x.e.job)}</button>`).join('')}${L.length>mx?`<span class="sub">+${L.length-mx}</span>`:''}</div>`}).join('');
+  const lbl=CALV=='w'?fd(isoD(start))+' – '+fd(isoD(new Date(start.getTime()+6*DAY))):base.toLocaleDateString('pt-BR',{month:'long',year:'numeric'});
+  return `<div class="hd"><div><h1>Calendário</h1><div class="sub">↑ saída · ↓ devolução · toque para ver o job</div></div><div class="tabs" style="margin:0"><button class="${CALV=='w'?'on':''}" onclick="CALV='w';render()">Semana</button><button class="${CALV=='m'?'on':''}" onclick="CALV='m';render()">Mês</button></div></div>
+  <div class="f" style="align-items:center"><button class="btn s" style="flex:none;min-width:0" onclick="calMove(-1)">‹</button><b style="flex:2;text-align:center">${lbl.charAt(0).toUpperCase()+lbl.slice(1)}</b><button class="btn s" style="flex:none;min-width:0" onclick="calMove(1)">›</button><button class="btn s" style="flex:none;min-width:0" onclick="CALD=new Date();render()">Hoje</button></div>
+  <div class="cal ${CALV=='w'?'cw':'cm'}">${cells}</div>`}
+function calMove(k){const d=new Date(CALD);if(CALV=='w')d.setDate(d.getDate()+7*k);else d.setMonth(d.getMonth()+k,1);CALD=d;render()}
+function calDlg(i){const e=CE[i];if(!e)return;
+  dlg(`<h2>${esc(e.job)}</h2><div class="sub">${e.rm?'RM '+esc(e.rm)+' · ':''}${esc(e.v||'')} · saída ${fd(e.c)} · devolução ${fd(e.d)}</div><div class="steps"><span class="chip">${esc(e.s)}</span></div>
+  <label>Equipamentos (${e.items.length})</label>${e.items.map(t=>{const k=kitOf(t.eq);return k?`<details style="padding:6px 0;border-top:1px solid var(--ln)"><summary style="cursor:pointer">${t.q}× ${nm(t.eq)}</summary>${k.map(a=>`<div class="sub" style="padding-left:14px">${a[1]}× ${esc(a[0])}</div>`).join('')}</details>`:`<div style="padding:6px 0;border-top:1px solid var(--ln)">${t.q}× ${nm(t.eq)}</div>`}).join('')}
+  <div class="act"><button class="btn" onclick="close_()">Fechar</button></div>`)}
+/* kits */
+let K=null;
+function kitDlg(i){const n=EQ[i].n;K={i,l:(kitOf(n)||[]).map(x=>[x[0],x[1]])};kitR()}
+function kitR(){const n=EQ[K.i].n;dlg(`<h2>Acessórios e kit</h2><div class="sub">${esc(n)} · peças que acompanham cada unidade</div>
+  ${K.l.map((a,j)=>`<div class="ln" style="display:flex;gap:6px;margin-top:6px"><input style="flex:1" value="${esc(a[0])}" oninput="K.l[${j}][0]=this.value"><input style="width:70px" type="number" min="1" value="${a[1]}" oninput="K.l[${j}][1]=Math.max(1,+this.value||1)"><button class="btn s" onclick="K.l.splice(${j},1);kitR()" aria-label="Remover">✕</button></div>`).join('')||'<div class="empty">Nenhuma peça cadastrada ainda.</div>'}
+  <div class="steps" style="margin-top:10px"><button class="btn s" onclick="K.l.push(['',1]);kitR()">Adicionar peça</button></div>
+  <div class="act"><button class="btn" onclick="eqDlg(${K.i})">Voltar</button><button class="btn p" onclick="kitSave()">Salvar</button></div>`)}
+function kitSave(){const n=EQ[K.i].n,l=K.l.filter(a=>a[0].trim()).map(a=>[a[0].trim(),a[1]]);S.kitx[n]=l;ev(n,'Composição do kit atualizada');save();eqDlg(K.i);say('Kit salvo')}
+/* unidades e QR */
+function eqExtra(i){const n=EQ[i].n,k=kitOf(n),u=isMode(n),L=units(n);
+  return `<div class="steps" style="margin-top:12px"><button class="btn s" onclick="kitDlg(${i})">Acessórios e kit${k?' ('+k.length+')':''}</button><button class="btn s" onclick="modeSet(${i})">Rastreio: ${u?'por unidade':'por quantidade'}</button></div>`+
+  (u?`<label style="color:var(--ink)">Unidades (${L.length} de ${EQ[i].q})</label>`+L.map(x=>{const c=sem(x);return `<div class="row c" onclick="unitDlg('${x.id}')"><div class="m"><b>${esc(x.sn)||'Série pendente'}</b><span>${c[1]}</span></div><span class="chip ${c[0]}">●</span></div>`}).join('')+`<div class="steps">${L.length<EQ[i].q?`<button class="btn s" onclick="unitGen(${i})">Criar as ${EQ[i].q-L.length} restantes</button>`:''}<button class="btn s" onclick="unitAdd(${i})">Adicionar unidade</button></div>`:'')}
+function modeSet(i){const n=EQ[i].n;S.mode[n]=isMode(n)?'q':'u';ev(n,'Rastreio: '+(isMode(n)?'por unidade':'por quantidade'));save();eqDlg(i)}
+function unitGen(i){const e=EQ[i];S.units[e.n]=S.units[e.n]||[];const L=S.units[e.n];while(L.length<e.q)L.push({id:mkId(),sn:'',st:'ok',ts:Date.now(),hist:[]});ev(e.n,'Unidades criadas');save();eqDlg(i)}
+function unitAdd(i){const n=EQ[i].n;S.units[n]=S.units[n]||[];S.units[n].push({id:mkId(),sn:'',st:'ok',ts:Date.now(),hist:[]});save();eqDlg(i)}
+function unitDlg(uid){const f=findU(uid);if(!f)return;const u=f.u,c=sem(u),bz=busy(uid),bos=S.bo.filter(b=>b.unit==uid),ix=EQ.findIndex(e=>e.n==f.eq);
+  const add=cur.scanEx&&view=='exd'&&EX(cx)&&['SEPARACAO','CONFERINDO_SAIDA'].includes(EX(cx).phase);
+  dlg(`<h2>${nm(f.eq)}</h2><div class="steps"><span class="chip ${c[0]}" style="font-size:14px;padding:6px 14px">${c[1]}</span>${bz?`<span class="chip wr">Em RM ${esc(bz.rm)}</span>`:''}</div>
+  <label>Número de série</label><input id="us" value="${esc(u.sn||'')}"><div class="sub" style="margin-top:6px">ID do QR: ${esc(u.id)}</div>
+  ${bos.length?`<label>Ocorrências</label>${bos.map(b=>`<div class="sub">${b.st} · ${esc(b.desc)}</div>`).join('')}`:''}
+  <label>Histórico</label><div class="tl">${(u.hist||[]).slice(0,6).map(h=>`<div>${hm(h.ts)} · ${esc(h.txt)} · ${esc(h.by)}</div>`).join('')||'<div>Sem registros</div>'}</div>
+  <div class="act"><button class="btn" onclick="close_()">Fechar</button><button class="btn" onclick="qrDlg('${uid}')">QR</button><button class="btn" onclick="boNew(${ix},'${uid}')">Abrir ocorrência</button>
+  ${u.st=='quar'?`<button class="btn p" onclick="unitRelease('${uid}')">Confirmar conferência</button>`:`<button class="btn" onclick="unitLeve('${uid}')">${u.st=='leve'?'Remover avaria leve':'Marcar avaria leve'}</button>`}
+  <button class="btn" onclick="unitSave('${uid}')">Salvar série</button>${add?`<button class="btn p" onclick="unitToEx('${uid}')">Adicionar à RM ${esc(EX(cx).rm)}</button>`:''}</div>`)}
+function unitSave(uid){const u=rawUnit(uid);u.sn=$('#us').value.trim();uev(u,'Série atualizada');save();say('Série salva')}
+function unitRelease(uid){const u=rawUnit(uid),c=sem(u);if(u.st=='quar'&&c[1]!='Aguardando conferência'){say('Há ocorrência ou manutenção aberta');return}u.st='ok';uev(u,'Conferência confirmada');ev(findU(uid).eq,'Unidade liberada após conferência');save();close_();render();say('Unidade liberada')}
+function unitLeve(uid){const u=rawUnit(uid);u.st=u.st=='leve'?'ok':'leve';uev(u,u.st=='leve'?'Avaria leve registrada':'Avaria leve removida');save();unitDlg(uid)}
+function unitToEx(uid){const x=EX(cx),f=findU(uid),c=sem(f.u),bz=busy(uid);
+  if(c[0]=='bad'){say('Bloqueada: '+c[1]);return}if(bz){say('Já está na RM '+bz.rm);return}
+  x.items.push({id:Date.now(),eq:f.eq,qty:1,unit:uid,es:'',er:'',os_o:'',or_o:''});uev(f.u,'Separada para RM '+x.rm);ev(f.eq,'Unidade separada para RM '+x.rm);save();close_();render();say(c[0]=='wr'?'Adicionada · avaria leve: confira e fotografe':'Adicionada à RM')}
+async function qrDlg(uid){const f=findU(uid);if(!f)return;let img='';try{await lib(QRL);const q=qrcode(0,'M');q.addData(uid);q.make();img=q.createDataURL(6,2)}catch(e){}
+  dlg(`<div style="text-align:center"><h2>${esc(f.eq)}</h2>${img?`<img src="${img}" alt="QR" style="width:220px;height:220px;image-rendering:pixelated">`:'<div class="empty">Não foi possível gerar a imagem agora. O código é:</div>'}<div style="font-weight:800;font-size:18px;letter-spacing:.06em">${esc(uid)}</div><div class="sub">Série ${esc(f.u.sn)||'pendente'}</div></div><div class="act noprint"><button class="btn" onclick="eqDlg(${EQ.findIndex(e=>e.n==f.eq)})">Voltar</button><button class="btn p" onclick="printLbl()">Imprimir etiqueta</button></div>`)}
+function printLbl(){document.body.classList.add('pl');window.print();setTimeout(()=>document.body.classList.remove('pl'),600)}
+let CAM=null,CAMON=false;
+function stopCam(){CAMON=false;if(CAM){CAM.getTracks().forEach(t=>t.stop());CAM=null}}
+$('#dlg').addEventListener('close',stopCam);
+async function scanDlg(ex){cur={scanEx:!!ex};dlg(`<h2>Escanear QR</h2><video id="sv" playsinline muted style="width:100%;border-radius:14px;background:#000;max-height:300px"></video><div class="sub" id="ss">Aponte a câmera para a etiqueta</div><label>Ou digite o código ou a série</label><div class="cin"><input id="sc" onkeydown="if(event.key=='Enter')scanGo($('#sc').value)"><button class="btn p" onclick="scanGo($('#sc').value)">Buscar</button></div><div class="act"><button class="btn" onclick="close_()">Fechar</button></div>`);
+  try{CAM=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});const v=$('#sv');if(!v){stopCam();return}v.srcObject=CAM;await v.play();CAMON=true;
+    let det=null;if('BarcodeDetector' in window)det=new BarcodeDetector({formats:['qr_code']});else await lib(JQL);
+    const cv=document.createElement('canvas'),c2=cv.getContext('2d',{willReadFrequently:true});
+    (async function loop(){if(!CAMON)return;try{let code='';if(det){const r=await det.detect(v);if(r[0])code=r[0].rawValue}else if(v.videoWidth){cv.width=v.videoWidth;cv.height=v.videoHeight;c2.drawImage(v,0,0);const d=c2.getImageData(0,0,cv.width,cv.height),r=jsQR(d.data,d.width,d.height);if(r)code=r.data}
+      if(code){scanGo(code);return}}catch(e){}setTimeout(loop,250)})()
+  }catch(e){const s=$('#ss');if(s)s.textContent='Câmera indisponível. Digite o código abaixo.'}}
+function scanGo(c){c=String(c||'').trim();if(!c)return;let f=findU(c);if(!f){for(const n in S.units){const u=S.units[n].find(x=>x.sn&&x.sn.toLowerCase()==c.toLowerCase());if(u){f={u,eq:n};break}}}
+  if(!f){say('Código não encontrado');return}const se=cur.scanEx;stopCam();cur={scanEx:se};unitDlg(f.u.id)}
+function quarDlg(){const L=quarAll();dlg(`<h2>Aguardando conferência</h2>${L.map(q=>`<div class="row c" onclick="unitDlg('${q.u.id}')"><div class="m"><b>${nm(q.eq)}</b><span>Série ${esc(q.u.sn)||'pendente'}</span></div><span class="chip bad">Conferir</span></div>`).join('')||'<div class="empty">Nada pendente.</div>'}<div class="act"><button class="btn" onclick="close_()">Fechar</button></div>`)}
+/* expedição: itens por unidade, kit e foto obrigatória */
+function itemAdd(){const x=EX(cx);dlg(`<h2>Adicionar item</h2><label>Equipamento</label><select id="ie" onchange="itemSel()">${EQ.map(e=>`<option value="${esc(e.n)}">${esc(e.n)}${kitOf(e.n)?' · KIT':''} (${Math.max(0,use(e.n,x.sp||td(),x.rp||x.sp||td()).free)} disp.)</option>`).join('')}</select><div id="iu"></div><div id="iqw"><label>Quantidade</label><input id="iq" type="number" min="1" value="1"></div><div class="act"><button class="btn" onclick="close_()">Cancelar</button><button class="btn p" onclick="itemSave()">Adicionar</button></div>`);itemSel()}
+function itemSel(){const n=$('#ie').value,u=isMode(n),L=units(n);$('#iqw').hidden=u;
+  $('#iu').innerHTML=u?`<label>Unidade</label><select id="iun">${L.map(x=>{const c=sem(x),b=busy(x.id);return `<option value="${x.id}" ${c[0]=='bad'||b?'disabled':''}>${esc(x.sn)||'Série pendente'} · ${b?'em RM '+esc(b.rm):c[1]}</option>`}).join('')||'<option value="">Sem unidades cadastradas</option>'}</select>`:''}
+function itemSave(){const x=EX(cx),n=$('#ie').value;
+  if(isMode(n)){const uid=$('#iun')&&$('#iun').value;if(!uid){say('Escolha uma unidade liberada');return}const f=findU(uid),c=sem(f.u);if(c[0]=='bad'||busy(uid)){say('Unidade indisponível');return}
+    x.items.push({id:Date.now(),eq:n,qty:1,unit:uid,es:'',er:'',os_o:'',or_o:''});uev(f.u,'Separada para RM '+x.rm);ev(n,'Unidade separada para RM '+x.rm);save();close_();render();say('Item adicionado');return}
+  const q=Math.max(1,+$('#iq').value||1),d=use(n,x.sp||td(),x.rp||x.sp||td()).free;if(q>d){say('Só há '+Math.max(0,d)+' disponível de '+n);return}
+  x.items.push({id:Date.now(),eq:n,qty:q,es:'',er:'',os_o:'',or_o:''});ev(n,q+' un separada(s) para RM '+x.rm);save();close_();render();say('Item adicionado')}
+function itemDlg(id){cur={item:id};const x=EX(cx),t=x&&x.items.find(i=>i.id==id);if(!t)return;
+  const out=['SEPARACAO','CONFERINDO_SAIDA'].includes(x.phase),k=out?'saida':'retorno',v=out?t.es:t.er,o=out?t.os_o:t.or_o,kit=kitOf(t.eq),ck=(out?t.ck_s:t.ck_r)||{},u=t.unit?rawUnit(t.unit):null,ph=P.filter(p=>p.item==id&&p.ex==x.id&&p.kind==k);
+  dlg(`<h2>${t.qty}× ${nm(t.eq)}</h2><div class="sub">${u?'Série '+(esc(u.sn)||'pendente'):'Patrimônio '+(esc(eqf(t.eq).p)||'—')} · ${out?'conferência de saída':'conferência de retorno'}</div>
+  ${kit?`<label>Acessórios do kit</label>${kit.map((a,j)=>`<label class="row" style="margin:0;cursor:pointer;color:var(--ink);font-size:14px"><input type="checkbox" style="width:auto" ${ck[j]?'checked':''} onchange="ckSet(${id},${out},${j},this.checked)"> <span>${a[1]}× ${esc(a[0])}</span></label>`).join('')}`:''}
+  <label>Estado</label><select id="st">${['','OK','Avaria','Falta peça'].map(s=>`<option ${s==v?'selected':''} value="${s}">${s||'Selecione'}</option>`).join('')}</select>
+  <label>Observação</label><textarea id="ob">${esc(o)}</textarea>
+  <label>Fotos (${k})${u?' · obrigatória':''}</label><input type="file" accept="image/*" capture="environment" onchange="addPhoto(${id},'${k}',this)">
+  <div class="ph">${ph.map(p=>`<img src="${p.d}" alt="${p.kind}" onclick="window.open(this.src)">`).join('')}</div>
+  <div class="act"><button class="btn" onclick="close_()">Fechar</button><button class="btn p" onclick="itemOk(${id},${out})">Salvar conferência</button></div>`)}
+function ckSet(id,out,j,v){const t=EX(cx).items.find(i=>i.id==id),key=out?'ck_s':'ck_r';t[key]=t[key]||{};t[key][j]=v}
+function itemOk(id,out){const x=EX(cx),t=x.items.find(i=>i.id==id),s=$('#st').value,o=$('#ob').value.trim(),k=out?'saida':'retorno',kit=kitOf(t.eq),ck=(out?t.ck_s:t.ck_r)||{};
+  if(s=='OK'&&kit&&kit.some((_,j)=>!ck[j])){say('Confira todos os acessórios ou marque Falta peça');return}
+  if(t.unit&&s&&!P.some(p=>p.item==id&&p.ex==x.id&&p.kind==k)){say('Tire ao menos 1 foto desta conferência');return}
+  if(out){t.es=s;t.os_o=o}else{t.er=s;t.or_o=o}
+  ev(t.eq,(out?'Saída':'Retorno')+' conferido: '+(s||'pendente')+(o?' · '+o:'')+' (RM '+x.rm+')');save();close_();render();say('Conferência salva')}
+async function addPh(inp,ex,item,kind,done){const f=inp.files[0];if(!f)return;say('Enviando foto…');const d=await shrink(f,720,.6),o={ex,item,kind,d,by:me(),ts:Date.now()};
+  if(PDB){try{await PDB.add(o)}catch(e){say('Falha ao enviar foto');return}}else{try{localStorage.setItem(KEY+'p',JSON.stringify(P.concat([o])))}catch(e){}}
+  P.unshift(o);say('Foto salva');if(done)done()}
+function addPhoto(id,k,inp){const x=EX(cx),t=x.items.find(i=>i.id==id);addPh(inp,cx,id,k,()=>{ev(t.eq,'Foto de '+k+' adicionada (RM '+x.rm+')');save();itemDlg(id)})}
+function retItem(x,t){if(t.er=='Cancelado')return;const u=t.unit?rawUnit(t.unit):null;
+  if(t.er!='OK')openBO({eq:t.eq,unit:t.unit,rm:x.rm,qty:t.qty,desc:t.er+(t.or_o?' · '+t.or_o:'')});
+  else if(u){u.st='quar';u.ts=Date.now();uev(u,'Retornou da RM '+x.rm+' · aguardando conferência')}}
+/* ocorrências (BO) */
+function openBO(o){const id='BO-'+Date.now().toString(36)+Math.random().toString(36).slice(2,4),b={id,eq:o.eq,unit:o.unit||'',rm:o.rm||'',qty:o.qty||1,desc:o.desc||'',st:'Aberto',ts:Date.now(),by:me(),dev:false,hist:[{ts:Date.now(),st:'Aberto',by:me()}]};
+  S.bo.unshift(b);S.mt.unshift({id:Date.now()+Math.floor(Math.random()*999),eq:o.eq,qty:o.qty||1,obs:o.desc||'',st:'Entrada',ent:td(),rm:o.rm||'',bo:id,unit:o.unit||''});
+  const u=o.unit?rawUnit(o.unit):null;if(u){u.st='bo';uev(u,'Ocorrência aberta: '+(o.desc||''))}
+  ev(o.eq,'Ocorrência aberta'+(o.rm?' (RM '+o.rm+')':''));postSys('Manutenção','Ocorrência aberta: '+o.eq+(o.desc?' · '+o.desc:''));postSys('Locação','Equipamento bloqueado: '+o.eq);return id}
+function boNew(i,uid){dlg(`<h2>Nova ocorrência</h2><label>Equipamento</label><select id="bq" onchange="boSel()">${EQ.map((e,j)=>`<option value="${j}" ${j==i?'selected':''}>${esc(e.n)}</option>`).join('')}</select><div id="bu"></div><label>RM (opcional)</label><input id="br"><label>O que aconteceu?</label><textarea id="bd"></textarea><div class="act"><button class="btn" onclick="close_()">Cancelar</button><button class="btn p" onclick="boGo()">Abrir ocorrência</button></div>`);cur.bu=uid||'';boSel()}
+function boSel(){const n=EQ[+$('#bq').value].n;$('#bu').innerHTML=isMode(n)&&units(n).length?`<label>Unidade</label><select id="bun">${units(n).map(x=>`<option value="${x.id}" ${x.id==cur.bu?'selected':''}>${esc(x.sn)||'Série pendente'}</option>`).join('')}</select>`:''}
+function boGo(){const n=EQ[+$('#bq').value].n,d=$('#bd').value.trim();if(!d){say('Descreva o que aconteceu');return}const id=openBO({eq:n,unit:$('#bun')?$('#bun').value:'',rm:$('#br').value.trim(),desc:d});save();boDlg(id);say('Ocorrência aberta')}
+function boView(){const L=S.bo.filter(b=>(b.st!='Fechado')==(EXT=='a'));
+  return `<div class="hd"><div><h1>Ocorrências</h1><div class="sub">BO digital: só fecha quando o equipamento volta completo</div></div><button class="btn p" onclick="boNew(0)">Nova ocorrência</button></div>
+  <div class="tabs"><button class="${EXT=='a'?'on':''}" onclick="EXT='a';render()">Abertas</button><button class="${EXT=='e'?'on':''}" onclick="EXT='e';render()">Fechadas</button></div>
+  <div class="card">${L.map(b=>`<div class="row c" onclick="boDlg('${b.id}')">${thumb(b.eq)}<div class="m"><b>${nm(b.eq)}</b><span>${esc(b.desc)||'—'}${b.rm?' · RM '+esc(b.rm):''} · ${dAgo(b.ts)} d</span></div><span class="chip ${b.st=='Fechado'?'ok':b.st=='Aberto'?'bad':'wr'}">${b.st}</span></div>`).join('')||'<div class="empty">Nenhuma ocorrência.</div>'}</div>`}
+function boDlg(id){const b=S.bo.find(x=>x.id==id);if(!b)return;const i=BS.indexOf(b.st),nx=BS[i+1],ph=P.filter(p=>p.ex==b.id&&p.kind=='bo'),u=b.unit?rawUnit(b.unit):null;
+  dlg(`<h2>${nm(b.eq)}</h2><div class="sub">${esc(b.desc)}${b.rm?' · RM '+esc(b.rm):''}${u?' · série '+(esc(u.sn)||'pendente'):''}</div>
+  <div class="steps" style="margin-top:8px">${BS.map((s,k)=>`<span class="chip ${k==i?'wr':k<i?'ok':'n'}">${s}</span>`).join('')}</div>
+  <label>Fotos</label><input type="file" accept="image/*" capture="environment" onchange="addPh(this,'${b.id}',0,'bo',()=>boDlg('${b.id}'))"><div class="ph">${ph.map(p=>`<img src="${p.d}" alt="" onclick="window.open(this.src)">`).join('')}</div>
+  <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" style="width:auto" ${b.dev?'checked':''} onchange="boDev('${b.id}',this.checked)"> Peças devolvidas e conferidas</label>
+  <label>Histórico</label><div class="tl">${b.hist.map(h=>`<div>${hm(h.ts)} · ${h.st} · ${esc(h.by)}</div>`).join('')}</div>
+  <div class="act"><button class="btn" onclick="close_()">Fechar</button>${nx?`<button class="btn p" onclick="boSet('${b.id}','${nx}')">Avançar para ${nx}</button>`:''}</div>`)}
+function boDev(id,v){S.bo.find(x=>x.id==id).dev=v;save()}
+function boSet(id,st){const b=S.bo.find(x=>x.id==id),m=S.mt.find(x=>x.bo==id);
+  if(st=='Conferido'&&!b.dev){say('Marque: peças devolvidas e conferidas');return}
+  if(st=='Fechado'&&!isG()){say('Só o gestor pode fechar a ocorrência');return}
+  b.st=st;b.hist.unshift({ts:Date.now(),st,by:me()});
+  if(m){if(st=='Em manutenção')m.st='Em reparo';else if(st=='Reparado'||st=='Conferido'||st=='Fechado')m.st='Concluído'}
+  if(st=='Fechado'){const u=b.unit?rawUnit(b.unit):null;if(u){u.st='ok';uev(u,'Ocorrência fechada · liberada')}postSys('Locação','Liberado: '+b.eq+' (ocorrência fechada)')}
+  else postSys('Manutenção','Ocorrência '+b.eq+': '+st);
+  ev(b.eq,'Ocorrência: '+st);save();boDlg(id);render();say(st)}
+function mtTabs(){return `<div class="tabs" style="margin-top:8px">${[['mt','Fila'],['bo','Ocorrências'],['ind','Indisponíveis']].map(t=>`<button class="${view==t[0]?'on':''}" onclick="go('${t[0]}')">${t[1]}</button>`).join('')}</div>`}
+/* compras */
+const isC=()=>U&&(U.f=='Compras'||U.admin),isA=()=>U&&(U.f=='Diretoria'||U.admin);
+const PN={'Solicitado':['Em análise','c'],'Em análise':['Aguardando aprovação','c'],'Aguardando aprovação':['Aprovado','a'],'Aprovado':['Cartão liberado','a'],'Cartão liberado':['Comprado','c'],'Comprado':['Recebido','*']};
+const WHO={'Solicitado':'Compras','Em análise':'Compras','Aguardando aprovação':'Diretoria','Aprovado':'Diretoria','Cartão liberado':'Compras','Comprado':'Estoque'};
+const canPo=p=>{const n=PN[p.st];return !!n&&(n[1]=='*'||(n[1]=='c'&&isC())||(n[1]=='a'&&isA()))};
+let POT='a';
+function poView(){const A=['Recebido','Recusado'],L=S.po.filter(p=>POT=='a'?!A.includes(p.st):POT=='p'?p.st=='Aguardando aprovação':A.includes(p.st));
+  return `<div class="hd"><div><h1>Compras</h1><div class="sub">Pedidos de peças com etapa, prazo e responsável</div></div><button class="btn p" onclick="poNew()">Novo pedido</button></div>
+  <div class="tabs"><button class="${POT=='a'?'on':''}" onclick="POT='a';render()">Abertos</button><button class="${POT=='p'?'on':''}" onclick="POT='p';render()">Para aprovar (${S.po.filter(p=>p.st=='Aguardando aprovação').length})</button><button class="${POT=='c'?'on':''}" onclick="POT='c';render()">Concluídos</button></div>
+  <div class="card">${L.map(p=>{const u=urg(p.eq,p.hist[0].ts);return `<div class="row c" onclick="poDet('${p.id}')"><div class="m"><b>${esc(p.piece)} ×${p.qty}</b><span>${nm(p.eq)} · ${dAgo(p.hist[0].ts)} d nesta etapa${p.mot?' · '+esc(p.mot):''}${p.val?' · R$ '+esc(p.val):''}</span></div>${p.urg=='Alta'?'<span class="chip bad">Alta</span>':''}${!A.includes(p.st)?`<span class="chip ${u.lvl}">${LV[u.lvl]}</span>`:''}<span class="chip ${p.st=='Recebido'?'ok':p.st=='Recusado'?'bad':''}">${p.st}</span>${POT=='p'&&isA()?`<button class="btn s p" onclick="event.stopPropagation();poAct('${p.id}','Aprovado')">Aprovar</button><button class="btn s" onclick="event.stopPropagation();poAct('${p.id}','Recusado')">Recusar</button>`:''}</div>`}).join('')||'<div class="empty">Nada por aqui.</div>'}</div>`}
+function poNew(i){dlg(`<h2>Novo pedido de compra</h2><label>Equipamento</label><select id="pe">${EQ.map((e,j)=>`<option value="${j}" ${j==i?'selected':''}>${esc(e.n)}</option>`).join('')}</select><div class="g3"><div><label>Peça ou item</label><input id="pp"></div><div><label>Quantidade</label><input id="pq" type="number" min="1" value="1"></div></div><label>Urgência</label><select id="pu">${UR.map(u=>`<option ${u=='Normal'?'selected':''}>${u}</option>`).join('')}</select><label>Descrição</label><textarea id="pd"></textarea><div class="act"><button class="btn" onclick="close_()">Cancelar</button><button class="btn p" onclick="poGo()">Criar pedido</button></div>`)}
+function poGo(){const pc=$('#pp').value.trim();if(!pc){say('Informe a peça ou o item');return}const e=EQ[+$('#pe').value],id='PO-'+Date.now().toString(36);
+  S.po.unshift({id,eq:e.n,piece:pc,qty:Math.max(1,+$('#pq').value||1),urg:$('#pu').value,desc:$('#pd').value.trim(),st:'Solicitado',mot:'',val:'',by:me(),hist:[{ts:Date.now(),st:'Solicitado',by:me()}]});
+  ev(e.n,'Pedido de compra: '+pc);postSys('Compras','Novo pedido: '+pc+' ×'+$('#pq').value+' · '+e.n+(['Alta','Urgente','Crítica'].includes($('#pu').value)?' · '+$('#pu').value.toUpperCase():''));save();poDet(id);say('Pedido criado')}
+function poDet(id){const p=S.po.find(x=>x.id==id);if(!p)return;const n=PN[p.st],ph=P.filter(x=>x.ex==p.id&&x.kind=='po');
+  dlg(`<h2>${esc(p.piece)} ×${p.qty}</h2><div class="sub">${nm(p.eq)} · pedido por ${esc(p.by)}${p.urg=='Alta'?' · urgência alta':''}</div>${p.desc?`<div class="sub" style="margin-top:6px">${esc(p.desc)}</div>`:''}
+  <div class="steps" style="margin-top:8px">${PS.map(s=>`<span class="chip ${s==p.st?'wr':PS.indexOf(s)<PS.indexOf(p.st)?'ok':'n'}">${s}</span>`).join('')}${p.st=='Recusado'?'<span class="chip bad">Recusado</span>':''}</div>
+  ${WHO[p.st]?`<div class="sub">Pendente com: ${WHO[p.st]}</div>`:''}${poOpen(p)?`<label>Urgência</label><select onchange="poUrg('${p.id}',this.value)">${UR.map(u=>`<option ${u==(p.urg||'Normal')?'selected':''}>${u}</option>`).join('')}</select><div class="sub">${poSla(p).txt}</div>`:''}
+  <label>Fotos</label><input type="file" accept="image/*" capture="environment" onchange="addPh(this,'${p.id}',0,'po',()=>poDet('${p.id}'))"><div class="ph">${ph.map(x=>`<img src="${x.d}" alt="" onclick="window.open(this.src)">`).join('')}</div>
+  ${n&&canPo(p)?`<div class="g3"><div><label>Motivo de espera (opcional)</label><select id="pm"><option value="">—</option>${['Aguardando aprovação','Aguardando cartão','Sem fornecedor','Em cotação','Aguardando prazo do fornecedor'].map(m=>`<option ${m==p.mot?'selected':''}>${m}</option>`).join('')}</select></div><div><label>Valor estimado (R$)</label><input id="pv" value="${esc(p.val||'')}"></div></div>`:''}
+  <label>Histórico</label><div class="tl">${p.hist.map(h=>`<div>${hm(h.ts)} · ${h.st}${h.mot?' ('+esc(h.mot)+')':''} · ${esc(h.by)}</div>`).join('')}</div>
+  <div class="act"><button class="btn" onclick="close_()">Fechar</button>${p.st=='Aguardando aprovação'&&isA()?`<button class="btn" onclick="poAct('${p.id}','Recusado')">Recusar</button>`:''}${n&&canPo(p)?`<button class="btn p" onclick="poAct('${p.id}','${n[0]}')">Avançar para ${n[0]}</button>`:''}</div>${n&&!canPo(p)?`<div class="sub" style="text-align:right;margin-top:6px">Esta etapa é de ${WHO[p.st]||'outro setor'}.</div>`:''}`)}
+function poAct(id,st){const p=S.po.find(x=>x.id==id),n=PN[p.st];
+  if(st=='Recusado'){if(!isA()){say('Só a diretoria recusa');return}}else if(!n||n[0]!=st||!canPo(p)){say('Você não pode avançar esta etapa');return}
+  const m=$('#pm')?$('#pm').value:'',v=$('#pv')?$('#pv').value.trim():'';if(v)p.val=v;p.mot=m;p.st=st;p.hist.unshift({ts:Date.now(),st,by:me(),mot:m});
+  ev(p.eq,'Compra '+p.piece+': '+st);postSys('Compras',p.piece+' ×'+p.qty+' · '+st+(m?' ('+m+')':''));save();close_();render();say(st)}
+/* relatório */
+function repView(){const P0=pend(),bo=S.bo.filter(b=>b.st!='Fechado'),po=S.po.filter(p=>!['Recebido','Recusado'].includes(p.st));
+  const tm={};S.po.forEach(p=>{const h=p.hist.slice().reverse();h.forEach((x,k)=>{if(h[k+1]){(tm[x.st]=tm[x.st]||[]).push((h[k+1].ts-x.ts)/DAY)}})});
+  return `<div class="hd"><div><h1>Relatório</h1><div class="sub">Pendências e gargalos · ${new Date().toLocaleDateString('pt-BR')}</div></div><button class="btn p noprint" onclick="window.print()">Imprimir ou salvar PDF</button></div>
+  <div class="kpis">${kp('Ocorrências abertas',bo.length,'',1,'')}${kp('Pedidos em aberto',po.length,'',0,'')}${kp('Críticas',P0.filter(p=>p.u.lvl=='bad').length,'',0,'')}${kp('Aguardando conferência',quarAll().length,'',0,'')}</div>
+  <div class="card"><h3>Equipamentos parados</h3>${P0.map(p=>`<div class="row"><div class="m"><b>${nm(p.eq)}</b><span>${esc(p.k)} · ${esc(p.t)} · ${p.u.txt}</span></div><span class="chip ${p.u.lvl}">${LV[p.u.lvl]}</span></div>`).join('')||'<div class="empty">Nada parado.</div>'}</div>
+  <div class="card"><h3>Pedidos de compra em aberto</h3>${po.map(p=>`<div class="row"><div class="m"><b>${esc(p.piece)} ×${p.qty} · ${esc(p.eq)}</b><span>${p.st}${p.mot?' ('+esc(p.mot)+')':''} · ${dAgo(p.hist[0].ts)} d nesta etapa · com ${WHO[p.st]||'—'}</span></div></div>`).join('')||'<div class="empty">Nenhum pedido em aberto.</div>'}</div>
+  <div class="card"><h3>Tempo médio por etapa (dias)</h3>${Object.keys(tm).map(k=>`<div class="bl"><span style="width:150px">${k}</span><b style="width:auto">${(tm[k].reduce((a,b)=>a+b,0)/tm[k].length).toFixed(1)}</b></div>`).join('')||'<div class="empty">Ainda sem etapas concluídas.</div>'}</div>`}
+/* reservas: cancelamento com motivo e pedido não atendido */
+function resCanc(i){dlg(`<h2>Cancelar reserva</h2><label>Motivo</label><select id="cm2"><option>Sem disponibilidade</option><option>Cliente desistiu</option><option>Preço</option><option>Outro</option></select><div class="act"><button class="btn" onclick="close_()">Voltar</button><button class="btn p" onclick="resCancGo(${i})">Cancelar reserva</button></div>`)}
+function resCancGo(i){const r=S.res[i],m=$('#cm2').value;r.s='CANCELADO';r.mot=m;if(m=='Sem disponibilidade')S.dem.push({ts:Date.now(),eq:r.eq,q:r.q,mot:m,job:r.job});ev(r.eq,'Reserva cancelada: '+m);save();close_();render();say('Reserva cancelada')}
+function demAdd(i){S.dem.push({ts:Date.now(),eq:EQ[i].n,q:AV.q,mot:'Sem disponibilidade',job:AV.n,a:AV.a,b:AV.b});ev(EQ[i].n,'Pedido não atendido ('+AV.q+' un)');save();close_();say('Pedido registrado para a análise de demanda')}
+/* administração: backup, arquivamento e vínculo de kits */
+function elig(){return S.ex.filter(x=>x.phase=='ENCERRADA'&&x.items.length&&x.items.every(t=>t.er)&&!S.bo.some(b=>b.rm==x.rm&&b.st!='Fechado')&&!S.mt.some(m=>m.rm==x.rm&&m.st!='Concluído'))}
+function bkView(){const E=elig();
+  return `<div class="card"><h3>Backup e arquivamento</h3><div class="sub">${S.lastBackup?'Último backup há '+dAgo(S.lastBackup)+' dias.':'Nenhum backup feito ainda.'} ${E.length} RM(s) aptas: encerradas, itens conferidos e sem ocorrência aberta.</div>
+  ${E.slice(0,6).map(x=>`<div class="row"><div class="m"><b>RM ${esc(x.rm)} · ${esc(x.job)}</b><span>${fd(x.sp)} → ${fd(x.rp)} · ${x.items.length} itens</span></div></div>`).join('')}${E.length>6?`<div class="sub">+${E.length-6} RMs</div>`:''}
+  <div class="act" style="justify-content:flex-start"><button class="btn p" onclick="bkGen()" ${E.length?'':'disabled'}>Gerar backup</button>${S.pend?`<button class="btn" onclick="bkConfirm()">Concluir arquivamento</button>`:''}</div>
+  ${S.pend?`<div class="sub">Backup gerado em ${hm(S.pend.ts)} para ${S.pend.ids.length} RM(s). Abra os arquivos baixados e confira antes de concluir.</div>`:''}</div>
+  <div class="card"><h3>Registro de arquivamentos</h3>${S.arch.map(a=>`<details style="padding:8px 0;border-top:1px solid var(--ln)"><summary style="cursor:pointer">${hm(a.ts)} · ${esc(a.by)} · ${a.rms.length} RMs · ${esc(a.file)}</summary>${a.rms.map(r=>`<div class="sub" style="padding-left:14px">RM ${esc(r.rm)} · ${esc(r.job)} · ${esc(r.cli)} · ${fd(r.sp)} → ${fd(r.rp)}</div>`).join('')}</details>`).join('')||'<div class="empty">Nenhum arquivamento ainda.</div>'}</div>`}
+async function bkGen(){const E=elig();if(!E.length)return;let dl=null;try{dl=DL}catch(e){}if(!dl){say('Download indisponível neste ambiente');return}
+  const stamp=new Date().toISOString().slice(0,10),ids=E.map(x=>x.id);
+  const ex=E.map(x=>({RM:x.rm,Job:x.job,Cliente:x.cli,Saida:x.sp,Retorno:x.rp,Retirou:x.ret_by||'',Devolveu:x.dev_by||''})),it=[];
+  E.forEach(x=>x.items.forEach(t=>{const u=t.unit?rawUnit(t.unit):null;it.push({RM:x.rm,Equipamento:t.eq,Qtd:t.qty,Serie:u?u.sn:'',EstadoSaida:t.es,ObsSaida:t.os_o||'',EstadoRetorno:t.er,ObsRetorno:t.or_o||''})}));
+  const bo=S.bo.filter(b=>E.some(x=>x.rm==b.rm)).map(b=>({RM:b.rm,Equipamento:b.eq,Descricao:b.desc,Status:b.st,Abertura:new Date(b.ts).toISOString()}));
+  const fotos=[];for(const id of ids){if(PDB){try{const s=await PDB.where('ex','==',id).get();s.docs.forEach(d=>fotos.push(Object.assign({_id:d.id},d.data())))}catch(e){}}else P.filter(p=>p.ex==id).forEach(p=>fotos.push(p))}
+  try{await lib(XLL);const wb=XLSX.utils.book_new();[['Expedicoes',ex],['Itens',it],['Ocorrencias',bo]].forEach(a=>XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(a[1].length?a[1]:[{}]),a[0]));
+    await dl.save({filename:'backup-rms-'+stamp+'.xlsx',data:XLSX.write(wb,{type:'array',bookType:'xlsx'})})}catch(e){if(e&&e.code=='declined')return;say('Não consegui gerar o Excel');return}
+  try{await dl.save({filename:'backup-fotos-'+stamp+'.json',data:JSON.stringify({rms:ids,fotos})})}catch(e){}
+  S.pend={ts:Date.now(),ids,file:'backup-rms-'+stamp+'.xlsx'};save();render();say('Backup gerado. Confira os arquivos.')}
+function bkConfirm(){dlg(`<h2>Concluir arquivamento</h2><div class="sub">As ${S.pend.ids.length} RM(s) e suas fotos serão apagadas do sistema. Isso não pode ser desfeito.</div><label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="bk1" style="width:auto"> Baixei e abri os arquivos do backup</label><label>Digite ARQUIVAR para autorizar</label><input id="bk2" autocomplete="off"><div class="act"><button class="btn" onclick="close_()">Cancelar</button><button class="btn p" onclick="bkDo()">Autorizar e apagar</button></div>`)}
+async function bkDo(){if(!$('#bk1').checked||$('#bk2').value.trim()!='ARQUIVAR'){say('Confirme o download e digite ARQUIVAR');return}
+  const ids=S.pend.ids,rms=S.ex.filter(x=>ids.includes(x.id)).map(x=>({rm:x.rm,job:x.job,cli:x.cli,sp:x.sp,rp:x.rp,n:x.items.length}));
+  if(PDB){for(const id of ids){try{const s=await PDB.where('ex','==',id).get();for(const d of s.docs)await PDB.doc(d.id).delete()}catch(e){}}}
+  P=P.filter(p=>!ids.includes(p.ex));S.ex=S.ex.filter(x=>!ids.includes(x.id));
+  S.arch.unshift({id:mkId(),ts:Date.now(),by:me(),file:S.pend.file,rms});S.lastBackup=Date.now();S.pend=null;ev('Sistema','Arquivamento de '+rms.length+' RM(s)');save();close_();render();say('Arquivamento concluído e registrado')}
+function kmView(){const L=Object.keys(DATA.unm).filter(k=>!S.kmap[k]);if(!L.length)return '';
+  return `<div class="card"><h3>Kits sem equipamento vinculado (${L.length})</h3><div class="sub">Nomes da planilha que não bateram com o catálogo. Escolha o equipamento certo para cada um.</div><details><summary style="cursor:pointer;padding:8px 0">Abrir lista</summary>${L.map((k,j)=>`<div class="row"><div class="m"><b>${esc(k)}</b><span>${DATA.unm[k].length} peças</span></div><select id="km${j}" style="width:200px"><option value="">Escolher…</option>${EQ.map((e,x)=>`<option value="${x}">${esc(e.n)}</option>`).join('')}</select><button class="btn s" onclick="kmGo(${j})">Vincular</button></div>`).join('')}</details></div>`}
+function kmGo(j){const L=Object.keys(DATA.unm).filter(k=>!S.kmap[k]),k=L[j],v=$('#km'+j).value;if(v===''){say('Escolha o equipamento');return}const n=EQ[+v].n;S.kitx[n]=(S.kitx[n]||DATA.kit[n]||[]).concat(DATA.unm[k]);S.kmap[k]=n;ev(n,'Kit vinculado: '+k);save();render();say('Kit vinculado')}
+const admView0=admView;
+admView=function(){return admView0()+bkView()+kmView()};
+
+
+/* ===== v4: busca inteligente, editar/cancelar, reservas agrupadas, terceiros e parceiros ===== */
+const SQ={};
+function sbox(k,ph,fn){return `<div class="f"><input id="sq_${k}" type="search" placeholder="${ph}" value="${esc(SQ[k]||'')}" oninput="SQ.${k}=this.value;${fn}"></div>`}
+function sfocus(k){const e=$('#sq_'+k);if(e){e.focus();const l=e.value.length;try{e.setSelectionRange(l,l)}catch(x){}}}
+const ORIG=['PRÓPRIO','TERCEIRO','PARCEIRO'];
+/* estoque: terceiros e parceiros nunca entram na conta do estoque próprio */
+/* reservas agrupadas por RM / job */
+let RGR={};
+function resGroups(){
+  const f={a:['ALUGADO','RESERVADO'],p:['PRÉ-RESERVA'],d:['DEVOLVIDO']}[RF],g={};
+  RESA().forEach(r=>{if(!f.includes(r.s))return;const k=(r.rm||'')+'|'+r.job+'|'+r.c+'|'+r.d;
+    const G=g[k]=g[k]||{k,rm:r.rm,job:r.job,v:r.v,c:r.c,d:r.d,s:r.s,o:r.o||'PRÓPRIO',items:[],mine:true};
+    G.items.push(r);if(S.res.indexOf(r)<0)G.mine=false});
+  let L=Object.values(g);
+  const q=SQ.res||'';if(q)L=L.filter(G=>smart(q,G.rm+' '+G.job+' '+G.v+' '+G.items.map(i=>i.eq).join(' ')));
+  return L.sort((a,b)=>(b.c||'').localeCompare(a.c||''))}
+function resRows(){const L=resGroups();
+  return L.slice(0,60).map(G=>`<div class="rg"><div class="row c" onclick="RGR['${G.k.replace(/'/g,"\\'")}']=!RGR['${G.k.replace(/'/g,"\\'")}'];$('#rl').innerHTML=resRows()"><div class="m"><b>${G.rm?'RM '+esc(G.rm)+' · ':''}${esc(G.job)}</b><span>${esc(G.v||'')} · ${fd(G.c)} → ${fd(G.d)} · ${G.items.length} equipamento${G.items.length>1?'s':''}</span></div>${G.o!='PRÓPRIO'?`<span class="chip n">${G.o=='TERCEIRO'?'Terceiro':'Parceiro'}</span>`:''}<span class="chip ${G.s=='ALUGADO'?'wr':G.s=='DEVOLVIDO'?'ok':''}">${G.s}</span></div>
+  ${RGR[G.k]?`<div style="padding:0 0 10px 14px">${G.items.map(r=>`<div class="sub" style="padding:3px 0">${r.q}× ${nm(r.eq)}${isExt(r)?' · '+(r.o=='TERCEIRO'?'terceiro':'parceiro')+(r.fn?' ('+esc(r.fn)+')':''):''}</div>`).join('')}
+  ${G.mine&&G.s!='CANCELADO'?`<div class="steps"><button class="btn s" onclick="resEdit('${G.k.replace(/'/g,"\\'")}')">Editar</button><button class="btn s" onclick="resCancG('${G.k.replace(/'/g,"\\'")}')">Cancelar reserva</button></div>`:'<div class="sub">Reserva importada da planilha: só leitura.</div>'}</div>`:''}</div>`).join('')||'<div class="empty">Nenhuma reserva encontrada.</div>'}
+/* nova reserva com vários equipamentos */
+let RN=null;
+function resDlg(){RN={rm:'',job:'',c:td(),d:'',s:'RESERVADO',o:'PRÓPRIO',fn:'',l:[{eq:EQ[0].n,q:1}],edit:null};resR()}
+function resR(){const E=!!RN.edit;
+  dlg(`<h2>${E?'Editar reserva':'Nova reserva'}</h2><div class="g3"><div><label>RM</label><input value="${esc(RN.rm)}" oninput="RN.rm=this.value"></div><div><label>Job / cliente</label><input value="${esc(RN.job)}" oninput="RN.job=this.value"></div><div><label>Carregamento</label><input type="date" value="${RN.c}" onchange="RN.c=this.value;resR()"></div><div><label>Devolução</label><input type="date" value="${RN.d}" onchange="RN.d=this.value;resR()"></div><div><label>Status</label><select onchange="RN.s=this.value"><option ${RN.s=='RESERVADO'?'selected':''}>RESERVADO</option><option ${RN.s=='PRÉ-RESERVA'?'selected':''}>PRÉ-RESERVA</option><option ${RN.s=='ALUGADO'?'selected':''}>ALUGADO</option></select></div><div><label>Origem</label><select onchange="RN.o=this.value;resR()">${ORIG.map(o=>`<option ${o==RN.o?'selected':''} value="${o}">${o=='PRÓPRIO'?'Estoque próprio':o=='TERCEIRO'?'Terceiro':'Parceiro'}</option>`).join('')}</select></div></div>
+  ${RN.o!='PRÓPRIO'?`<label>Fornecedor</label><input value="${esc(RN.fn)}" oninput="RN.fn=this.value"><div class="sub" style="margin-top:6px">Não altera a contagem do seu estoque.</div>`:''}
+  <label>Equipamentos</label>${RN.l.map((x,j)=>{const free=RN.o=='PRÓPRIO'&&RN.c&&RN.d&&!RN.edit?Math.max(0,use(x.eq,RN.c,RN.d).free):null;
+   return `<div style="display:flex;gap:6px;margin-top:6px"><select style="flex:1" onchange="RN.l[${j}].eq=this.value;resR()">${RN.o=='PRÓPRIO'?EQ.map(e=>`<option value="${esc(e.n)}" ${e.n==x.eq?'selected':''}>${esc(e.n)}</option>`).join(''):`<option>${esc(x.eq)}</option>`}</select>${RN.o!='PRÓPRIO'?`<input style="flex:1" placeholder="Nome do equipamento" value="${esc(x.eq)}" oninput="RN.l[${j}].eq=this.value">`:''}<input style="width:70px" type="number" min="1" value="${x.q}" oninput="RN.l[${j}].q=Math.max(1,+this.value||1)">${RN.l.length>1?`<button class="btn s" onclick="RN.l.splice(${j},1);resR()" aria-label="Remover">✕</button>`:''}</div>${free!=null?`<div class="sub">${free} livre(s) no período</div>`:''}`}).join('')}
+  <div class="steps" style="margin-top:8px"><button class="btn s" onclick="RN.l.push({eq:${RN.o=='PRÓPRIO'?'EQ[0].n':"''"},q:1});resR()">Adicionar equipamento</button></div>
+  <div class="act"><button class="btn" onclick="close_()">Cancelar</button><button class="btn p" onclick="resSave()">${E?'Salvar alterações':'Salvar reserva'}</button></div>`)}
+function resSave(){const R=RN;if(!R.job.trim()||!R.c||!R.d){say('Informe job e as duas datas');return}if(R.d<R.c){say('A devolução precisa ser depois do carregamento');return}
+  const ls=R.l.filter(x=>x.eq&&String(x.eq).trim());if(!ls.length){say('Adicione ao menos um equipamento');return}
+  if(R.edit)S.res=S.res.filter(r=>!R.edit.includes(r));
+  const tot={};ls.forEach(x=>tot[x.eq]=(tot[x.eq]||0)+x.q);
+  if(R.o=='PRÓPRIO'&&R.s!='PRÉ-RESERVA'){for(const n in tot){const u=use(n,R.c,R.d);if(u.free<tot[n]){if(R.edit)S.res=S.res.concat(R.edit);say('Só há '+Math.max(0,u.free)+' de '+n+' no período');return}}}
+  const novos=ls.map(x=>({s:R.s,rm:R.rm.trim(),job:R.job.trim(),v:me(),eq:x.eq,q:x.q,c:R.c,d:R.d,o:R.o,fn:R.fn}));S.res=S.res.concat(novos);
+  ev('Reservas',(R.edit?'Reserva editada: ':'Reserva criada: ')+R.job+' · '+ls.length+' equip.');save();close_();render();say(R.edit?'Reserva atualizada':'Reserva salva')}
+function resFind(k){return S.res.filter(r=>((r.rm||'')+'|'+r.job+'|'+r.c+'|'+r.d)==k)}
+function resEdit(k){const L=resFind(k);if(!L.length)return;const r=L[0];RN={rm:r.rm||'',job:r.job,c:r.c,d:r.d,s:r.s,o:r.o||'PRÓPRIO',fn:r.fn||'',l:L.map(x=>({eq:x.eq,q:x.q})),edit:L};resR()}
+function resCancG(k){dlg(`<h2>Cancelar reserva</h2><label>Motivo</label><select id="cm3"><option>Sem disponibilidade</option><option>Cliente desistiu</option><option>Preço</option><option>Outro</option></select><div class="act"><button class="btn" onclick="close_()">Voltar</button><button class="btn p" onclick="resCancGG('${k.replace(/'/g,"\\'")}')">Cancelar reserva</button></div>`)}
+function resCancGG(k){const m=$('#cm3').value;resFind(k).forEach(r=>{r.s='CANCELADO';r.mot=m;if(m=='Sem disponibilidade'&&!isExt(r))S.dem.push({ts:Date.now(),eq:r.eq,q:r.q,mot:m,job:r.job})});ev('Reservas','Reserva cancelada: '+m);save();close_();render();say('Reserva cancelada')}
+V.res=function(){const n=resGroups().length;
+  return `<div class="hd"><div><h1>Reservas</h1><div class="sub">${n} reserva${n==1?'':'s'} · agrupadas por RM e job</div></div><button class="btn p" onclick="resDlg()">Nova reserva</button></div>
+  <div class="tabs">${[['a','Alugadas / reservadas'],['p','Pré-reservas'],['d','Devolvidas']].map(t=>`<button class="${RF==t[0]?'on':''}" onclick="RF='${t[0]}';render()">${t[1]}</button>`).join('')}</div>
+  ${sbox('res','Buscar por RM, job, cliente ou equipamento',"$('#rl').innerHTML=resRows()")}<div class="card" id="rl">${resRows()}</div>`};
+
+
+/* ===== v4b: busca em todas as abas, editar/cancelar manutenção e expedição, painel só admin, sem checklist ===== */
+/* expedição: busca + editar + cancelar */
+V.exp=function(){const L=S.ex.filter(x=>(x.phase!='ENCERRADA')==(EXT=='a')&&(!SQ.exp||smart(SQ.exp,x.rm+' '+x.job+' '+x.cli+' '+x.items.map(i=>i.eq).join(' '))));
+  return `<div class="hd"><div><h1>Expedição</h1><div class="sub">Saída e retorno por RM</div></div><button class="btn p" onclick="exDlg()">Nova expedição</button></div>
+  <div class="tabs"><button class="${EXT=='a'?'on':''}" onclick="EXT='a';render()">Ativas</button><button class="${EXT=='e'?'on':''}" onclick="EXT='e';render()">Encerradas</button></div>
+  ${sbox('exp','Buscar por RM, job, cliente ou equipamento',"$('#exl').innerHTML=exList()")}<div class="card" id="exl">${exList()}</div>`};
+function exList(){const L=S.ex.filter(x=>(x.phase!='ENCERRADA')==(EXT=='a')&&(!SQ.exp||smart(SQ.exp,x.rm+' '+x.job+' '+x.cli+' '+x.items.map(i=>i.eq).join(' '))));return L.map(exRow).join('')||'<div class="empty">Nada por aqui.</div>'}
+const _exd=V.exd;
+V.exd=function(){let h=_exd();const x=EX(cx);if(!x)return h;
+  return h.replace('<button class="btn" onclick="go(\'exp\')">Voltar</button>',`<div><button class="btn" onclick="go('exp')">Voltar</button> <button class="btn" onclick="exEdit()">Editar</button> ${['ENCERRADA'].includes(x.phase)?'':'<button class="btn" onclick="exCanc()">Cancelar</button>'}</div>`)};
+function exEdit(){const x=EX(cx);dlg(`<h2>Editar expedição</h2><label>RM</label><input id="er" value="${esc(x.rm)}"><label>Job / projeto</label><input id="ej" value="${esc(x.job)}"><label>Cliente ou vendedor</label><input id="ec" value="${esc(x.cli)}"><div class="g3"><div><label>Saída prevista</label><input id="es" type="date" value="${x.sp||''}"></div><div><label>Retorno previsto</label><input id="ee" type="date" value="${x.rp||''}"></div></div><div class="act"><button class="btn" onclick="close_()">Cancelar</button><button class="btn p" onclick="exEditGo()">Salvar alterações</button></div>`)}
+function exEditGo(){const x=EX(cx),rm=$('#er').value.trim(),jb=$('#ej').value.trim();if(!rm||!jb){say('Informe RM e job');return}x.rm=rm;x.job=jb;x.cli=$('#ec').value.trim();x.sp=$('#es').value;x.rp=$('#ee').value;ev('RM '+rm,'Expedição editada');save();close_();render();say('Expedição atualizada')}
+function exCanc(){const x=EX(cx);dlg(`<h2>Cancelar expedição</h2><div class="sub">RM ${esc(x.rm)} · ${esc(x.job)}. Os equipamentos separados voltam a ficar livres. Não dá para desfazer.</div><label>Motivo</label><select id="ex_m"><option>Cliente desistiu</option><option>Erro de lançamento</option><option>Sem disponibilidade</option><option>Outro</option></select><div class="act"><button class="btn" onclick="close_()">Voltar</button><button class="btn p" onclick="exCancGo()">Cancelar expedição</button></div>`)}
+function exCancGo(){const x=EX(cx),m=$('#ex_m').value;x.items.forEach(t=>{const u=t.unit?rawUnit(t.unit):null;if(u&&u.st=='ok')uev(u,'Expedição RM '+x.rm+' cancelada')});S.ex=S.ex.filter(y=>y.id!=x.id);S.exc=S.exc||[];S.exc.unshift({ts:Date.now(),rm:x.rm,job:x.job,mot:m,by:me()});ev('RM '+x.rm,'Expedição cancelada: '+m);save();close_();go('exp');say('Expedição cancelada')}
+/* manutenção: busca + editar + cancelar */
+V.mtq=function(){const L=S.mt.filter(m=>(m.st!='Concluído')==(EXT=='a')&&(!SQ.mt||smart(SQ.mt,m.eq+' '+(m.obs||'')+' '+(m.rm||''))));
+  return `<div class="hd"><div><h1>Manutenção</h1><div class="sub">Defeitos, reparos e peças</div></div><button class="btn p" onclick="mtDlg()">Registrar entrada</button></div>
+  <div class="tabs"><button class="${EXT=='a'?'on':''}" onclick="EXT='a';render()">Abertas</button><button class="${EXT=='e'?'on':''}" onclick="EXT='e';render()">Concluídas</button></div>
+  ${sbox('mt','Buscar equipamento, defeito ou RM',"$('#mtl').innerHTML=mtList()")}<div class="card" id="mtl">${mtList()}</div>`};
+function mtList(){const L=S.mt.filter(m=>(m.st!='Concluído')==(EXT=='a')&&(!SQ.mt||smart(SQ.mt,m.eq+' '+(m.obs||'')+' '+(m.rm||''))));
+  return L.map(m=>`<div class="row">${thumb(m.eq)}<div class="m"><b>${m.qty}× ${nm(m.eq)}</b><span>${esc(m.obs)||'Sem observação'} · entrada ${fd(m.ent)}${m.rm?' · RM '+esc(m.rm):''}${m.st!='Concluído'?' · '+urg(m.eq,m.ent||td()).txt:''}</span></div><button class="btn s" onclick="poNew(${EQ.findIndex(e=>e.n==m.eq)})">Pedir peça</button><button class="btn s" onclick="mtEdit(${m.id})">Editar</button>${m.st!='Concluído'?`<button class="btn s" onclick="mtCanc(${m.id})">Cancelar</button>`:''}<select style="width:auto" onchange="mtSet(${m.id},this.value)">${MS.map(s=>`<option ${s==m.st?'selected':''}>${s}</option>`).join('')}</select></div>`).join('')||'<div class="empty">Nenhum item.</div>'}
+function mtEdit(id){const m=S.mt.find(x=>x.id==id);dlg(`<h2>Editar manutenção</h2><div class="sub">${esc(m.eq)}</div><div class="g3"><div><label>Quantidade</label><input id="mq2" type="number" min="1" value="${m.qty}"></div><div><label>RM</label><input id="mr2" value="${esc(m.rm||'')}"></div></div><label>O que aconteceu?</label><textarea id="mo2">${esc(m.obs||'')}</textarea><div class="act"><button class="btn" onclick="close_()">Cancelar</button><button class="btn p" onclick="mtEditGo(${id})">Salvar alterações</button></div>`)}
+function mtEditGo(id){const m=S.mt.find(x=>x.id==id);m.qty=Math.max(1,+$('#mq2').value||1);m.rm=$('#mr2').value.trim();m.obs=$('#mo2').value.trim();ev(m.eq,'Manutenção editada');save();close_();render();say('Manutenção atualizada')}
+function mtCanc(id){const m=S.mt.find(x=>x.id==id);if(m.bo){say('Esta manutenção pertence a uma ocorrência. Feche a ocorrência para encerrá-la.');return}dlg(`<h2>Cancelar manutenção</h2><div class="sub">${esc(m.eq)} volta a ficar disponível. Use quando o registro foi lançado por engano.</div><div class="act"><button class="btn" onclick="close_()">Voltar</button><button class="btn p" onclick="mtCancGo(${id})">Cancelar manutenção</button></div>`)}
+function mtCancGo(id){const m=S.mt.find(x=>x.id==id);S.mt=S.mt.filter(x=>x.id!=id);ev(m.eq,'Manutenção cancelada');save();close_();render();say('Manutenção cancelada')}
+/* equipamentos, disponibilidade, compras, ocorrências, indisponíveis: busca inteligente */
+eqList=function(){return EQ.filter(e=>(!T||e.t==T)&&(!SQ.eq||smart(SQ.eq,e.n+' '+e.p+' '+e.t+' '+units(e.n).map(u=>u.sn).join(' '))))};
+V.eq=function(){return `<div class="hd"><div><h1>Equipamentos</h1><div class="sub">${EQ.length} modelos · fotos, ficha técnica e rastreabilidade</div></div>${quarAll().length?`<button class="btn" onclick="quarDlg()">Aguardando conferência (${quarAll().length})</button>`:''}</div>
+  <div class="f"><input id="sq_eq" type="search" placeholder="Buscar nome, patrimônio, série ou tipo" value="${esc(SQ.eq||'')}" oninput="SQ.eq=this.value;eqRefresh()"><select onchange="T=this.value;eqRefresh()"><option value="">Todos os tipos</option>${[...new Set(EQ.map(e=>e.t))].map(t=>`<option ${t==T?'selected':''}>${t}</option>`).join('')}</select></div><div class="card" id="eql">${eqRows()}</div>`};
+avRows=function(){const a=AV.a||td(),b=AV.b||a,per=AV.a&&AV.b;
+  if(per&&b<a)return '<div class="empty">A devolução precisa ser depois do carregamento.</div>';
+  const L=EQ.filter(e=>!AV.s||smart(AV.s,e.n+' '+e.p+' '+e.t)).map(e=>({e,u:use(e.n,a,b)}));
+  L.sort((x,y)=>(y.u.free>=AV.q)-(x.u.free>=AV.q)||y.u.free-x.u.free);
+  return `<div class="sub" style="margin-bottom:6px">${per?'Período '+fd(a)+' → '+fd(b):'Sem datas: mostrando a situação de hoje'} · pedido: ${AV.q} un</div>`+L.slice(0,50).map(({e,u})=>`<div class="row c" onclick="avDlg(${EQ.indexOf(e)})">${thumb(e.n)}<div class="m"><b>${nm(e.n)}</b><span>${esc(where(e.n))}</span></div>${u.sf?`<span class="chip n">${u.sf} pré-res.</span>`:''}<span class="chip ${u.free>=AV.q?'ok':'bad'}">${u.free>=AV.q?'Disponível':'Indisponível'} · ${u.free}/${u.q}</span></div>`).join('')};
+V.po=function(){const A=['Recebido','Recusado'],L=S.po.filter(p=>(POT=='a'?!A.includes(p.st):POT=='p'?p.st=='Aguardando aprovação':A.includes(p.st))&&(!SQ.po||smart(SQ.po,p.piece+' '+p.eq+' '+p.st+' '+(p.mot||''))));
+  return `<div class="hd"><div><h1>Compras</h1><div class="sub">Pedidos de peças com etapa, prazo e responsável</div></div><button class="btn p" onclick="poNew()">Novo pedido</button></div>
+  <div class="tabs"><button class="${POT=='a'?'on':''}" onclick="POT='a';render()">Abertos</button><button class="${POT=='p'?'on':''}" onclick="POT='p';render()">Para aprovar (${S.po.filter(p=>p.st=='Aguardando aprovação').length})</button><button class="${POT=='c'?'on':''}" onclick="POT='c';render()">Concluídos</button></div>
+  ${sbox('po','Buscar peça, equipamento ou etapa',"render();sfocus('po')")}<div class="card">${L.map(p=>{const u=urg(p.eq,p.hist[0].ts);return `<div class="row c" onclick="poDet('${p.id}')"><div class="m"><b>${esc(p.piece)} ×${p.qty}</b><span>${nm(p.eq)} · ${dAgo(p.hist[0].ts)} d nesta etapa${p.mot?' · '+esc(p.mot):''}${p.val?' · R$ '+esc(p.val):''}</span></div>${p.urg=='Alta'?'<span class="chip bad">Alta</span>':''}${!A.includes(p.st)?`<span class="chip ${u.lvl}">${LV[u.lvl]}</span>`:''}<span class="chip ${p.st=='Recebido'?'ok':p.st=='Recusado'?'bad':''}">${p.st}</span>${POT=='p'&&isA()?`<button class="btn s p" onclick="event.stopPropagation();poAct('${p.id}','Aprovado')">Aprovar</button><button class="btn s" onclick="event.stopPropagation();poAct('${p.id}','Recusado')">Recusar</button>`:''}</div>`}).join('')||'<div class="empty">Nada por aqui.</div>'}</div>`};
+boView=function(){const L=S.bo.filter(b=>(b.st!='Fechado')==(EXT=='a')&&(!SQ.bo||smart(SQ.bo,b.eq+' '+b.desc+' '+(b.rm||''))));
+  return `<div class="hd"><div><h1>Ocorrências</h1><div class="sub">BO digital: só fecha quando o equipamento volta completo</div></div><button class="btn p" onclick="boNew(0)">Nova ocorrência</button></div>
+  <div class="tabs"><button class="${EXT=='a'?'on':''}" onclick="EXT='a';render()">Abertas</button><button class="${EXT=='e'?'on':''}" onclick="EXT='e';render()">Fechadas</button></div>
+  ${sbox('bo','Buscar equipamento, RM ou descrição',"render();sfocus('bo')")}<div class="card">${L.map(b=>`<div class="row c" onclick="boDlg('${b.id}')">${thumb(b.eq)}<div class="m"><b>${nm(b.eq)}</b><span>${esc(b.desc)||'—'}${b.rm?' · RM '+esc(b.rm):''} · ${dAgo(b.ts)} d</span></div><span class="chip ${b.st=='Fechado'?'ok':b.st=='Aberto'?'bad':'wr'}">${b.st}</span></div>`).join('')||'<div class="empty">Nenhuma ocorrência.</div>'}</div>`};
+V.indv=function(){const L=S.ind.map((m,i)=>({m,i})).filter(x=>!SQ.ind||smart(SQ.ind,x.m.eq+' '+(x.m.motivo||'')+' '+(x.m.local||'')));
+  return `<div class="hd"><div><h1>Indisponíveis</h1><div class="sub">Perda, guardados e retirados da locação</div></div><button class="btn p" onclick="indDlg()">Registrar</button></div>
+  ${sbox('ind','Buscar equipamento, motivo ou local',"render();sfocus('ind')")}<div class="card">${L.map(({m,i})=>`<div class="row">${thumb(m.eq)}<div class="m"><b>${m.q||1}× ${nm(m.eq)}</b><span>${esc(m.motivo)||'—'} · ${esc(m.local)||'sem local'} · desde ${fd(m.ent)}</span></div><button class="btn s" onclick="indDel(${i})">Liberar</button></div>`).join('')||'<div class="empty">Nenhum equipamento indisponível.</div>'}</div>`};
+/* calendário: busca */
+const _calView=calView;
+calEvents=(function(old){return function(){let L=old();if(SQ.cal)L=L.filter(e=>smart(SQ.cal,e.job+' '+(e.rm||'')+' '+(e.v||'')+' '+e.items.map(i=>i.eq).join(' ')));return L}})(calEvents);
+V.cal=function(){return _calView().replace('<div class="f" style="align-items:center">',sbox('cal','Buscar job, RM ou equipamento',"render();sfocus('cal')")+'<div class="f" style="align-items:center">')};
+/* relatório: busca */
+const _repView=repView;
+V.rep=function(){return _repView().replace('<div class="kpis">',sbox('rep','Filtrar o relatório por equipamento, setor ou etapa',"render();sfocus('rep')")+'<div class="kpis">')};
+pend=(function(old){return function(){let L=old();if(SQ.rep)L=L.filter(p=>smart(SQ.rep,p.eq+' '+p.k+' '+p.t));return L}})(pend);
+/* checklists removidos */
+NAV.splice(NAV.findIndex(n=>n[0]=='chk'),1);
+TABS.splice(0,TABS.length,...NAV.map(n=>[n[0],n[1]]).filter(n=>n[0]!='chat'&&n[0]!='adm'&&n[0]!='dash'));
+V.chk=function(){go('dash');return ''};
+/* painel só para administrador */
+allow=id=>{if(!U)return false;if(id=='dash')return !!U.admin;if(id=='chat')return isG();if(id=='adm')return !!U.admin;if(id=='rep')return isG();if(id=='chk')return false;return U.admin||!U.tabs||U.tabs.includes(id)};
+const homeOf=()=>U.admin?'dash':(NAV.find(n=>allow(n[0]))||['av'])[0];
+const _start=start;
+start=function(){$('#lg').hidden=true;document.body.style.overflow='';PCH=({'Locação':'Locação','Expedição':'Expedição','Estoque':'Estoque','Manutenção':'Manutenção','Compras':'Compras'})[U.f]||'Geral';view=homeOf();render();if(U.must)pwDlg(true)};
+const _render=render;
+render=function(){if(U&&!allow(view=='exd'?'exp':(view=='bo'||view=='ind')?'mt':view=='orcd'?'orc':view)&&view!='exd')view=homeOf();_render()};
+
+
+/* ===== v4c: administração de usuários revisada ===== */
+usDlg=function(i){const x=i==null?{u:'',n:'',f:'Locação',admin:false,on:true,tabs:null}:USERS[i];
+  dlg(`<h2>${i==null?'Novo usuário':'Editar usuário'}</h2><div class="g3"><div><label>Nome</label><input id="un" value="${esc(x.n)}"></div><div><label>Login</label><input id="uu" value="${esc(x.u)}" autocapitalize="none"></div><div><label>Função</label><select id="uf">${FUN.map(f=>`<option ${f==x.f?'selected':''}>${f}</option>`).join('')}</select></div><div><label>Perfil</label><select id="ua"><option value="0">Usuário</option><option value="1" ${x.admin?'selected':''}>Administrador</option></select></div></div>
+  <label>${i==null?'Senha inicial (será trocada no primeiro acesso)':'Nova senha (vazio = manter; será trocada no próximo acesso)'}</label><input id="up" autocomplete="off">
+  <label>Abas liberadas</label><div class="steps">${TABS.map(t=>`<label class="chip n" style="cursor:pointer;margin:0"><input type="checkbox" style="width:auto;vertical-align:middle" class="ut" value="${t[0]}" ${!x.tabs||x.tabs.includes(t[0])?'checked':''}> ${t[1]}</label>`).join('')}</div>
+  ${i==null?'':`<label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="uo" ${x.on?'checked':''} style="width:auto"> Acesso ativo</label>`}
+  <div class="act">${i!=null&&x.u!=U.u?`<button class="btn s" style="color:var(--bad)" onclick="usDelAsk(${i})">Excluir</button>`:''}<button class="btn" onclick="close_()">Cancelar</button><button class="btn p" onclick="usSave(${i==null?-1:i})">Salvar</button></div>`)};
+usSave=async function(i){const n=$('#un').value.trim(),u=$('#uu').value.trim().toLowerCase().replace(/\s+/g,''),pw=$('#up').value,tb=[...document.querySelectorAll('.ut:checked')].map(c=>c.value),tabs=tb.length==TABS.length?null:tb;
+  if(!n||!u){say('Informe nome e login');return}
+  if(USERS.some((x,k)=>x.u==u&&k!=i)){say('Esse login já existe');return}
+  if(i<0){if(pw.length<6){say('Senha inicial com 6+ caracteres');return}USERS.push(await mkUser(u,n,$('#uf').value,$('#ua').value=='1',pw,true,tabs))}
+  else{const x=USERS[i],eu=x.u==U.u;
+    if(pw&&pw.length<6){say('Senha com 6+ caracteres');return}
+    const antigo=x.u;x.n=n;x.u=u;x.f=$('#uf').value;x.admin=eu?true:$('#ua').value=='1';x.tabs=eu?null:tabs;x.on=eu?true:$('#uo').checked;
+    if(pw){x.s=rnd();x.h=await hash(pw,x.s);x.must=!eu}
+    if(eu){U.n=n;U.u=u;U.f=x.f;if(antigo!=u){SES=u;try{localStorage.setItem(KEY+'s',u)}catch(e){}}}}
+  uSave();close_();render();say('Usuário salvo')};
+var usDelAsk=function(i){const x=USERS[i];if(!x||x.u==U.u){say('Você não pode excluir a si mesmo');return}
+  dlg(`<h2>Excluir usuário</h2><div class="sub">${esc(x.n)} (${esc(x.u)}) perde o acesso na hora. Não dá para desfazer.</div><div class="act"><button class="btn" onclick="usEdit(${i})">Voltar</button><button class="btn p" style="background:var(--bad);border-color:var(--bad)" onclick="usDel(${i})">Excluir usuário</button></div>`)};
+var usEdit=function(i){usDlg(i)};
+usDel=function(i){const x=USERS[i];if(!x||x.u==U.u)return;if(x.admin&&USERS.filter(y=>y.admin&&y.on).length<2){say('Mantenha ao menos um administrador ativo');return}USERS.splice(i,1);uSave();close_();render();say('Usuário excluído')};
+
+/* ===== v5: manutenção completa, alertas de compras, busca por semelhança, reservas em pop-up ===== */
+EQ.forEach(e=>{if(!e.t||e.t=='nan')e.t='Sem tipo'});
+/* seletor de equipamento: digite algumas letras e escolha */
+function epAttach(inp,getOpts,onpick){
+  const box=document.createElement('div');box.className='el';box.hidden=true;inp.parentNode.appendChild(box);
+  const show=()=>{const q=inp.value.trim(),L=getOpts().map(o=>({o,s:q?fz(q,o.t+' '+(o.sub||'')):0})).filter(x=>x.s>=0).sort((a,b)=>b.s-a.s||a.o.t.localeCompare(b.o.t)).slice(0,8);
+    box.innerHTML=L.map((x,k)=>`<button type="button" data-k="${k}"><span style="display:block">${esc(x.o.t)}${kitOf(x.o.t)?'<span class="kt">KIT</span>':''}</span><small>${esc(x.o.sub||'')}</small></button>`).join('')||'<div class="sub" style="padding:10px">Nada parecido</div>';box._L=L;box.hidden=false};
+  inp.addEventListener('input',show);inp.addEventListener('focus',()=>{try{inp.select()}catch(e){}show()});
+  box.addEventListener('mousedown',e=>e.preventDefault());
+  box.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const o=box._L[+b.dataset.k].o;box.hidden=true;onpick(o)});
+  inp.addEventListener('blur',()=>setTimeout(()=>{box.hidden=true},180));
+  inp.addEventListener('keydown',e=>{if(e.key=='Enter'&&!box.hidden&&box._L&&box._L[0]){e.preventDefault();box.hidden=true;onpick(box._L[0].o)}})}
+const eqOpts=()=>EQ.map(e=>({v:e.n,t:e.n,sub:(e.p?'Patrimônio '+e.p+' · ':'')+e.t}));
+function upSel(id,cb){const s=$('#'+id);if(!s||s.tagName!='SELECT')return;const idx=s.options.length&&/^\d+$/.test(s.options[0].value),clean=t=>t.replace(/\s*·\s*KIT/,'').replace(/\s*\(\d+ disp\.\)$/,'');
+  const nameOf=o=>idx?EQ[+o.value].n:o.value,exp=[...s.options].find(o=>o.hasAttribute('selected'));
+  const h=document.createElement('input');h.type='hidden';h.id=id;h.value=exp?exp.value:'';
+  const w=document.createElement('div');w.className='ep';const v=document.createElement('input');v.className='epi';v.id='ep_'+id;v.autocomplete='off';v.placeholder='Digite parte do nome…';v.value=exp?nameOf(exp):'';
+  w.appendChild(v);s.parentNode.insertBefore(w,s);s.parentNode.insertBefore(h,s);s.remove();
+  epAttach(v,()=>[...document.querySelectorAll('#'+id)].length?EQ.map((e,j)=>({v:idx?String(j):e.n,t:e.n,sub:(e.p?'Patrimônio '+e.p+' · ':'')+e.t})):[],o=>{h.value=o.v;v.value=o.t;if(cb)cb()});
+  v.addEventListener('input',()=>{h.value=''})}
+const _itemAdd=itemAdd;itemAdd=function(){_itemAdd();upSel('ie',()=>itemSel());itemSel()};
+const _itemSel=itemSel;itemSel=function(){_itemSel();const n=$('#ie')&&$('#ie').value,x=EX(cx),l=$('#iqw label');if(n&&l&&x)l.textContent='Quantidade · '+Math.max(0,use(n,x.sp||td(),x.rp||x.sp||td()).free)+' disponíveis'};
+const _itemSave=itemSave;itemSave=function(){if(!$('#ie').value){say('Digite e escolha o equipamento');return}_itemSave()};
+const _poNew=poNew;poNew=function(i){_poNew(i);upSel('pe')};
+const _poGo=poGo;poGo=function(){if($('#pe').value===''){say('Digite e escolha o equipamento');return}_poGo()};
+const _boNew=boNew;boNew=function(i,uid){_boNew(i,uid);upSel('bq',()=>boSel());boSel()};
+const _boSel=boSel;boSel=function(){const q=$('#bq');if(!q||q.value===''){if($('#bu'))$('#bu').innerHTML='';return}_boSel()};
+const _boGo=boGo;boGo=function(){if($('#bq').value===''){say('Digite e escolha o equipamento');return}_boGo()};
+const _indDlg=indDlg;indDlg=function(){_indDlg();upSel('ne')};
+const _indAdd=indAdd;indAdd=function(){if(!$('#ne').value){say('Digite e escolha o equipamento');return}_indAdd()};
+/* listas ordenadas por semelhança */
+eqList=function(){const q=SQ.eq||'';let L=EQ.filter(e=>!T||e.t==T);if(!q)return L;return L.map(e=>({e,s:fz(q,e.n+' '+e.p+' '+e.t+' '+units(e.n).map(u=>u.sn).join(' '))})).filter(x=>x.s>=0).sort((a,b)=>b.s-a.s).map(x=>x.e)};
+avRows=function(){const a=AV.a||td(),b=AV.b||a,per=AV.a&&AV.b;
+  if(per&&b<a)return '<div class="empty">A devolução precisa ser depois do carregamento.</div>';
+  let L=EQ.map(e=>({e,s:AV.s?fz(AV.s,e.n+' '+e.p+' '+e.t):0})).filter(x=>x.s>=0).map(x=>({e:x.e,s:x.s,u:use(x.e.n,a,b)}));
+  L.sort((x,y)=>AV.s?(y.s-x.s||(y.u.free>=AV.q)-(x.u.free>=AV.q)):((y.u.free>=AV.q)-(x.u.free>=AV.q)||y.u.free-x.u.free));
+  return `<div class="sub" style="margin-bottom:6px">${per?'Período '+fd(a)+' → '+fd(b):'Sem datas: mostrando a situação de hoje'} · pedido: ${AV.q} un</div>`+L.slice(0,50).map(({e,u})=>`<div class="row c" onclick="avDlg(${EQ.indexOf(e)})">${thumb(e.n)}<div class="m"><b>${nm(e.n)}</b><span>${esc(where(e.n))}</span></div>${u.sf?`<span class="chip n">${u.sf} pré-res.</span>`:''}<span class="chip ${u.free>=AV.q?'ok':'bad'}">${u.free>=AV.q?'Disponível':'Indisponível'} · ${u.free}/${u.q}</span></div>`).join('')};
+/* ===== manutenção ===== */
+const nomes=()=>[...new Set(USERS.map(u=>u.n).concat(PPL.map(p=>p.n)))].filter(Boolean);
+const dlN=()=>`<datalist id="dl_n">${nomes().map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`;
+function mtApply(m,st){if(m.st==st)return;m.st=st;m.hist=m.hist||[];m.hist.unshift({ts:Date.now(),st,by:me()});if(st=='Em reparo'&&!m.d_rep)m.d_rep=td();if(st=='Concluído')m.d_fim=td();
+  if(m.bo){const b=S.bo.find(x=>x.id==m.bo);if(b&&st=='Concluído'&&['Aberto','Em manutenção'].includes(b.st)){b.st='Reparado';b.hist.unshift({ts:Date.now(),st:'Reparado',by:me()})}else if(b&&st=='Em reparo'&&b.st=='Aberto'){b.st='Em manutenção';b.hist.unshift({ts:Date.now(),st:'Em manutenção',by:me()})}}
+  ev(m.eq,'Manutenção: '+st)}
+mtSet=function(id,s){const m=S.mt.find(x=>x.id==id);if(!m)return;if(s=='Concluído'&&(!m.serv||!m.lib)){render();mtEdit(id,true);return}mtApply(m,s);save();render();say(s)};
+mtDlg=function(){dlg(`<h2>Registrar entrada</h2>${dlN()}<label>Equipamento</label><select id="me">${EQ.map(e=>`<option value="${esc(e.n)}">${esc(e.n)}</option>`).join('')}</select>
+  <div class="g3"><div><label>Quantidade</label><input id="mq" type="number" min="1" value="1"></div><div></div><div><label>Quem entregou</label><input id="mpe" list="dl_n" autocomplete="off"></div><div><label>Quem recebeu</label><input id="mpr" list="dl_n" value="${esc(me())}" autocomplete="off"></div></div>
+  <label>Ocorrido na entrada</label><textarea id="mo" placeholder="O que aconteceu com o equipamento?"></textarea><div class="act"><button class="btn" onclick="close_()">Cancelar</button><button class="btn p" onclick="mtAdd()">Registrar</button></div>`);upSel('me')};
+mtAdd=function(){const n=$('#me').value;if(!n){say('Digite e escolha o equipamento');return}
+  S.mt.unshift({id:Date.now()+Math.floor(Math.random()*999),eq:n,qty:Math.max(1,+$('#mq').value||1),obs:$('#mo').value.trim(),st:'Entrada',ent:td(),rm:'',by_in:$('#mpe').value.trim(),rec:$('#mpr').value.trim(),hist:[{ts:Date.now(),st:'Entrada',by:me()}]});
+  ev(n,'Entrada em manutenção');save();close_();render();say('Registrado')};
+mtEdit=function(id,need){const m=S.mt.find(x=>x.id==id);if(!m)return;
+  dlg(`<h2>Editar manutenção</h2><div class="sub">${nm(m.eq)}${m.unit?' · série '+(esc((rawUnit(m.unit)||{}).sn)||'pendente'):''}</div>
+  ${need?'<div class="chip bad" style="margin:8px 0;white-space:normal">Para concluir, preencha a manutenção realizada e quem liberou.</div>':''}${dlN()}
+  <div class="g3"><div><label>Status</label><select id="mst">${MS.map(s=>`<option ${s==m.st?'selected':''}>${s}</option>`).join('')}</select></div><div><label>Quantidade</label><input id="mq2" type="number" min="1" value="${m.qty}"></div>
+  <div><label>RM</label><input id="mr2" value="${esc(m.rm||'')}"></div><div><label>Data de entrada</label><input id="mde" type="date" value="${m.ent||''}"></div>
+  <div><label>Início do reparo</label><input id="mdr" type="date" value="${m.d_rep||''}"></div><div><label>Conclusão</label><input id="mdf" type="date" value="${m.d_fim||''}"></div>
+  <div><label>Quem entregou</label><input id="mpe" list="dl_n" value="${esc(m.by_in||'')}" autocomplete="off"></div><div><label>Quem recebeu</label><input id="mpr" list="dl_n" value="${esc(m.rec||'')}" autocomplete="off"></div><div><label>Quem liberou</label><input id="mpl" list="dl_n" value="${esc(m.lib||'')}" autocomplete="off"></div></div>
+  <label>Ocorrido na entrada</label><textarea id="mo2">${esc(m.obs||'')}</textarea><label>Manutenção realizada (saída)</label><textarea id="ms2" placeholder="O que foi feito para resolver?">${esc(m.serv||'')}</textarea>
+  <label>Histórico de etapas</label><div class="tl">${(m.hist||[]).map(h=>`<div>${hm(h.ts)} · ${h.st} · ${esc(h.by)}</div>`).join('')||`<div>Entrada em ${fd(m.ent)}</div>`}</div>
+  <div class="act"><button class="btn" onclick="close_()">Cancelar</button><button class="btn p" onclick="mtEditGo(${id})">Salvar alterações</button></div>`)};
+mtEditGo=function(id){const m=S.mt.find(x=>x.id==id),st=$('#mst').value,serv=$('#ms2').value.trim(),lib=$('#mpl').value.trim();
+  if(st=='Concluído'&&(!serv||!lib)){say('Para concluir, informe a manutenção realizada e quem liberou');return}
+  m.qty=Math.max(1,+$('#mq2').value||1);m.rm=$('#mr2').value.trim();m.ent=$('#mde').value||m.ent;m.d_rep=$('#mdr').value;m.d_fim=$('#mdf').value;m.by_in=$('#mpe').value.trim();m.rec=$('#mpr').value.trim();m.lib=lib;m.obs=$('#mo2').value.trim();m.serv=serv;
+  const dr=m.d_rep,df=m.d_fim;mtApply(m,st);if(dr)m.d_rep=dr;if(df)m.d_fim=df;ev(m.eq,'Manutenção editada');save();close_();render();say('Manutenção atualizada')};
+mtList=function(){const L=S.mt.filter(m=>(m.st!='Concluído')==(EXT=='a')&&(!SQ.mt||smart(SQ.mt,m.eq+' '+(m.obs||'')+' '+(m.rm||'')+' '+(m.serv||''))));
+  return L.map(m=>{const pp=[m.by_in?'Entregue por '+esc(m.by_in):'',m.rec?'recebido por '+esc(m.rec):'',m.lib?'liberado por '+esc(m.lib):''].filter(Boolean).join(' · ');
+  return `<div class="row">${thumb(m.eq)}<div class="m"><b>${m.qty}× ${nm(m.eq)}</b><span>${esc(m.obs)||'Sem observação'} · entrada ${fd(m.ent)}${m.d_rep?' · reparo '+fd(m.d_rep):''}${m.d_fim?' · conclusão '+fd(m.d_fim):''}${m.rm?' · RM '+esc(m.rm):''}${m.st!='Concluído'?' · '+urg(m.eq,m.ent||td()).txt:''}</span>${pp?`<span>${pp}</span>`:''}${m.serv?`<span>Feito: ${esc(m.serv)}</span>`:''}</div><button class="btn s" onclick="poNew(${EQ.findIndex(e=>e.n==m.eq)})">Pedir peça</button><button class="btn s" onclick="mtEdit(${m.id})">Editar</button>${m.st!='Concluído'?`<button class="btn s" onclick="mtCanc(${m.id})">Cancelar</button>`:''}<select style="width:auto" onchange="mtSet(${m.id},this.value)">${MS.map(s=>`<option ${s==m.st?'selected':''}>${s}</option>`).join('')}</select></div>`}).join('')||'<div class="empty">Nenhum item.</div>'};
+const _boSet=boSet;boSet=function(id,st){_boSet(id,st);const m=S.mt.find(x=>x.bo==id);if(m&&m.st=='Concluído'){let ch=false;if(!m.d_fim){m.d_fim=td();ch=true}if(!m.lib){m.lib=me();ch=true}if(!m.serv&&S.bo.find(b=>b.id==id).st=='Fechado'){m.serv='Conferido e fechado pela ocorrência';ch=true}if(ch)save()}};
+/* ===== compras: urgência e alertas de demora ===== */
+function poCheck(){let ch=false;S.po.filter(poOpen).forEach(p=>{const s=poSla(p),k=p.st+':'+s.st;if(s.st!='ok'&&p.al!=k){p.al=k;postSys('Compras',(s.st=='bad'?'ATRASADO: ':'Atenção: ')+p.piece+' ('+p.eq+') · '+p.st+' · '+s.txt);ch=true}});if(ch)save()}
+function poUrg(id,v){const p=S.po.find(x=>x.id==id);p.urg=v;p.al='';ev(p.eq,'Urgência do pedido: '+v);save();poDet(id);say('Urgência: '+v)}
+V.po=function(){const A=['Recebido','Recusado'];let L=S.po.filter(p=>(POT=='a'?poOpen(p):POT=='p'?p.st=='Aguardando aprovação':!poOpen(p))&&(!SQ.po||smart(SQ.po,p.piece+' '+p.eq+' '+p.st+' '+(p.mot||'')+' '+(p.urg||''))));
+  const late=S.po.filter(p=>poOpen(p)&&poSla(p).st=='bad').length;if(POT=='a')L=L.map(p=>{const s=poSla(p);return{p,r:s.t/s.lim}}).sort((a,b)=>b.r-a.r).map(x=>x.p);
+  return `<div class="hd"><div><h1>Compras</h1><div class="sub">Pedidos de peças com etapa, prazo e responsável</div></div><button class="btn p" onclick="poNew()">Novo pedido</button></div>
+  ${late?`<div class="card" style="background:var(--bads);color:var(--bad)"><b>${late} pedido(s) atrasado(s)</b> pelo prazo da urgência. Os mais atrasados vêm primeiro.</div>`:''}
+  <div class="tabs"><button class="${POT=='a'?'on':''}" onclick="POT='a';render()">Abertos</button><button class="${POT=='p'?'on':''}" onclick="POT='p';render()">Para aprovar (${S.po.filter(p=>p.st=='Aguardando aprovação').length})</button><button class="${POT=='c'?'on':''}" onclick="POT='c';render()">Concluídos</button></div>
+  <div class="sub" style="margin-bottom:8px">Prazo por etapa: Crítica 1 d · Urgente 2 d · Alta 3 d · Normal 5 d · Baixa 10 d. Encurta quando o equipamento sai muito ou gera pedidos perdidos.</div>
+  ${sbox('po','Buscar peça, equipamento ou etapa',"render();sfocus('po')")}<div class="card">${L.map(p=>{const s=poSla(p);return `<div class="row c" onclick="poDet('${p.id}')"><div class="m"><b>${esc(p.piece)} ×${p.qty}</b><span>${nm(p.eq)} · ${dAgo(p.hist[0].ts)} d nesta etapa${p.mot?' · '+esc(p.mot):''}${p.val?' · R$ '+esc(p.val):''}</span></div><span class="chip ${URC[p.urg]||'n'}">${esc(p.urg||'Normal')}</span>${poOpen(p)?`<span class="chip ${s.st}">${s.st=='bad'?'Atrasado':s.st=='wr'?'Perto do prazo':'No prazo'}</span>`:''}<span class="chip ${p.st=='Recebido'?'ok':p.st=='Recusado'?'bad':''}">${p.st}</span>${POT=='p'&&isA()?`<button class="btn s p" onclick="event.stopPropagation();poAct('${p.id}','Aprovado')">Aprovar</button><button class="btn s" onclick="event.stopPropagation();poAct('${p.id}','Recusado')">Recusar</button>`:''}</div>`}).join('')||'<div class="empty">Nada por aqui.</div>'}</div>`};
+pend=(function(old){return function(){const SQr=SQ.rep;SQ.rep='';const L=old().filter(p=>p.k!='Compra');SQ.rep=SQr;
+  S.po.filter(poOpen).forEach(p=>{const s=poSla(p),u=urg(p.eq,p.hist[0].ts),sc=u.sc+(s.st=='bad'?2:s.st=='wr'?1:0);L.push({k:'Compra',eq:p.eq,t:p.piece+' · '+p.st+' · '+p.urg+' · '+s.txt,u:Object.assign({},u,{sc,lvl:s.st=='bad'?'bad':s.st=='wr'?'wr':u.lvl,txt:(u.n?'costuma sair a cada '+u.gap+' d':'pouca saída')}),act:"go('po')"})});
+  let R=L.sort((a,b)=>b.u.sc-a.u.sc);if(SQr)R=R.filter(p=>smart(SQr,p.eq+' '+p.k+' '+p.t));return R}})(pend);
+const _render2=render;render=function(){_render2();if(U&&(isC()||U.admin))poCheck()};
+/* ===== reservas: pop-up completo ===== */
+const RSTAT=['PRÉ-RESERVA','RESERVADO','ALUGADO','DEVOLVIDO','CANCELADO'];
+let RGL=[];
+resRows=function(){const L=resGroups();RGL=L.slice(0,80);
+  return RGL.map((G,i)=>{const ext=G.items.filter(isExt),own=G.items.length-ext.length;
+  return `<div class="row c" onclick="resOpen(${i})"><div class="m"><b>${G.rm?'RM '+esc(G.rm)+' · ':''}${esc(G.job)}</b><span>${esc(G.v||'')} · ${fd(G.c)} → ${fd(G.d)} · ${dias(G.c,G.d)} dia(s) · ${G.items.length} equipamento${G.items.length>1?'s':''}</span></div>${ext.length?`<span class="chip n">${own?'Misto':ext[0].o=='TERCEIRO'?'Terceiro':'Parceiro'}</span>`:''}<span class="chip ${G.s=='ALUGADO'?'wr':G.s=='DEVOLVIDO'?'ok':G.s=='CANCELADO'?'bad':''}">${G.s}</span></div>`}).join('')||'<div class="empty">Nenhuma reserva encontrada.</div>'};
+function resOpen(i){const G=RGL[i];if(!G)return;const rows=RESA().filter(r=>rk(r)==G.k),r0=rows[0];
+  RN={rm:r0.rm||'',job:r0.job,v:r0.v||'',c:r0.c,d:r0.d||r0.c,s:r0.s,l:rows.map(r=>({eq:r.eq,q:r.q,o:r.o&&r.o!='PRÓPRIO'?r.o.toUpperCase():'PRÓPRIO',fn:r.fn||''})),orig:{key:G.k,imp:rows.some(r=>RES.includes(r)),own:rows.some(r=>S.res.includes(r))}};resR()}
+resDlg=function(){RN={rm:'',job:'',v:'',c:td(),d:td(),s:'RESERVADO',l:[{eq:'',q:1,o:'PRÓPRIO',fn:''}],orig:null,fx:true};resR()};
+function tmpOut(fn){const o=RN.orig;if(!o)return fn();const keep=S.res,had=S.rx.includes(o.key);S.res=S.res.filter(r=>rk(r)!=o.key);if(!had)S.rx.push(o.key);try{return fn()}finally{S.res=keep;if(!had)S.rx.splice(S.rx.indexOf(o.key),1)}}
+resR=function(){const E=!!RN.orig,d=dias(RN.c,RN.d),act=['RESERVADO','ALUGADO'].includes(RN.s);
+  dlg(`<h2>${E?'Reserva'+(RN.rm?' · RM '+esc(RN.rm):''):'Nova reserva'}</h2>
+  <div class="g3"><div><label>RM</label><input value="${esc(RN.rm)}" oninput="RN.rm=this.value"></div><div><label>Job / cliente</label><input value="${esc(RN.job)}" oninput="RN.job=this.value"></div>
+  <div><label>Carregamento</label><input type="date" value="${RN.c||''}" onchange="RN.c=this.value;resR()"></div><div><label>Devolução</label><input type="date" value="${RN.d||''}" onchange="RN.d=this.value;resR()"></div>
+  <div><label>Dias alugados</label><input type="number" min="1" value="${d||''}" onchange="if(RN.c)RN.d=addDays(RN.c,Math.max(1,+this.value||1));resR()"></div>
+  <div><label>Status</label><select onchange="RN.s=this.value;resR()">${RSTAT.map(s=>`<option ${s==RN.s?'selected':''}>${s}</option>`).join('')}</select></div></div>
+  <datalist id="eqdl">${EQ.map(e=>`<option value="${esc(e.n)}">`).join('')}</datalist>
+  <label>Equipamentos (${RN.l.length})</label>${RN.l.map((x,j)=>{const ext=x.o!='PRÓPRIO',kit=kitOf(x.eq),f=!ext&&act&&RN.c&&RN.d&&EQ.some(e=>e.n==x.eq)?tmpOut(()=>use(x.eq,RN.c,RN.d).free):null;
+   return `<div style="padding:6px 0;border-top:1px solid var(--ln)"><div style="display:flex;gap:6px;flex-wrap:wrap"><div class="ep" style="flex:2;min-width:180px"><input class="epl" data-j="${j}" ${ext?'list="eqdl"':''} autocomplete="off" value="${esc(x.eq)}" placeholder="${ext?'Nome do equipamento':'Digite parte do nome…'}"></div><input style="width:64px" type="number" min="1" value="${x.q}" oninput="RN.l[${j}].q=Math.max(1,+this.value||1)" aria-label="Quantidade"><select style="width:auto" onchange="RN.l[${j}].o=this.value;resR()" aria-label="Origem">${ORIG.map(o=>`<option value="${o}" ${o==x.o?'selected':''}>${o=='PRÓPRIO'?'Nosso':o=='TERCEIRO'?'Terceiro':'Parceiro'}</option>`).join('')}</select>${RN.l.length>1?`<button class="btn s" onclick="RN.l.splice(${j},1);resR()" aria-label="Remover">✕</button>`:''}</div>
+   ${ext?`<input style="margin-top:6px" placeholder="Fornecedor" value="${esc(x.fn||'')}" oninput="RN.l[${j}].fn=this.value"><div class="sub">Não entra na contagem do seu estoque.</div>`:(f!=null?`<div class="sub">${Math.max(0,f)} livre(s) no período${f<x.q?' · falta '+(x.q-f):''}</div>`:'')}
+   ${kit?`<details><summary class="sub" style="cursor:pointer">Acessórios do kit (${kit.length})</summary>${kit.map(a=>`<div class="sub" style="padding-left:12px">${a[1]*x.q}× ${esc(a[0])}</div>`).join('')}</details>`:''}</div>`}).join('')}
+  <div class="steps" style="margin-top:8px"><button class="btn s" onclick="RN.l.push({eq:'',q:1,o:'PRÓPRIO',fn:''});RN.fx=true;resR()">Adicionar equipamento</button></div>
+  <div class="act"><button class="btn" onclick="close_()">Fechar</button><button class="btn p" onclick="resSave()">${E?'Salvar alterações':'Salvar reserva'}</button></div>`);
+  document.querySelectorAll('.epl').forEach(inp=>{const j=+inp.dataset.j;inp.addEventListener('input',()=>{RN.l[j].eq=inp.value});if(RN.l[j].o!='PRÓPRIO')return;epAttach(inp,eqOpts,o=>{RN.l[j].eq=o.v;resR()})});
+  if(RN.fx){RN.fx=false;const e=[...document.querySelectorAll('.epl')].pop();if(e&&!e.value)e.focus()}};
+resSave=function(){const R=RN;if(!R.job.trim()||!R.c||!R.d){say('Informe job e as duas datas');return}if(R.d<R.c){say('A devolução precisa ser depois do carregamento');return}
+  const ls=R.l.filter(x=>String(x.eq||'').trim());if(!ls.length){say('Adicione ao menos um equipamento');return}
+  for(const x of ls){if(x.o=='PRÓPRIO'&&!EQ.some(e=>e.n==x.eq)){say('Escolha na lista o equipamento: '+x.eq);return}}
+  if(['RESERVADO','ALUGADO'].includes(R.s)){const tot={};ls.filter(x=>x.o=='PRÓPRIO').forEach(x=>tot[x.eq]=(tot[x.eq]||0)+x.q);for(const n in tot){const f=tmpOut(()=>use(n,R.c,R.d).free);if(f<tot[n]){say('Só há '+Math.max(0,f)+' de '+n+' no período');return}}}
+  const o=R.orig;if(o){if(o.own)S.res=S.res.filter(r=>rk(r)!=o.key);if(o.imp&&!S.rx.includes(o.key))S.rx.push(o.key)}
+  ls.forEach(x=>S.res.push({s:R.s,rm:R.rm.trim(),job:R.job.trim(),v:R.v||me(),eq:x.eq,q:x.q,c:R.c,d:R.d,o:x.o,fn:x.o=='PRÓPRIO'?'':(x.fn||'')}));
+  ev('Reservas',(o?'Reserva editada: ':'Reserva criada: ')+R.job.trim()+' · '+ls.length+' equip.');save();close_();render();say(o?'Reserva atualizada':'Reserva salva')};
+
+/* ===== v6: Orçamentos (RM) com PDF no modelo da empresa ===== */
+const PDFL='pdf-lib';
+const MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+let OC=null,OCF=false;
+const O=()=>S.orc.find(x=>x.id==OC);
+function orcBlank(){return{id:'RM-'+Date.now().toString(36)+Math.random().toString(36).slice(2,4),num:'',rev:'A',cli:'',cliTel:'',job:'',dirProd:'',dirFoto:'',dirCena:'',produtor:'',prodTel:'',eletric:'',maquin:'',resp:'',ini:td(),fim:td(),car:'',uti:'',dev:'',apres:'',obs:'',cliEnd:'',cliCnpj:'',cliIe:'',rep:'',acc:false,items:[{q:1,d:''}],ts:Date.now(),by:me()}}
+function orcOpen(id){OC=id;view='orcd';render();scrollTo(0,0)}
+function orcNew(){const o=orcBlank();S.orc.unshift(o);save();OCF=true;orcOpen(o.id)}
+function orcSet(k,v){const o=O();if(!o)return;o[k]=k=='num'?(v===''?'':Math.max(0,parseInt(v)||0)):v;o.ts=Date.now();save();if(k=='num'||k=='rev'||k=='cli'||k=='job')render()}
+function orcItem(j,k,v){const o=O();o.items[j][k]=k=='q'?Math.max(1,parseInt(v)||1):v;save()}
+function orcAdd(){O().items.push({q:1,d:''});OCF=true;save();render()}
+function orcRm(j){const o=O();o.items.splice(j,1);if(!o.items.length)o.items.push({q:1,d:''});save();render()}
+function orcRev(){const o=O(),n=JSON.parse(JSON.stringify(o));n.id='RM-'+Date.now().toString(36);n.rev=String.fromCharCode((o.rev||'A').charCodeAt(0)+1);n.ts=Date.now();S.orc.unshift(n);ev('RM '+docNo(n),'Nova revisão criada');save();orcOpen(n.id);say('Revisão '+n.rev+' criada')}
+function orcDup(){const o=O(),n=JSON.parse(JSON.stringify(o));n.id='RM-'+Date.now().toString(36);n.num='';n.rev='A';n.ts=Date.now();S.orc.unshift(n);save();orcOpen(n.id);say('Duplicado. Informe o novo número da RM')}
+function orcDelAsk(){const o=O();dlg(`<h2>Excluir RM</h2><div class="sub">RM ${docNo(o)} · ${esc(o.cli||'sem cliente')}. Não dá para desfazer.</div><div class="act"><button class="btn" onclick="close_()">Voltar</button><button class="btn p" style="background:var(--bad);border-color:var(--bad)" onclick="orcDel()">Excluir</button></div>`)}
+function orcDel(){const o=O();S.orc=S.orc.filter(x=>x.id!=o.id);ev('RM '+docNo(o),'RM excluída');save();close_();go('orc');say('RM excluída')}
+function orcFromRN(){const o=orcBlank();o.num=parseInt(RN.rm)||'';o.job=RN.job||'';o.ini=RN.c||td();o.fim=RN.d||o.ini;o.car=RN.c||'';o.uti=RN.c||'';o.dev=RN.d||'';o.items=RN.l.filter(l=>String(l.eq||'').trim()).map(l=>({q:l.q,d:l.eq}));if(!o.items.length)o.items=[{q:1,d:''}];S.orc.unshift(o);ev('Orçamentos','RM gerada a partir da reserva '+(RN.job||''));save();close_();orcOpen(o.id);say('RM criada. Complete os dados do cliente')}
+function orcFromEx(){const x=EX(cx),o=orcBlank(),g={};x.items.forEach(t=>{g[t.eq]=(g[t.eq]||0)+t.qty});o.num=parseInt(x.rm)||'';o.job=x.job||'';o.cli=x.cli||'';o.ini=x.sp||td();o.fim=x.rp||o.ini;o.car=x.sp||'';o.uti=x.sp||'';o.dev=x.rp||'';o.items=Object.keys(g).map(k=>({q:g[k],d:k}));if(!o.items.length)o.items=[{q:1,d:''}];S.orc.unshift(o);save();orcOpen(o.id);say('RM criada a partir da expedição')}
+V.orc=function(){const L=S.orc.filter(o=>!SQ.orc||smart(SQ.orc,docNo(o)+' '+o.cli+' '+o.job+' '+o.items.map(i=>i.d).join(' '))).sort((a,b)=>b.ts-a.ts);
+  return `<div class="hd"><div><h1>Orçamentos</h1><div class="sub">Remessa de equipamentos em locação, pronta para PDF</div></div><button class="btn p" onclick="orcNew()">Nova RM</button></div>
+  ${sbox('orc','Buscar RM, cliente, job ou equipamento',"render();sfocus('orc')")}<div class="card">${L.map(o=>`<div class="row c" onclick="orcOpen('${o.id}')"><div class="m"><b>RM ${docNo(o)} · ${esc(o.job||o.cli||'Sem título')}</b><span>${esc(o.cli)} · ${fd(o.ini)} → ${fd(o.fim)} · ${o.items.filter(i=>i.d).length} equipamento(s)</span></div><span class="chip">Rev ${esc(o.rev||'A')}</span></div>`).join('')||'<div class="empty">Nenhuma RM ainda. Crie a primeira.</div>'}</div>`};
+const OF=(o,l,k,t)=>`<div><label>${l}</label><input ${t?'type="'+t+'"':''} value="${esc(o[k]==null?'':o[k])}" onchange="orcSet('${k}',this.value)"></div>`;
+V.orcd=function(){const o=O();if(!o){view='orc';return V.orc()}
+  return `<div class="hd"><div><h1>RM ${docNo(o)}</h1><div class="sub">${esc(o.cli||'Sem cliente')}${o.job?' · '+esc(o.job):''}</div></div><div><button class="btn" onclick="go('orc')">Voltar</button> <button class="btn p" onclick="orcPdf()">Baixar PDF</button></div></div>
+  <div class="card"><h3>Documento</h3><div class="g3">${OF(o,'Número da RM','num','number')}${OF(o,'Revisão','rev')}${OF(o,'Início da locação','ini','date')}${OF(o,'Fim da locação','fim','date')}</div></div>
+  <div class="card"><h3>Cliente e produção</h3><div class="g3">${OF(o,'Cliente (razão social)','cli')}${OF(o,'Telefone','cliTel')}${OF(o,'Filme / job','job')}${OF(o,'Produtor','produtor')}${OF(o,'Telefone do produtor','prodTel')}${OF(o,'Dir. Produção','dirProd')}${OF(o,'Dir. Fotografia','dirFoto')}${OF(o,'Dir. Cena','dirCena')}${OF(o,'Eletricista','eletric')}${OF(o,'Maquinista','maquin')}${OF(o,'Responsável','resp')}</div></div>
+  <div class="card"><h3>Equipamentos (${o.items.filter(i=>i.d).length})</h3>${o.items.map((it,j)=>`<div style="display:flex;gap:6px;margin-top:6px;align-items:center"><input style="width:70px" type="number" min="1" value="${it.q}" onchange="orcItem(${j},'q',this.value)" aria-label="Quantidade"><div class="ep" style="flex:1"><input class="oepl" data-j="${j}" autocomplete="off" value="${esc(it.d)}" placeholder="Digite parte do nome…"></div>${kitOf(it.d)?'<span class="kt">KIT</span>':''}<button class="btn s" onclick="orcRm(${j})" aria-label="Remover">✕</button></div>`).join('')}
+  <div class="steps" style="margin-top:10px"><button class="btn s" onclick="orcAdd()">Adicionar equipamento</button></div>
+  <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" style="width:auto" ${o.acc?'checked':''} onchange="orcSet('acc',this.checked)"> Listar os acessórios dos kits no documento</label></div>
+  <div class="card"><h3>Observações do documento</h3><div class="g3">${OF(o,'Carregamento','car','date')}${OF(o,'Utilização','uti','date')}${OF(o,'Devolução','dev','date')}${OF(o,'Apresentação','apres')}</div><label>Outras observações (uma por linha)</label><textarea onchange="orcSet('obs',this.value)">${esc(o.obs||'')}</textarea></div>
+  <details class="card"><summary style="cursor:pointer;font-weight:700">Dados do termo (página 2)</summary><div class="g3">${OF(o,'Endereço do cliente','cliEnd')}${OF(o,'CNPJ do cliente','cliCnpj')}${OF(o,'Inscrição estadual do cliente','cliIe')}${OF(o,'Representante legal','rep')}</div></details>
+  <div class="steps"><button class="btn" onclick="orcRev()">Nova revisão</button><button class="btn" onclick="orcDup()">Duplicar</button><button class="btn" style="color:var(--bad)" onclick="orcDelAsk()">Excluir</button></div>`};
+const _render4=render;render=function(){_render4();if(view=='orcd'){document.querySelectorAll('.oepl').forEach(inp=>{const j=+inp.dataset.j;inp.addEventListener('change',()=>{O().items[j].d=inp.value;save()});epAttach(inp,eqOpts,o=>{O().items[j].d=o.v;save();render()})});if(OCF){OCF=false;const e=document.querySelector('.oepl:last-of-type'),L=[...document.querySelectorAll('.oepl')].pop();if(L&&!L.value)L.focus()}}};
+/* ligações: reserva e expedição */
+const _resR2=resR;resR=function(){_resR2();if(RN&&RN.orig){const a=document.querySelector('#dlg .act');if(a){const b=document.createElement('button');b.className='btn';b.textContent='Gerar RM';b.onclick=orcFromRN;a.insertBefore(b,a.firstChild)}}};
+const _exd2=V.exd;V.exd=function(){return _exd2().replace('<button class="btn" onclick="exEdit()">Editar</button>','<button class="btn" onclick="exEdit()">Editar</button> <button class="btn" onclick="orcFromEx()">Gerar RM</button>')};
+/* administração: dados da empresa */
+function coSet(k,v){S.co[k]=v.trim();save();say('Dado da empresa salvo')}
+const _adm3=admView;admView=function(){const c=S.co;return _adm3()+`<div class="card"><h3>Dados da empresa nos documentos</h3><div class="sub">Aparecem no rodapé e no termo da RM em PDF.</div><div class="g3">${[['nome','Razão social'],['end','Endereço completo (termo)'],['cnpj','CNPJ'],['ie','Inscrição estadual'],['cidade','Cidade (data do termo)'],['rodape','Rodapé das páginas']].map(a=>`<div><label>${a[1]}</label><input value="${esc(c[a[0]]||'')}" onchange="coSet('${a[0]}',this.value)"></div>`).join('')}</div></div>`};
+/* menu */
+NAV.splice(NAV.findIndex(n=>n[0]=='res'),0,['orc','Orçamentos','orc']);
+TABS.splice(0,TABS.length,...NAV.map(n=>[n[0],n[1]]).filter(n=>n[0]!='chat'&&n[0]!='adm'&&n[0]!='dash'));
+/* ===== gerador de PDF no modelo da RM ===== */
+const WAX=new Set('€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ');
+const wa=s=>String(s==null?'':s).replace(/[\r\n\t]+/g,' ').split('').map(c=>{const k=c.charCodeAt(0);return(k>=32&&k<=255&&k!=127)||WAX.has(c)?(k==160?' ':c):'?'}).join('');
+const TERMO=[
+ "{LOC}, com sede à {LOCEND}, inscrita no C.N.P.J. MF n° {LOCCNPJ} - Inscrição Estadual n° {LOCIE} neste ato intitulada LOCADORA, e {CLI}, com sede à {CLIEND}, inscrita no C.N.P.J. MF n° {CLICNPJ} - Inscrição Estadual n° {CLIIE} de ora em diante denominada LOCATÁRIA, neste ato representada por {REP} têm entre si CONTRATO DE LOCAÇÃO ajustado.",
+ "A LOCADORA, pelo presente, declara para os devidos fins, e nos termos da Lei, que conforme disposto em seu CONTRATO, tem por objeto social, locação de bens móveis próprios não equipados ou compreendidos na Lei 6.099/74.",
+ "Desta forma, por tratar-se única e exclusivamente de atividade destinada à locação de equipamentos de bem móveis pertencentes a seu ativo imobilizado, não é o contribuinte do ICMS, conforme disposto no artigo Lei nº 6.374, de 01 03 1.989 (DOE 02 03 1.989), artigo 4º, veja-se:",
+ "CAPÍTULO II - dos benefícios fiscais - SEÇÃO I da não incidência.",
+ "Artigo 4º - o imposto não incide sobre: (redação dada ao artigo pela Lei 10.619/00, de 19/07/2000; doe 20/07/2000):",
+ "(...)",
+ "VIII - a saída de máquinas, equipamentos, ferramentas ou objetos de uso do contribuinte, bem como de suas partes e peças, com destino a outro estabelecimento para lubrificação, limpeza, revisão, conserto, restauração ou recondicionamento ou em razão de empréstimo ou locação, desde que os referidos bens voltem ao estabelecimento de origem. (destacamos)",
+ "Nesse sentido, está dispensada da inscrição estadual, bem com da emissão da respectiva nota fiscal, quando a realização das operações descritas acima.",
+ "Assim, DECLARA para os devidos fins que os bens relacionados na Remessa de Equipamentos de Locação de número {DOC}, serão transportados para o destinatário abaixo qualificado, a título de locação, devendo retornar ao estabelecimento da locadora, ora o remetente, na data e no prazo determinado."];
+async function rmPdf(o){
+  const{PDFDocument,StandardFonts,rgb}=PDFLib,doc=await PDFDocument.create(),F=await doc.embedFont(StandardFonts.Helvetica),B=await doc.embedFont(StandardFonts.HelveticaBold);
+  const u8=b=>Uint8Array.from(atob(b),c=>c.charCodeAt(0)),L1=await doc.embedJpg(u8(LOGO1)),L2=await doc.embedJpg(u8(LOGO2));
+  const co=S.co,W=595.32,H=841.92,K=rgb(0,0,0),no=docNo(o),now=new Date(),dd=now.toLocaleDateString('pt-BR'),tt=now.toLocaleTimeString('pt-BR',{hour12:false});let pg,pn=0;const LIM=772;
+  const tw=(t,sz,b)=>(b?B:F).widthOfTextAtSize(wa(t),sz);
+  const T=(t,x,base,sz,b)=>{t=wa(t);if(!t.trim())return;pg.drawText(t,{x,y:H-base,size:sz,font:b?B:F,color:K})};
+  const TC=(t,cx,base,sz,b)=>T(t,cx-tw(t,sz,b)/2,base,sz,b),TR=(t,rx,base,sz,b)=>T(t,rx-tw(t,sz,b),base,sz,b);
+  const R=(x0,t,x1,b)=>pg.drawRectangle({x:x0,y:H-b,width:x1-x0,height:b-t,borderColor:K,borderWidth:.7});
+  const LN=(x0,y0,x1,y1)=>pg.drawLine({start:{x:x0,y:H-y0},end:{x:x1,y:H-y1},thickness:.7,color:K});
+  const fit=(t,mw,sz,b)=>{t=wa(t);if(tw(t,sz,b)<=mw)return t;while(t.length>1&&tw(t+'…',sz,b)>mw)t=t.slice(0,-1);return t+'…'};
+  const wrap=(t,mw,sz,b)=>{const out=[];wa(t).split(/\s+/).filter(Boolean).forEach(w=>{const l=out.length?out[out.length-1]:null;if(l!=null&&tw(l+' '+w,sz,b)<=mw)out[out.length-1]=l+' '+w;else out.push(w)});return out.length?out:['']};
+  const foot=()=>TC(co.rodape,298.1,796.2,8.6);
+  function head1(){pg=doc.addPage([W,H]);pn++;R(28.4,17.9,567.8,93.7);R(30.6,20,149.9,91.6);R(151.2,20,490.6,91.6);R(492,20,565.8,91.6);
+    pg.drawImage(L1,{x:33.4,y:H-88.7,width:113.5,height:65.8});TC('Remessa de Equipamentos em Locação',320.9,47.9,12.9,1);TC(no,320.9,73.7,12.9,1);
+    TC(dd,528.6,48.6,7.2);TC(tt,528.6,58,7.2);TC('Pág. '+pn,528.6,67.2,7.2);foot()}
+  const thead=top=>{R(28.4,top,567.8,top+18.5);LN(66.4,top,66.4,top+18.5);T('Qtde.',33.4,top+12.7,10.6,1);TC('Descrição do Equipamento',316.9,top+12.7,10.6,1);return top+18.5};
+  head1();
+  R(28.4,109.8,567.8,219.7);
+  const cl=wrap(o.cli||'',203,10.6,1).slice(0,2),b0=131.05-(cl.length-1)*6.35;cl.forEach((t,i)=>T(t,93,b0+i*12.7,10.6,1));T('Cliente:',33.4,131,10.6,1);
+  [['Telefone:',o.cliTel,153],['Filme:',o.job,168],['Dir Prod.:',o.dirProd,182.9],['Dir Foto.:',o.dirFoto,197.8],['Dir Cena:',o.dirCena,212.6]].forEach(a=>{T(a[0],33.4,a[2],10.6);T(fit(a[1]||'',205,10.6),93,a[2],10.6)});
+  [['Produtor:',o.produtor,131],['Telefone:',o.prodTel,145.9],['Eletric.:',o.eletric,175.8],['Maquin.:',o.maquin,190.7],['Resp Res.:',o.resp,205.6]].forEach(a=>{T(a[0],301.7,a[2],10.6);T(fit(a[1]||'',200,10.6),361.3,a[2],10.6)});
+  T('Período da Locação:',29.2,240.2,10.6,1);T(d8(o.ini)+' a '+d8(o.fim),163.9,240.2,10.6);T('Equipamentos',28.4,263.6,10.6,1);
+  let ty=thead(276.5);const rows=[];o.items.filter(i=>String(i.d||'').trim()).forEach(i=>{rows.push({q:i.q,d:i.d});if(o.acc&&kitOf(i.d))kitOf(i.d).forEach(a=>rows.push({q:a[1]*i.q,d:a[0],sub:1}))});
+  rows.forEach(r=>{if(ty+17>LIM){head1();ty=thead(109.8)}R(28.4,ty,567.8,ty+17);LN(66.4,ty,66.4,ty+17);TR(String(r.q),r.sub?64.1:64.1,ty+12,r.sub?9.2:10.6);T(fit(r.d,r.sub?478:488,r.sub?9.2:10.6),r.sub?78:68.9,ty+12,r.sub?9.2:10.6);ty+=17});
+  const obsL=[];if(o.car)obsL.push('CARREGAMENTO: '+dmm(o.car));if(o.uti)obsL.push('UTILIZAÇÃO: '+dmm(o.uti));if(o.dev)obsL.push('DEVOLUÇÃO: '+dmm(o.dev));
+  const ex=String(o.obs||'').split('\n').map(s=>s.trim()).filter(Boolean);if(o.apres||ex.length)obsL.push('=================================');if(o.apres)obsL.push('APRESENTAÇÃO: '+o.apres);ex.forEach(s=>wrap(s,526,10.6).forEach(l=>obsL.push(l)));
+  const p1=wrap('Os equipamentos encontram-se segurados dentro de nossa sede, somente serão liberados mediante confirmação da locação por e-mail, em transporte adequado de forma a serem bem acondicionados, para evitar danos. Sujeito a análise da expedição.',530,10.6),p2=wrap('É responsabilidade do cliente o seguro contra roubo e acidentes durante todo o prazo da locação.',530,10.6);
+  const LH=12.05,nH=16.2+(p1.length-1)*LH+22+(p2.length-1)*LH+22.1+(obsL.length?12.7+(obsL.length-1)*LH:0)+8.6;
+  if(ty+24.1+nH+9.8+190.1>LIM){head1();ty=85.7}
+  const nt=ty+24.1;R(28.4,nt,567.8,nt+nH);let b=nt+16.2;p1.forEach((l,i)=>T(l,34.8,b+i*LH,10.6));b+=(p1.length-1)*LH+22;p2.forEach((l,i)=>T(l,34.8,b+i*LH,10.6));b+=(p2.length-1)*LH+22.1;T('Observações:',34.8,b,10.6,1);b+=12.7;obsL.forEach((l,i)=>T(l,34.8,b+i*LH,10.6));
+  const st=nt+nH+9.8;R(28.4,st,567.8,st+190.1);
+  T('Devolução: ____/____/________, ______ hs',326.5,st+15.5,10.6,1);T('Retirada: ____/____/________, ______ hs',63.8,st+31.1,10.6,1);
+  T('Declaro que o equipamento acima descrito foi devolvido:',302.4,st+38.3,10.6);T('Declaro ter retirado todo o equipamento acima descrito,',34.1,st+53.9,10.6);T('em perfeito estado de funcionamento.',34.1,st+65.9,10.6);
+  T('[__] Completo e em perfeito estado.',302.4,st+60.3,10.6);T('[__] Com as ressalvas descritas na D.E.I.',302.4,st+72.3,10.6);
+  T('______________________________________',56,st+97.8,10.6);T('______________________________________',324.4,st+104.2,10.6);
+  [['Nome:',121.9,128.3],['RG:',143.9,150.3],['VEÍCULO:_____________PLACA:_____________',165.9,172.3]].forEach(a=>{T(a[0],34.1,st+a[1],10.6);T(a[0],302.4,st+a[2],10.6)});
+  /* página do termo */
+  pg=doc.addPage([W,H]);R(28.4,9.7,567.8,80.5);LN(136.65,9.7,136.65,80.5);LN(459.6,9.7,459.6,54.7);LN(136.65,54.7,567.8,54.7);
+  pg.drawImage(L2,{x:50.4,y:H-76.9,width:63.8,height:63.7});TC('Página :',513.9,24.5,8.5,1);TC('Termo de Declaração de Remessa de Locação',298.1,36.6,11.3,1);TC('N° Doc.: '+no,513.5,45.7,8.5,1);
+  const iss=new Date();T(' '+co.cidade+', '+String(iss.getDate()).padStart(2,'0')+' de '+MESES[iss.getMonth()]+' de '+iss.getFullYear(),142.6,70.6,9.2);
+  const tl='DECLARAÇÃO DE REMESSA DE LOCAÇÃO DE BENS MÓVEIS',tx=298.05-tw(tl,9.2)/2;T(tl,tx,109.6,9.2);LN(tx,110.9,tx+tw(tl,9.2),110.9);
+  const blank=s=>String(s||'').trim()||'________________';
+  const map={LOC:co.nome,LOCEND:co.end,LOCCNPJ:co.cnpj,LOCIE:co.ie,CLI:o.cli,CLIEND:o.cliEnd,CLICNPJ:o.cliCnpj,CLIIE:o.cliIe,REP:o.rep,DOC:no};
+  let tb=130.8;TERMO.forEach(p=>{const t=p.replace(/\{(\w+)\}/g,(m,k)=>blank(map[k]));const L=wrap(t,539,9.2);L.forEach((l,i)=>T(l,28.4,tb+i*11.35,9.2));tb+=(L.length-1)*11.35+21.2});
+  T(co.nome,28.4,tb+11.5,9.2);foot();
+  return await doc.save()}
+async function orcPdf(){const o=O();if(!o)return;if(!String(o.cli||'').trim()||!o.items.some(i=>String(i.d||'').trim())){say('Informe o cliente e ao menos um equipamento');return}
+  let dl=null;try{dl=DL}catch(e){}if(!dl){say('Download indisponível neste ambiente');return}
+  say('Gerando PDF…');try{await lib(PDFL)}catch(e){say('Não consegui carregar o gerador de PDF');return}
+  let bytes;try{bytes=await rmPdf(o)}catch(e){say('Falha ao montar o PDF: '+(e&&e.message?e.message.slice(0,60):''));return}
+  try{await dl.save({filename:'RM-'+docNo(o).replace('/','-')+'.pdf',data:bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength)});say('PDF gerado');ev('RM '+docNo(o),'PDF gerado');save()}catch(e){if(e&&e.code=='declined')return;say('Falha ao salvar o PDF')}}
+
+/* ===== v7: chat por setor, conferência por linha (cores e categorias), alertas de compra pulsantes ===== */
+/* ---- chat exclusivo por setor ---- */
+const SEC=['Locação','Expedição','Estoque','Manutenção','Compras','Diretoria','Gestão'];
+CH.length=0;SEC.forEach(c=>CH.push(c));
+const mySec=()=>U.admin?'Gestão':U.f;
+function convMsgs(ch){const me_=mySec();
+  if(ch=='Tudo')return U.admin?M.slice():[];
+  if(ch=='Avisos')return M.filter(m=>m.by=='Sistema'&&(U.admin||m.ch==me_));
+  if(U.admin)return M.filter(m=>m.ch==ch||m.f==ch);
+  return M.filter(m=>m.by!='Sistema'&&((m.f==me_&&m.ch==ch)||(m.f==ch&&m.ch==me_)))}
+msgsHtml=function(ch){const rm=ch.startsWith('RM '),L=rm?M.filter(m=>m.ch==ch):convMsgs(ch);
+  return L.map(m=>`<div class="mb ${m.by==me()?'me':''}"><small>${esc(m.by)}${m.f?' · '+esc(m.f):''}${U&&U.admin&&!rm?' → '+esc(m.ch):''} · ${hm(m.ts)}</small>${esc(m.t)}</div>`).join('')||'<div class="empty">Sem mensagens.</div>'};
+chatBox=function(ch,s){const ro=ch=='Avisos'||ch=='Tudo';
+  return `<div class="chat"><div class="ml" data-ch="${esc(ch)}">${msgsHtml(ch)}</div>${ro?'':`<div class="cin"><input id="cm${s}" placeholder="Mensagem para ${esc(ch)}" onkeydown="if(event.key=='Enter')send('${esc(ch)}','${s}')"><button class="btn p" onclick="send('${esc(ch)}','${s}')">Enviar</button></div>`}</div>`};
+send=function(ch,s){const i=$('#cm'+s);if(!i)return;const t=i.value.trim();if(!t||ch=='Avisos'||ch=='Tudo')return;const m={ch,t,by:me(),f:mySec(),ts:Date.now()};i.value='';
+  if(CDB)CDB.add(m).catch(()=>say('Falha ao enviar'));else{M.push(m);try{localStorage.setItem(KEY+'m',JSON.stringify(M))}catch(e){}ml()}};
+fab=function(){const f=$('#fab');f.hidden=isG();if(isG())return;const opts=SEC.filter(c=>c!=mySec()).concat(['Avisos']);if(!opts.includes(PCH))PCH=opts[0];
+  $('#fb').innerHTML=ic('chat')+'<b id="bg" hidden></b>';$('#fp').innerHTML=`<select style="margin-bottom:8px" onchange="PCH=this.value;fab();fabT(1)">${opts.map(c=>`<option ${c==PCH?'selected':''}>${c}</option>`).join('')}</select>${chatBox(PCH,'p')}`;badge()};
+badge=function(){const b=$('#bg');if(!b||!U)return;const n=$('#fab').classList.contains('o')?0:M.filter(m=>m.ts>seen&&m.by!=me()&&m.ch==mySec()).length;b.hidden=!n;b.textContent=n};
+V.chat=function(){const tabs=U.admin?['Tudo'].concat(SEC,['Avisos']):SEC.filter(c=>c!=mySec()).concat(['Avisos']);if(!tabs.includes(CHN))CHN=tabs[0];
+  return `<div class="hd"><div><h1>Chat</h1><div class="sub">${U.admin?'Você vê as conversas de todos os setores':'Conversas do seu setor com os demais'}</div></div></div><div class="tabs">${tabs.map(c=>`<button class="${c==CHN?'on':''}" onclick="CHN='${c}';render()">${c}</button>`).join('')}</div><div class="card">${chatBox(CHN,'g')}</div>`};
+/* ---- categorias ---- */
+/* ---- conferência por linha ---- */
+const LSN={conf:'Confirmado',qtd:'Qtd alterada',canc:'Cancelado',obs:'Observação'};
+const phk=x=>x.phase=='CONFERINDO_RETORNO'?'r':'s',lnEdit=x=>['SEPARACAO','CONFERINDO_SAIDA','CONFERINDO_RETORNO'].includes(x.phase);
+function getL(t,idx,k){return idx=='m'?((t.cf||{})[k]||null):(((t.ac||{})[idx]||{})[k]||null)}
+function putL(t,idx,k,o){if(idx=='m'){t.cf=t.cf||{};if(o)t.cf[k]=o;else delete t.cf[k]}else{t.ac=t.ac||{};t.ac[idx]=t.ac[idx]||{};if(o)t.ac[idx][k]=o;else delete t.ac[idx][k]}}
+function lines(x,k){const out=[];x.items.forEach(t=>{const m=getL(t,'m',k);out.push({t,idx:'m',L:m});if(m&&m.st=='canc')return;(kitOf(t.eq)||[]).forEach((a,j)=>out.push({t,idx:String(j),L:getL(t,String(j),k)}))});return out}
+const countPend=(x,k)=>lines(x,k).filter(l=>!l.L).length;
+function lnCtx(tid,idx){const x=EX(cx),t=x.items.find(i=>i.id==tid);return{x,t,k:phk(x),L:getL(t,idx,phk(x)),idx}}
+function lnPhoto(t,x,k){return !t.unit||P.some(p=>p.item==t.id&&p.ex==x.id&&p.kind==(k=='s'?'saida':'retorno'))}
+function lnApply(x,t,idx,k,o){const prev=getL(t,idx,k);putL(t,idx,k,o);
+  if(idx=='m'){if(prev&&prev.st=='canc'&&(!o||o.st!='canc')){if(t.es=='Cancelado')t.es='';if(t.er=='Cancelado')t.er=''}
+    if(o){const E=k=='s'?'es':'er';
+      if(o.st=='canc'){if(k=='s'){t.es='Cancelado';t.er='Cancelado'}else t.er=({'Faltante':'Falta peça','Manutenção':'Avaria'})[o.m]||'Cancelado'}
+      else if(!t[E])t[E]='OK';
+      if(o.st=='obs'&&o.o){t[k=='s'?'os_o':'or_o']=o.o}}}
+  else{const key=k=='s'?'ck_s':'ck_r';t[key]=t[key]||{};t[key][idx]=!!(o&&o.st=='conf')}
+  ev(t.eq,(idx=='m'?'Item':'Acessório '+((kitOf(t.eq)||[])[+idx]||[''])[0])+' '+(k=='s'?'(saída)':'(retorno)')+': '+(o?LSN[o.st]+(o.m?' · '+o.m:''):'limpo')+' · RM '+x.rm);save();render()}
+function lnConf(tid,idx){const c=lnCtx(tid,idx);if(!lnEdit(c.x))return;
+  if(c.L&&c.L.st=='conf'){lnApply(c.x,c.t,idx,c.k,null);return}
+  if(idx=='m'&&!lnPhoto(c.t,c.x,c.k)){say('Unidade rastreada: tire ao menos 1 foto antes de confirmar');itemDlg(tid);return}
+  lnApply(c.x,c.t,idx,c.k,{st:'conf',by:me(),ts:Date.now()})}
+function lnQtd(tid,idx){const c=lnCtx(tid,idx);if(!lnEdit(c.x))return;if(idx=='m'&&c.t.unit){say('Item rastreado por unidade: a quantidade é sempre 1');return}
+  const q0=idx=='m'?c.t.qty:kitOf(c.t.eq)[+idx][1]*c.t.qty,cur=c.L&&c.L.st=='qtd'?c.L.q:q0,nm_=idx=='m'?c.t.eq:kitOf(c.t.eq)[+idx][0];
+  dlg(`<h2>Alterar quantidade</h2><div class="sub">${esc(nm_)} · quantidade prevista: ${c.L&&c.L.q0!=null?c.L.q0:q0}</div><label>Nova quantidade</label><input id="lq" type="number" min="0" value="${cur}"><div class="act"><button class="btn" onclick="close_()">Cancelar</button><button class="btn p" onclick="lnQtdGo(${tid},'${idx}')">Salvar</button></div>`)}
+function lnQtdGo(tid,idx){const c=lnCtx(tid,idx),q=Math.max(0,parseInt($('#lq').value)||0);
+  if(idx=='m'){const old=c.t.qty,base=c.L&&c.L.q0!=null?c.L.q0:old;if(q<1){say('Use Cancelado para retirar o item');return}
+    if(q>old){const f=use(c.t.eq,c.x.sp||td(),c.x.rp||c.x.sp||td()).free;if(f+old<q){say('Só há '+Math.max(0,f+old)+' disponível');return}}
+    c.t.oq=c.t.oq||old;c.t.qty=q;lnApply(c.x,c.t,idx,c.k,{st:'qtd',q0:base,q,by:me(),ts:Date.now()})}
+  else{const base=c.L&&c.L.q0!=null?c.L.q0:kitOf(c.t.eq)[+idx][1]*c.t.qty;lnApply(c.x,c.t,idx,c.k,{st:'qtd',q0:base,q,by:me(),ts:Date.now()})}
+  close_();say('Quantidade alterada')}
+function lnCanc(tid,idx){const c=lnCtx(tid,idx);if(!lnEdit(c.x))return;const n=idx=='m'?c.t.eq:kitOf(c.t.eq)[+idx][0];
+  dlg(`<h2>Cancelar item</h2><div class="sub">${esc(n)}</div><div style="display:flex;flex-direction:column;gap:8px;margin-top:12px">${['Cancelado pelo cliente','Faltante','Manutenção'].map(m=>`<button class="btn" style="text-align:left;padding:12px 16px" onclick="lnCancGo(${tid},'${idx}','${m}')">${m}</button>`).join('')}</div><div class="act"><button class="btn" onclick="close_()">Voltar</button></div>`)}
+function lnCancGo(tid,idx,m){const c=lnCtx(tid,idx),n=idx=='m'?c.t.eq:kitOf(c.t.eq)[+idx][0];
+  lnApply(c.x,c.t,idx,c.k,{st:'canc',m,by:me(),ts:Date.now()});
+  const msg='RM '+c.x.rm+' · '+n+(idx!='m'?' (acessório de '+c.t.eq+')':'')+' · '+m;
+  if(m=='Cancelado pelo cliente')postSys('Locação','Cancelado pelo cliente: '+msg);
+  else if(m=='Faltante'){postSys('Estoque','Faltante: '+msg);postSys('Locação','Faltante: '+msg)}
+  else{postSys('Manutenção','Enviado à manutenção: '+msg);
+    if(idx=='m'&&!S.mt.some(x=>x.eq==c.t.eq&&x.rm==c.x.rm&&x.st!='Concluído'))S.mt.unshift({id:Date.now()+Math.floor(Math.random()*999),eq:c.t.eq,qty:c.t.qty,obs:'Retirado da RM '+c.x.rm+' na conferência',st:'Entrada',ent:td(),rm:c.x.rm,by_in:me(),rec:'',hist:[{ts:Date.now(),st:'Entrada',by:me()}]})}
+  save();close_();say(m)}
+function lnObs(tid,idx){const c=lnCtx(tid,idx);if(!lnEdit(c.x))return;const n=idx=='m'?c.t.eq:kitOf(c.t.eq)[+idx][0];
+  dlg(`<h2>Observações</h2><div class="sub">${esc(n)}</div><textarea id="lo" style="margin-top:10px" placeholder="Ex.: arranhão na lateral, cabo curto…">${esc(c.L&&c.L.o||'')}</textarea><div class="act"><button class="btn" onclick="close_()">Cancelar</button><button class="btn p" onclick="lnObsGo(${tid},'${idx}')">Salvar</button></div>`)}
+function lnObsGo(tid,idx){const c=lnCtx(tid,idx),o=$('#lo').value.trim();if(!o){say('Escreva a observação');return}lnApply(c.x,c.t,idx,c.k,{st:'obs',o,by:me(),ts:Date.now()});close_();say('Observação salva')}
+function bulkConf(items,onlyMain){const x=EX(cx),k=phk(x);let skip=0,n=0;items.forEach(t=>{const m=getL(t,'m',k);if(m&&m.st=='canc')return;
+  if(!m){if(!lnPhoto(t,x,k)){skip++;return}putL(t,'m',k,{st:'conf',by:me(),ts:Date.now()});const E=k=='s'?'es':'er';if(!t[E])t[E]='OK';n++}
+  if(!onlyMain)(kitOf(t.eq)||[]).forEach((a,j)=>{if(!getL(t,String(j),k)){putL(t,String(j),k,{st:'conf',by:me(),ts:Date.now()});const key=k=='s'?'ck_s':'ck_r';t[key]=t[key]||{};t[key][j]=true;n++}})});
+  ev('RM '+x.rm,n+' linha(s) confirmadas em lote');save();render();say(n+' confirmada(s)'+(skip?' · '+skip+' sem foto obrigatória':''))}
+function lnConfAll(tid){const x=EX(cx);bulkConf(x.items.filter(t=>t.id==tid),false)}
+function catConf(c){const x=EX(cx);bulkConf(x.items.filter(t=>catOf(t.eq,eqf(t.eq).t)==c),false)}
+function confPend(){bulkConf(EX(cx).items,false)}
+let EXCAT='';
+function lnRow(x,t,idx,k,ed){const isM=idx=='m',a=isM?null:kitOf(t.eq)[+idx],L=getL(t,idx,k)||{},st=L.st||'',q=isM?t.qty:(L.st=='qtd'&&L.q0!=null?L.q0:a[1]*t.qty);
+  return `<div class="li ${st} ${isM?'':'sub'}"><div class="lh"><span class="nmx">${isM?q+'× '+nm(t.eq):q+'× '+esc(a[0])}</span>${st?`<span class="lt ${st}">${LSN[st]}</span>`:''}${isM&&st!='canc'?`${chipS(t.es)}${chipS(t.er)}<span class="chip n">${P.filter(p=>p.item==t.id&&p.ex==x.id).length} fotos</span>`:''}</div>
+  ${st=='qtd'?`<div class="sub">Quantidade: ${L.q0} → <b>${L.q}</b></div>`:''}${st=='canc'&&L.m?`<div class="sub">${esc(L.m)}</div>`:''}${L.o?`<div class="sub">${esc(L.o)}</div>`:''}
+  ${ed?`<div class="lb"><button class="b-conf ${st=='conf'?'on':''}" onclick="lnConf(${t.id},'${idx}')">Confirmado</button><button class="b-qtd ${st=='qtd'?'on':''}" onclick="lnQtd(${t.id},'${idx}')">Alterar quantidade</button><button class="b-canc ${st=='canc'?'on':''}" onclick="lnCanc(${t.id},'${idx}')">Cancelado</button><button class="b-obs ${st=='obs'?'on':''}" onclick="lnObs(${t.id},'${idx}')">Observações</button></div>`:''}</div>`}
+function itemsCard(x){const k=phk(x),ed=lnEdit(x),all=lines(x,k),cnt={conf:0,qtd:0,canc:0,obs:0,pend:0};all.forEach(l=>{cnt[l.L?l.L.st:'pend']++});
+  const groups={};x.items.forEach(t=>{const c=catOf(t.eq,eqf(t.eq).t);(groups[c]=groups[c]||[]).push(t)});const cats=CATS.filter(c=>groups[c]);
+  const pendIn=ts=>lines(Object.assign({},x,{items:ts}),k).filter(l=>!l.L).length;
+  const show=cats.filter(c=>!EXCAT||(EXCAT=='#p'?pendIn(groups[c])>0:EXCAT==c));
+  const chips=[['','Todas'],['#p','Pendentes ('+cnt.pend+')']].concat(cats.map(c=>[c,c+' ('+groups[c].length+')']));
+  return `<div class="card"><h3>Conferência ${k=='r'&&x.phase=='CONFERINDO_RETORNO'?'de retorno':'de saída'} · ${x.items.length} equipamento(s)</h3>
+  <div class="steps"><span class="chip ok">Confirmados ${cnt.conf}</span><span class="chip" style="background:rgba(240,200,0,.25);color:#8A6D00">Qtd alterada ${cnt.qtd}</span><span class="chip bad">Cancelados ${cnt.canc}</span><span class="chip" style="background:rgba(240,138,30,.22);color:#C2570C">Observações ${cnt.obs}</span><span class="chip n">Pendentes ${cnt.pend}</span></div>
+  ${x.phase=='EM_CAMPO'?'<div class="sub">Em campo: a conferência de saída fica registrada e só pode ser alterada no retorno.</div>':''}
+  <div class="steps" style="margin:10px 0">${chips.map(c=>`<button class="btn s ${EXCAT==c[0]?'p':''}" onclick="EXCAT='${c[0]}';render()">${esc(c[1])}</button>`).join('')}${ed&&cnt.pend?'<button class="btn s" onclick="confPend()">Confirmar todos os pendentes</button>':''}</div>
+  ${show.map(c=>{const ts=groups[c],tot=lines(Object.assign({},x,{items:ts}),k),done=tot.filter(l=>l.L).length;
+   return `<div class="cath"><b>${c}</b><span class="sub">${done}/${tot.length} decididos</span>${ed&&done<tot.length?`<button class="btn s" onclick="catConf('${c}')">Confirmar categoria</button>`:''}</div>`+ts.map(t=>{const kit=kitOf(t.eq),mc=getL(t,'m',k),mainCanc=mc&&mc.st=='canc';
+    return `<div>${lnRow(x,t,'m',k,ed)}${kit&&!mainCanc?`<details ${ed?'open':''} style="margin-left:6px"><summary class="sub" style="cursor:pointer;padding:2px 0">Acessórios (${kit.length}) · ${kit.filter((_,j)=>getL(t,String(j),k)).length}/${kit.length} decididos${ed&&kit.some((_,j)=>!getL(t,String(j),k))?` · <a href="#" onclick="event.preventDefault();lnConfAll(${t.id})" style="color:var(--ac)">confirmar todos</a>`:''}</summary>${kit.map((a,j)=>lnRow(x,t,String(j),k,ed)).join('')}</details>`:''}<div class="steps" style="margin:2px 0 4px"><button class="btn s" onclick="itemDlg(${t.id})">Estado e fotos</button></div></div>`}).join('')}).join('')||'<div class="empty">Nenhum item nesta categoria.</div>'}
+  ${!x.items.length?'<div class="empty">Adicione os equipamentos desta saída.</div>':''}</div>`}
+const _exd7=V.exd;V.exd=function(){const s=_exd7(),x=EX(cx);if(!x)return s;const a=s.indexOf('<div class="card"><h3>Itens ('),b=s.indexOf('<div class="card"><h3>Chat desta');if(a<0||b<0)return s;return s.slice(0,a)+itemsCard(x)+s.slice(b)};
+const _adv7=advance;advance=function(){const x=EX(cx);if(x&&(x.phase=='CONFERINDO_SAIDA'||x.phase=='CONFERINDO_RETORNO')){const n=countPend(x,x.phase=='CONFERINDO_SAIDA'?'s':'r');if(n){say(n+' linha(s) sem decisão: confirme, altere, cancele ou observe');return}}_adv7()};
+/* ---- alertas de compra pulsantes ---- */
+poCheck=function(){let ch=false;S.po.filter(poOpen).forEach(p=>{const s=poSla(p),k=p.st+':'+s.st;if(s.st!='ok'&&p.al!=k){p.al=k;const m=(s.st=='bad'?'ATRASO DE COMPRA: ':'Atenção, compra perto do prazo: ')+p.piece+' ×'+p.qty+' ('+p.eq+') · '+p.st+' · '+s.txt;postSys('Compras',m);if(s.st=='bad'){postSys('Expedição',m);postSys('Manutenção',m)}ch=true}});if(ch)save()};
+const _poV=V.po;V.po=function(){let s=_poV();const n=unseenPO().length;
+  s=s.replace(/<div class="card" style="background:var\(--bads\);color:var\(--bad\)"><b>\d+ pedido\(s\) atrasado\(s\)<\/b>[^<]*<\/div>/,n?`<div class="card pulse" style="background:var(--bads);color:var(--bad);cursor:pointer" onclick="poSeenDlg()"><b>${n} atraso(s) de compra sem visualização</b> · toque para marcar como visualizado</div>`:(S.po.some(p=>poOpen(p)&&poSla(p).st=='bad')?'<div class="card" style="background:var(--bads);color:var(--bad)"><b>Há pedidos atrasados</b> já visualizados. Os mais atrasados vêm primeiro.</div>':''));
+  unseenPO().forEach(p=>{s=s.replace(new RegExp('(<div class="row c" onclick="poDet\\(\''+p.id+'\'\\)">[\\s\\S]*?)<span class="chip bad">Atrasado</span>'),'$1<span class="chip bad pulse" onclick="event.stopPropagation();poSeenDlg()" style="cursor:pointer">Atrasado · marcar visto</span>')});return s};
+const _render7=render;render=function(){_render7();if(U){const nb=document.querySelector('#nav button[onclick="go(\'po\')"]');if(nb&&unseenPO().length)nb.classList.add('pulse')}};
+
+/* ===== v8: assistente de ajuda, harmonia visual e acessibilidade ===== */
+let LID=0;
+const A11={z:1,hc:0,rm:0};try{Object.assign(A11,JSON.parse(localStorage.getItem(KEY+'a11')||'{}'))}catch(e){}
+function a11Apply(){const r=document.documentElement;r.style.setProperty('--z',A11.z);r.classList.toggle('hc',!!A11.hc);r.classList.toggle('rmo',!!A11.rm)}
+function a11Set(k,v){A11[k]=v;try{localStorage.setItem(KEY+'a11',JSON.stringify(A11))}catch(e){}a11Apply();hpAcc()}
+a11Apply();
+/* seletor de equipamento com teclado (setas, Enter, Esc) */
+epAttach=function(inp,getOpts,onpick){
+  const box=document.createElement('div'),bid='el'+(++LID);box.className='el';box.id=bid;box.setAttribute('role','listbox');box.hidden=true;inp.parentNode.appendChild(box);
+  inp.setAttribute('role','combobox');inp.setAttribute('aria-autocomplete','list');inp.setAttribute('aria-controls',bid);inp.setAttribute('aria-expanded','false');let act=-1;
+  const hide=()=>{box.hidden=true;inp.setAttribute('aria-expanded','false');inp.removeAttribute('aria-activedescendant')};
+  const setAct=k=>{act=k;const bs=[...box.querySelectorAll('button')];bs.forEach((b,i)=>{b.classList.toggle('act',i==k);b.setAttribute('aria-selected',i==k?'true':'false')});if(bs[k]){inp.setAttribute('aria-activedescendant',bs[k].id);bs[k].scrollIntoView({block:'nearest'})}};
+  const show=()=>{const q=inp.value.trim(),L=getOpts().map(o=>({o,s:q?fz(q,o.t+' '+(o.sub||'')):0})).filter(x=>x.s>=0).sort((a,b)=>b.s-a.s||a.o.t.localeCompare(b.o.t)).slice(0,8);
+    box.innerHTML=L.map((x,k)=>`<button type="button" role="option" id="${bid}-${k}" data-k="${k}"><span style="display:block">${esc(x.o.t)}${kitOf(x.o.t)?'<span class="kt">KIT</span>':''}</span><small>${esc(x.o.sub||'')}</small></button>`).join('')||'<div class="sub" style="padding:10px">Nada parecido</div>';
+    box._L=L;box.hidden=false;inp.setAttribute('aria-expanded','true');act=-1};
+  inp.addEventListener('input',show);inp.addEventListener('focus',()=>{try{inp.select()}catch(e){}show()});
+  box.addEventListener('mousedown',e=>e.preventDefault());
+  box.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const o=box._L[+b.dataset.k].o;hide();onpick(o)});
+  inp.addEventListener('blur',()=>setTimeout(hide,180));
+  inp.addEventListener('keydown',e=>{const n=(box._L||[]).length;
+    if(e.key=='ArrowDown'){e.preventDefault();if(box.hidden)show();setAct(Math.min((box._L||[]).length-1,act+1))}
+    else if(e.key=='ArrowUp'&&!box.hidden){e.preventDefault();setAct(Math.max(0,act-1))}
+    else if(e.key=='Enter'&&!box.hidden&&n){e.preventDefault();const o=box._L[act>=0?act:0].o;hide();onpick(o)}
+    else if(e.key=='Escape'&&!box.hidden){e.preventDefault();e.stopPropagation();hide()}})};
+/* harmonia: ações das linhas, grupos do menu, rótulos e ARIA */
+function harmonize(root){(root||document).querySelectorAll('.row').forEach(r=>{if(r.dataset.h)return;r.dataset.h='1';if(!r.querySelector(':scope>.m'))return;
+  const acts=[...r.children].filter(c=>c.matches('button.btn,select'));if(!acts.length)return;const ra=document.createElement('div');ra.className='ra';acts.forEach(a=>ra.appendChild(a));r.appendChild(ra)})}
+function linkLabels(root){(root||document).querySelectorAll('label').forEach(l=>{if(l.htmlFor||l.querySelector('input,select,textarea'))return;let c=null,n=l.nextElementSibling;
+  if(n){if(n.matches('input,select,textarea'))c=n;else c=n.querySelector&&n.querySelector('input:not([type=hidden]),select,textarea')}
+  if(c){if(!c.id)c.id='f'+(++LID);l.htmlFor=c.id}});
+  (root||document).querySelectorAll('input:not([type=hidden]),select,textarea').forEach(i=>{if(i.getAttribute('aria-label')||i.getAttribute('aria-labelledby'))return;const lab=i.id&&document.querySelector('label[for="'+i.id+'"]');if(lab||i.closest('label'))return;const t=i.placeholder||i.title;if(t)i.setAttribute('aria-label',t)})}
+const NG={dash:'Início',cal:'Planejar',av:'Planejar',orc:'Planejar',res:'Planejar',exp:'Operar',eq:'Operar',mt:'Operar',po:'Gestão',rep:'Gestão',chat:'Gestão',adm:'Gestão'};
+function navGroups(){const nav=$('#nav');if(!nav)return;nav.setAttribute('aria-label','Menu principal');nav.querySelectorAll('.ng').forEach(e=>e.remove());let last='';
+  nav.querySelectorAll('.nb').forEach(b=>{const m=/go\('(\w+)'\)/.exec(b.getAttribute('onclick')||'');if(!m)return;const g=NG[m[1]];if(g&&g!=last){const d=document.createElement('div');d.className='ng';d.setAttribute('aria-hidden','true');d.textContent=g;nav.insertBefore(d,b);last=g}
+    if(b.classList.contains('on'))b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});const on=nav.querySelector('.nb.on');if(on){const r=on.getBoundingClientRect(),n=nav.getBoundingClientRect();if(r.bottom>n.bottom-8)nav.scrollTop+=r.bottom-n.bottom+16;else if(r.top<n.top+8)nav.scrollTop-=n.top-r.top+16}}
+let DLGOP=null,DT=0;
+function dlgA11y(){const d=$('#dlg'),h=d.querySelector('h2');if(h){if(!h.id)h.id='dt'+(++DT);d.setAttribute('aria-labelledby',h.id)}harmonize(d);linkLabels(d)}
+const _dlg8=dlg;dlg=function(h){const d=$('#dlg');if(!d.open)DLGOP=document.activeElement;_dlg8(h);dlgA11y()};
+$('#dlg').addEventListener('close',()=>{const o=DLGOP;DLGOP=null;if(o&&o!==document.body&&document.contains(o)&&o.focus){try{o.focus()}catch(e){}}});
+const _render8=render;render=function(){_render8();harmonize($('#v'));navGroups();linkLabels($('#v'));const m=$('#v');m.setAttribute('tabindex','-1');if(!$('.skip')){const a=document.createElement('a');a.className='skip';a.href='#v';a.textContent='Pular para o conteúdo';a.onclick=e=>{e.preventDefault();$('#v').focus()};document.body.prepend(a)}};
+/* ===== assistente de ajuda ===== */
+const HELP=[
+{id:'inicio',t:'Entrar, trocar senha e sair',k:'login senha entrar acesso primeiro acesso trocar senha sair conta usuario esqueci',a:'<ol><li>Digite seu login e senha na tela inicial.</li><li>No primeiro acesso o sistema pede uma nova senha.</li><li>Para trocar depois, toque no ícone da chave (canto superior direito).</li><li>Para sair, toque no ícone da porta.</li></ol>Esqueceu a senha? Peça ao administrador em Administração → Editar usuário.'},
+{id:'menu',t:'Menu lateral, tema e leitor de QR',k:'menu lateral recolher esconder tema escuro claro icone qr camera escanear',a:'O botão ☰ recolhe o menu para só ícones. O ícone de lua ou sol troca entre tema claro e escuro. O ícone de QR abre o leitor de etiquetas.'},
+{id:'painel',t:'Painel (administrador)',k:'painel inicio kpi indicadores ocupacao pendencias proximos dias resumo',a:'O Painel mostra a ocupação de hoje, unidades livres, itens parados e as pendências por urgência, além das saídas e devoluções dos próximos 7 dias. Toque numa pendência para ir direto à tela. Só o administrador vê o Painel.',go:'dash'},
+{id:'calendario',t:'Calendário de saídas e devoluções',k:'calendario semana mes saida devolucao agenda job preparar volta quando volta retorna voltar data prevista saindo',a:'Veja saídas (↑) e devoluções (↓) por semana ou mês. Toque num job para abrir o resumo com equipamentos e acessórios do kit. A busca filtra por job, RM ou equipamento.',go:'cal'},
+{id:'disp',t:'Disponibilidade por período',k:'disponibilidade disponivel periodo data conflito estoque verificar checar onde esta',a:'<ol><li>Informe cliente/job, quantidade e as datas de carregamento e devolução.</li><li>Digite parte do nome do equipamento.</li><li>A lista mostra Disponível ou Indisponível no período e onde o item está hoje.</li><li>Toque no item para ver os conflitos e reservar. Se faltar, use "Registrar pedido não atendido".</li></ol>',go:'av'},
+{id:'orc',t:'Orçamentos e RM em PDF',k:'orcamento rm pdf remessa documento termo imprimir baixar revisao gerar',a:'<ol><li>Orçamentos → Nova RM.</li><li>Preencha cliente, job, período, equipamentos e observações.</li><li>Em "Dados do termo" complete endereço, CNPJ e representante do cliente.</li><li>Toque em Baixar PDF: saem a remessa e o termo no modelo da empresa.</li></ol>Dica: dentro de uma Reserva ou Expedição use "Gerar RM" para trazer os dados prontos. "Nova revisão" cria a letra seguinte (B, C…).',go:'orc'},
+{id:'reservas',t:'Reservas: abrir, editar e cancelar',k:'reserva reservas editar cancelar abrir popup rm job status alugado pre reserva',a:'Cada reserva aparece numa linha por RM/job. Toque nela para abrir o pop-up: altere dados, equipamentos, dias e status e veja os acessórios. Para cancelar, mude o status para CANCELADO. A busca do topo acha por RM, job ou equipamento.',go:'res'},
+{id:'novaReserva',t:'Nova reserva com vários equipamentos',k:'nova reserva varios equipamentos terceiro parceiro nosso origem dias alugados estoque fornecedor',a:'<ol><li>Reservas → Nova reserva.</li><li>Informe RM, job, datas (ou os dias alugados) e o status.</li><li>Em cada equipamento escolha a origem: Nosso, Terceiro ou Parceiro. Terceiros e parceiros não mexem no seu estoque.</li><li>Use "Adicionar equipamento" quantas vezes precisar e salve.</li></ol>',go:'res'},
+{id:'exp',t:'Expedição: as fases',k:'expedicao fases saida retorno separacao retirada devolucao encerrar avancar rm adicionar item',a:'A expedição segue: Separação → Conferência de saída → Em campo → Conferência de retorno → Encerrada. Use "Adicionar item" ou "Escanear QR", confira cada linha, avance a fase e registre quem retirou e quem devolveu (nome e documento). Também dá para Editar, Cancelar e Gerar RM.',go:'exp'},
+{id:'conf',t:'Conferência: botões e cores',k:'conferencia botoes cores confirmado alterar quantidade cancelado observacoes verde amarelo vermelho laranja categoria confirmar pendentes acessorios',a:'Cada equipamento e acessório tem 4 botões: <b>Confirmado</b> (verde), <b>Alterar quantidade</b> (amarelo), <b>Cancelado</b> (vermelho, nome riscado) e <b>Observações</b> (laranja). Os itens ficam agrupados por categoria; use "Confirmar categoria" ou "Confirmar todos os pendentes" para agilizar. A fase só avança quando nenhuma linha estiver pendente.',go:'exp'},
+{id:'cancelItem',t:'Cancelar um item na conferência',k:'cancelar item cancelado motivo cliente faltante manutencao riscado retirar',a:'Toque em Cancelado e escolha o motivo: <b>Cancelado pelo cliente</b>, <b>Faltante</b> ou <b>Manutenção</b>. O item fica vermelho e riscado, libera o equipamento no estoque e avisa o setor responsável. Em Manutenção, o registro já é aberto na aba Manutenção.'},
+{id:'equip',t:'Equipamentos: busca, foto e ficha técnica',k:'equipamento equipamentos buscar foto imagem ficha tecnica caracteristicas historico patrimonio',a:'Digite algumas letras (o sistema entende erros leves). Toque num equipamento para ver foto, ficha técnica, acessórios, rastreio e histórico. Dá para anexar uma imagem e editar as características.',go:'eq'},
+{id:'kit',t:'Kits e acessórios (selo KIT)',k:'kit acessorios pecas selo composicao cabo ballast case',a:'O selo KIT indica que o equipamento tem acessórios. O botão "Acessórios e kit" lista as peças e permite editar. As peças aparecem na conferência da expedição e nas reservas.'},
+{id:'unidades',t:'Rastreio por unidade e QR code',k:'unidade unidades serial numero serie qr etiqueta imprimir escanear rastreio quantidade',a:'Em Equipamentos, toque no item → "Rastreio: por unidade" → "Criar as unidades". Cada unidade ganha número de série e QR próprio. Use "QR" para imprimir a etiqueta e o ícone de QR (topo) para escanear. Itens baratos podem ficar "por quantidade".',go:'eq'},
+{id:'semaforo',t:'Semáforo e quarentena',k:'semaforo verde amarelo vermelho quarentena bloqueada liberada conferencia unidade',a:'<b>Verde</b>: liberada. <b>Amarelo</b>: avaria leve conhecida (exige foto e atenção). <b>Vermelho</b>: bloqueada por ocorrência, manutenção ou conferência pendente. Ao voltar da rua, a unidade entra em quarentena até alguém confirmar a conferência.'},
+{id:'manut',t:'Manutenção: entrada, edição e conclusão',k:'manutencao entrada editar entregou recebeu liberou ocorrido servico realizado concluir fila pedir peca',a:'<ol><li>Manutenção → Registrar entrada (equipamento, quem entregou, quem recebeu, ocorrido).</li><li>Editar: status, datas de cada etapa, quem liberou e a manutenção realizada.</li><li>Para concluir é obrigatório informar a manutenção realizada e quem liberou.</li><li>"Pedir peça" abre um pedido em Compras.</li></ol>',go:'mt'},
+{id:'bo',t:'Ocorrências (BO digital)',k:'ocorrencia ocorrencias bo boletim avaria dano fechar ciclo reparado conferido',a:'A ocorrência segue: Aberto → Em manutenção → Reparado → Conferido → Fechado. Só fecha depois de marcar "peças devolvidas e conferidas", e só o gestor fecha. Enquanto aberta, o equipamento fica bloqueado.',go:'bo'},
+{id:'indisp',t:'Equipamentos indisponíveis',k:'indisponivel indisponiveis perda guardado retirado liberar',a:'A aba Indisponíveis lista equipamentos fora da locação (perda, guardados). Eles saem da contagem de disponibilidade até você tocar em Liberar.',go:'ind'},
+{id:'compras',t:'Compras: pedidos, urgência e prazos',k:'compras pedido comprar peca urgencia prazo aprovacao cartao etapa angelica diretoria',a:'<ol><li>Compras → Novo pedido (equipamento, peça, quantidade, urgência).</li><li>O pedido passa por: Solicitado → Em análise → Aguardando aprovação → Aprovado → Cartão liberado → Comprado → Recebido.</li><li>Urgência: Baixa, Normal, Alta, Urgente ou Crítica. Quanto maior, menor o prazo por etapa.</li></ol>Quem aprova é a Diretoria; Compras avança as demais etapas.',go:'po'},
+{id:'alertaCompra',t:'Alerta de atraso de compra piscando',k:'alerta atraso compra piscando pulsando visualizado atrasado vermelho parar',a:'Quando um pedido passa do prazo, o aviso fica pulsando em vermelho. Toque nele e marque como <b>Visualizado</b> para parar. Fica registrado como mensagem para Expedição e Manutenção.',go:'po'},
+{id:'relatorio',t:'Relatório de pendências',k:'relatorio pendencias parados gargalo imprimir pdf chefe tempo medio',a:'O Relatório (gestão) reúne equipamentos parados, pedidos de compra em aberto, tempo médio por etapa e ocorrências. Use "Imprimir ou salvar PDF" para levar à reunião.',go:'rep'},
+{id:'chat',t:'Chat por setor e avisos',k:'chat mensagem conversa setor avisos privado administrador',a:'Cada setor só vê as conversas em que participa. Escolha o setor de destino e escreva. "Avisos" traz os alertas automáticos do sistema. O administrador vê tudo na aba "Tudo". Cada expedição também tem um chat próprio.',go:'chat'},
+{id:'admin',t:'Administração: usuários, abas e backup',k:'administracao admin usuario usuarios senha permissao abas backup arquivamento empresa kits vincular excluir',a:'Na Administração você cria usuários e senhas iniciais, escolhe as abas liberadas, bloqueia ou exclui acessos, faz backup e arquivamento de RMs encerradas, edita os dados da empresa e vincula kits da planilha.',go:'adm'},
+{id:'busca',t:'Busca inteligente',k:'busca buscar procurar pesquisar letras parecido erro errado digitacao filtro achar nome equipamento errado aputre',a:'Em qualquer lista digite algumas letras: o sistema aceita erros leves e mostra primeiro o que mais se parece. Nos pop-ups de equipamento, use as setas do teclado e Enter para escolher.'},
+{id:'sync',t:'Sincronização e dados',k:'sincronizado sincronizar nuvem aparelho offline celular dados salvar',a:'"Sincronizado" mostra que os dados estão na nuvem e iguais em todos os aparelhos. "Só neste aparelho" significa que a nuvem não respondeu.'},
+{id:'acess',t:'Acessibilidade e botão de ajuda',k:'acessibilidade texto maior contraste animacao teclado mover ajuda arrastar leitor tela',a:'Abra "Acessibilidade e aparência" aqui embaixo: texto maior, alto contraste, reduzir animações e tema. Este botão de ajuda pode ser arrastado, movido pelas setas do teclado (com ele selecionado) ou pelos botões de canto.'},
+{id:'perm',t:'Não vejo uma aba',k:'permissao aba abas nao vejo consigo ver aparece sumiu acesso liberar painel relatorio administracao',a:'O administrador define as abas de cada pessoa em Administração → Editar usuário. O Painel, o Relatório e a Administração têm acesso restrito.'},
+{id:'pdfErro',t:'O PDF não baixa',k:'pdf nao baixa erro download falha baixar',a:'Confirme que preencheu o cliente e ao menos um equipamento, aceite a janela de download e tente de novo. Se persistir, avise o administrador.'}];
+const HCTX={dash:'painel',cal:'calendario',av:'disp',orc:'orc',orcd:'orc',res:'reservas',exp:'exp',exd:'conf',eq:'equip',mt:'manut',bo:'bo',ind:'indisp',po:'compras',rep:'relatorio',chat:'chat',adm:'admin'};
+const HVN={dash:'no Painel',cal:'no Calendário',av:'na Disponibilidade',orc:'nos Orçamentos',orcd:'numa RM',res:'nas Reservas',exp:'na Expedição',exd:'numa Expedição',eq:'nos Equipamentos',mt:'na Manutenção',bo:'nas Ocorrências',ind:'nos Indisponíveis',po:'nas Compras',rep:'no Relatório',chat:'no Chat',adm:'na Administração'};
+const HSTOP=new Set('ver como para faco fazer que uma uns com por dos das nos nas esta esse essa onde qual quais quando posso preciso quero sistema tela aba ainda tem tenho vou foi sao sua seu mais menos muito pode podem'.split(' '));
+function hscore(q,e){const toks=nz(q).split(/[^a-z0-9]+/).filter(t=>t.length>=3&&!HSTOP.has(t));if(!toks.length)return 0;const kw=nz(e.k+' '+e.t),tt=nz(e.t);let s=0;
+  toks.forEach(t=>{const st=t.length>5?t.slice(0,t.length-2):(t.length>4?t.slice(0,t.length-1):t);if(st.startsWith('equipamen')){if(kw.includes(st))s+=.7;return}if(tt.includes(st))s+=3;else if(kw.includes(st))s+=2;else if(t.length>=4&&subseq(t,kw))s+=.5});return s}
+const HP={x:null,y:null,open:false,lastView:null,drag:false};
+const hpKey=KEY+'hp';
+function hpCtx(){return HELP.find(e=>e.id==HCTX[view])}
+function hpMsg(html,who){const lg=$('#hlog');if(!lg)return;const d=document.createElement('div');d.className='hm '+(who||'bot');d.innerHTML=html;lg.appendChild(d);lg.scrollTop=lg.scrollHeight}
+function hpChips(list){const c=$('#hchips');if(!c)return;c.innerHTML=list.map(x=>`<button type="button" class="hch" data-q="${esc(x[1])}">${esc(x[0])}</button>`).join('')}
+function hpAnswer(e){hpMsg(`<b>${esc(e.t)}</b><div class="hb">${e.a}</div>${e.go&&allow(e.go=='bo'||e.go=='ind'?'mt':e.go)?`<button type="button" class="hgo" data-go="${e.go}">Abrir ${esc(({bo:'Ocorrências',ind:'Indisponíveis',dash:'Painel'})[e.go]||(NAV.find(n=>n[0]==e.go)||[0,'tela'])[1])}</button>`:''}`);
+  const rel=HELP.filter(x=>x.id!=e.id).map(x=>({x,s:hscore(e.k,x)})).sort((a,b)=>b.s-a.s).slice(0,3).map(r=>[r.x.t,'#'+r.x.id]);hpChips(rel.concat([['Outra dúvida','']]))}
+function hpAsk(q){q=String(q||'').trim();if(!q)return;if(q[0]=='#'){const e=HELP.find(x=>x.id==q.slice(1));if(e){hpMsg(esc(e.t),'me');hpAnswer(e)}return}
+  if(q=='ctx'){const e=hpCtx();hpMsg('Explicar esta tela','me');if(e)hpAnswer(e);else hpMsg('Não tenho uma explicação para esta tela, mas pergunte o que quiser.');return}
+  hpMsg(esc(q),'me');const R=HELP.map(e=>({e,s:hscore(q,e)})).sort((a,b)=>b.s-a.s);
+  if(R[0].s>=2)hpAnswer(R[0].e);else{hpMsg('Não achei uma resposta exata. Você quis dizer algum destes temas?');hpChips(R.filter(r=>r.s>0).slice(0,3).concat(R.slice(0,3)).filter((r,i,a)=>a.findIndex(z=>z.e.id==r.e.id)==i).slice(0,4).map(r=>[r.e.t,'#'+r.e.id]))}}
+function hpPanelPos(){const b=$('#hb'),p=$('#hpp');if(!b||!p)return;const r=b.getBoundingClientRect(),vw=innerWidth,vh=innerHeight,w=Math.min(380,vw-24),up=r.top+r.height/2>vh/2;
+  p.style.width=w+'px';let left=Math.min(Math.max(12,r.left+r.width/2-w/2),vw-w-12);p.style.left=left+'px';
+  const avail=Math.max(280,(up?r.top:vh-r.bottom)-24),mh=Math.min(580,avail);p.style.maxHeight=mh+'px';
+  if(up){p.style.top='auto';p.style.bottom=(vh-r.top+12)+'px'}else{p.style.bottom='auto';p.style.top=(r.bottom+12)+'px'}}
+function hpToggle(open){const p=$('#hpp'),b=$('#hb');HP.open=open==null?!HP.open:open;p.hidden=!HP.open;b.setAttribute('aria-expanded',HP.open?'true':'false');b.setAttribute('aria-label',HP.open?'Fechar ajuda':'Abrir ajuda');
+  if(HP.open){try{localStorage.setItem(KEY+'hs','1')}catch(e){}$('#hp').classList.remove('att');hpPanelPos();const lg=$('#hlog');
+    if(!lg.children.length){hpMsg('Olá! Eu explico cada função do sistema. Pergunte do seu jeito ou escolha um tema abaixo.');const c=hpCtx();if(c)hpMsg('Você está <b>'+HVN[view]+'</b>. Quer que eu explique esta tela?');HP.lastView=view}
+    else if(HP.lastView!=view){hpMsg('Agora você está <b>'+(HVN[view]||'em outra tela')+'</b>.');HP.lastView=view}
+    hpChips([['Explicar esta tela','ctx'],['Como reservar vários equipamentos?','#novaReserva'],['Como conferir uma expedição?','#conf'],['Como cancelar um item?','#cancelItem'],['Alerta de compra piscando','#alertaCompra'],['Acessibilidade','#acess']]);
+    setTimeout(()=>{const i=$('#hq');if(i)i.focus()},50)}else b.focus()}
+function hpAcc(){const a=$('#hacc');if(!a)return;const dk=document.documentElement.dataset.theme?document.documentElement.dataset.theme=='dark':matchMedia('(prefers-color-scheme:dark)').matches;
+  a.innerHTML=`<div class="hr"><span>Tamanho do texto</span><span><button type="button" onclick="a11Set('z',Math.max(.9,+(A11.z-.1).toFixed(2)))" aria-label="Diminuir texto">A−</button> <b>${Math.round(A11.z*100)}%</b> <button type="button" onclick="a11Set('z',Math.min(1.4,+(A11.z+.1).toFixed(2)))" aria-label="Aumentar texto">A+</button></span></div>
+  <div class="hr"><span>Alto contraste</span><button type="button" role="switch" aria-checked="${A11.hc?'true':'false'}" onclick="a11Set('hc',${A11.hc?0:1})">${A11.hc?'Ligado':'Desligado'}</button></div>
+  <div class="hr"><span>Reduzir animações</span><button type="button" role="switch" aria-checked="${A11.rm?'true':'false'}" onclick="a11Set('rm',${A11.rm?0:1})">${A11.rm?'Ligado':'Desligado'}</button></div>
+  <div class="hr"><span>Tema</span><button type="button" onclick="theme();hpAcc()">${dk?'Escuro (trocar)':'Claro (trocar)'}</button></div>`}
+function hpMove(c){const w=innerWidth,h=innerHeight,s=64,m=12;({tl:()=>{HP.x=m;HP.y=m},tr:()=>{HP.x=w-s-m;HP.y=m},bl:()=>{HP.x=m;HP.y=h-s-m},br:()=>{HP.x=w-s-m;HP.y=h-s-m-72}})[c]();hpPlace(true)}
+function hpClamp(){const w=innerWidth,h=innerHeight;HP.x=Math.min(Math.max(8,HP.x),w-64);HP.y=Math.min(Math.max(8,HP.y),h-64)}
+function hpPlace(save){hpClamp();const e=$('#hp');e.style.left=HP.x+'px';e.style.top=HP.y+'px';if(HP.open)hpPanelPos();if(save){try{localStorage.setItem(hpKey,JSON.stringify({x:HP.x,y:HP.y}))}catch(x){}}}
+function hpInit(){if($('#hp'))return;const el=document.createElement('div');el.id='hp';
+  el.innerHTML=`<button type="button" id="hb" aria-label="Abrir ajuda" aria-expanded="false" aria-controls="hpp" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 9a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.9-1.1 1.8M12 17.2v.1"/></svg><span class="hl">Ajuda</span></button>
+  <div id="hpp" role="dialog" aria-label="Assistente de ajuda" hidden><div class="hh"><div><b>Assistente de ajuda</b><small>Tire dúvidas sobre o sistema</small></div><button type="button" class="hx" aria-label="Fechar ajuda" onclick="hpToggle(false)">✕</button></div>
+  <div class="hmv" role="group" aria-label="Mover o botão de ajuda"><span>Mover para</span><button type="button" onclick="hpMove('tl')" aria-label="Canto superior esquerdo">↖</button><button type="button" onclick="hpMove('tr')" aria-label="Canto superior direito">↗</button><button type="button" onclick="hpMove('bl')" aria-label="Canto inferior esquerdo">↙</button><button type="button" onclick="hpMove('br')" aria-label="Canto inferior direito">↘</button></div>
+  <div id="hlog" aria-live="polite"></div><div id="hchips"></div>
+  <div class="hin"><input id="hq" aria-label="Sua dúvida" placeholder="Ex.: como cancelar um item?" autocomplete="off"><button type="button" id="hs">Enviar</button></div>
+  <details class="hd2"><summary>Acessibilidade e aparência</summary><div id="hacc"></div></details></div>`;
+  document.body.appendChild(el);hpAcc();
+  let seen=false;try{seen=localStorage.getItem(KEY+'hs')=='1'}catch(e){}if(!seen)el.classList.add('att');
+  try{const p=JSON.parse(localStorage.getItem(hpKey));if(p&&typeof p.x=='number'){HP.x=p.x;HP.y=p.y}}catch(e){}
+  if(HP.x==null){HP.x=innerWidth-76;HP.y=innerHeight-176}hpPlace();
+  const b=$('#hb');let st=null;
+  b.addEventListener('pointerdown',e=>{if(e.button>0)return;const r=el.getBoundingClientRect();st={px:e.clientX,py:e.clientY,ox:e.clientX-r.left,oy:e.clientY-r.top,moved:false};try{b.setPointerCapture(e.pointerId)}catch(x){}});
+  b.addEventListener('pointermove',e=>{if(!st)return;if(!st.moved&&Math.hypot(e.clientX-st.px,e.clientY-st.py)>6){st.moved=true;el.classList.add('drag')}if(st.moved){HP.x=e.clientX-st.ox;HP.y=e.clientY-st.oy;hpPlace()}});
+  const end=()=>{if(!st)return;const m=st.moved;st=null;el.classList.remove('drag');if(m){hpPlace(true);HP.drag=true;setTimeout(()=>{HP.drag=false},60)}};
+  b.addEventListener('pointerup',end);b.addEventListener('pointercancel',end);
+  b.addEventListener('click',e=>{if(HP.drag){e.preventDefault();return}hpToggle()});
+  b.addEventListener('keydown',e=>{const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(d){e.preventDefault();const s=e.shiftKey?80:20;HP.x+=d[0]*s;HP.y+=d[1]*s;hpPlace(true)}});
+  $('#hs').addEventListener('click',()=>{const i=$('#hq');const v=i.value;i.value='';hpAsk(v)});
+  $('#hq').addEventListener('keydown',e=>{if(e.key=='Enter'){e.preventDefault();$('#hs').click()}if(e.key=='Escape'){e.preventDefault();hpToggle(false)}});
+  $('#hchips').addEventListener('click',e=>{const c=e.target.closest('.hch');if(!c)return;const q=c.dataset.q;if(q==='')$('#hq').focus();else hpAsk(q)});
+  $('#hlog').addEventListener('click',e=>{const g=e.target.closest('.hgo');if(g){go(g.dataset.go);hpMsg('Abri a tela para você.');HP.lastView=view}});
+  $('#hpp').addEventListener('keydown',e=>{if(e.key=='Escape'){e.preventDefault();hpToggle(false)}});
+  addEventListener('resize',()=>hpPlace())}
+const _render9=render;render=function(){_render9();hpInit();$('#hp').hidden=!U};
+
+const _logout8=logout;logout=function(){_logout8();const h=$('#hp');if(h){h.hidden=true;if(HP.open)hpToggle(false)}};
+
+/* ===== v9: itinerário e acompanhamento por trecho ===== */
+const TRE=['Saiu do depósito','Chegou ao local','Equipamento entregue','Coletado no local','Chegou ao depósito'];
+const ITF=[['local','Local / produção'],['end','Endereço'],['ref','Ponto de referência'],['contato','Contato no local'],['tel','Telefone do contato'],['acesso','Acesso (doca, escada, restrição)'],['veic','Veículo'],['placa','Placa'],['mot','Motorista'],['equipe','Equipe de apoio'],['hsai','Saída prevista (hora)'],['hche','Chegada prevista (hora)'],['hcol','Coleta prevista (hora)']];
+const itOf=x=>{x.it=x.it||{trechos:[]};x.it.trechos=x.it.trechos||[];return x.it};
+function itSet(k,v){const x=EX(cx);if(!x)return;itOf(x)[k]=String(v).trim();save();say('Itinerário salvo')}
+function itMark(){const x=EX(cx),it=itOf(x),n=it.trechos.length;if(n>=TRE.length)return;
+  it.trechos.push({k:TRE[n],ts:Date.now(),by:me()});ev('RM '+x.rm,'Trecho: '+TRE[n]);
+  if(n==2)postSys('Locação','RM '+x.rm+' ('+x.job+'): equipamento entregue no local');
+  if(n==4)postSys('Estoque','RM '+x.rm+' ('+x.job+'): equipamento voltou ao depósito, conferir o retorno');
+  save();render();say(TRE[n])}
+function itUndo(){const x=EX(cx),it=itOf(x);if(!it.trechos.length)return;const u=it.trechos.pop();ev('RM '+x.rm,'Trecho desfeito: '+u.k);save();render();say('Último trecho desfeito')}
+function itCard(x){const it=itOf(x),n=it.trechos.length,fld=ITF.filter(f=>it[f[0]]).length,
+  late_=x.rp&&n<5&&x.rp<td()&&x.phase!='ENCERRADA';
+  return `<div class="card"><h3>Itinerário e acompanhamento</h3>
+  <ol class="itl" aria-label="Trechos da entrega">${TRE.map((t,i)=>{const d=it.trechos[i],cur=i==n;return `<li class="${d?'done':cur?'cur':''}"><span class="itd" aria-hidden="true">${d?'✓':i+1}</span><div class="m"><b>${t}</b><span>${d?hm(d.ts)+' · '+esc(d.by):cur?'Próximo trecho':'Aguardando'}</span></div>${cur?`<button class="btn s p" onclick="itMark()">Marcar agora</button>`:''}</li>`}).join('')}</ol>
+  ${late_?'<div class="chip bad" style="white-space:normal">Retorno previsto para '+fd(x.rp)+' e o equipamento ainda não voltou ao depósito.</div>':''}
+  <div class="steps" style="margin-top:8px">${n?'<button class="btn s" onclick="itUndo()">Desfazer último trecho</button>':''}</div>
+  <details style="margin-top:10px" ${fld?'':'open'}><summary style="cursor:pointer;font-weight:700;min-height:32px;display:flex;align-items:center">Dados da entrega${fld?' ('+fld+' preenchidos)':''}</summary>
+  <div class="g3">${ITF.map(f=>`<div><label>${f[1]}</label><input value="${esc(it[f[0]]||'')}" onchange="itSet('${f[0]}',this.value)"></div>`).join('')}</div></details></div>`}
+const _exd9=V.exd;V.exd=function(){const s=_exd9(),x=EX(cx);if(!x)return s;const a=s.indexOf('<div class="card"><h3>Conferência');if(a<0)return s;return s.slice(0,a)+itCard(x)+s.slice(a)};
+const _exRow9=exRow;exRow=function(x){const s=_exRow9(x),t=(x.it&&x.it.trechos||[]).slice(-1)[0];return t?s.replace(/<\/div>$/,`<span class="chip n">${esc(t.k)}</span></div>`):s};
+const _ofe9=orcFromEx;orcFromEx=function(){_ofe9();const o=O(),x=EX(cx);if(!o||!x||!x.it)return;const it=x.it,L=[];
+  if(it.local)L.push('LOCAL: '+it.local);if(it.end)L.push('ENDEREÇO: '+it.end+(it.ref?' ('+it.ref+')':''));if(it.contato||it.tel)L.push('CONTATO: '+[it.contato,it.tel].filter(Boolean).join(' - '));
+  if(it.acesso)L.push('ACESSO: '+it.acesso);if(it.veic||it.placa)L.push('VEÍCULO: '+[it.veic,it.placa?'PLACA '+it.placa:''].filter(Boolean).join(' - '));if(it.mot)L.push('MOTORISTA: '+it.mot);
+  if(L.length){o.obs=L.join('\n');save();render()}};
+HELP.push({id:'itinerario',t:'Itinerário e acompanhamento da entrega',k:'itinerario entrega trecho acompanhamento saiu deposito chegou local entregue coletado motorista veiculo placa endereco contato horario rota',a:'Dentro de uma expedição, o cartão <b>Itinerário e acompanhamento</b> mostra 5 trechos: Saiu do depósito → Chegou ao local → Equipamento entregue → Coletado no local → Chegou ao depósito. Toque em "Marcar agora" a cada passo: fica registrado quem marcou e a hora. Em "Dados da entrega" preencha local, endereço, contato, acesso, veículo, placa, motorista e horários. Ao usar "Gerar RM", esses dados vão para as observações do documento.',go:'exp'});
+
+/* ===== v10: fluxo da RM (reserva → expedição → retorno), status, retorno parcial, BO lembrete, falta conhecida, identificação de unidade ===== */
+const canExp=()=>!!U&&(U.f=='Expedição'||U.f=='Gestão'||!!U.admin);
+function exNeed(){if(canExp())return true;say('Só o setor Expedição (ou a Gestão) pode iniciar ou avançar uma expedição');return false}
+function xlog(x,t){x.log=x.log||[];x.log.push({ts:Date.now(),by:me(),t:t+(U&&U.f!='Expedição'?' · autorizado pela Gestão':'')})}
+/* estoque: usa a expedição vinculada (com retorno parcial) no lugar da reserva */
+function syncRes(){S.ex.forEach(x=>{if(!x.rk)return;const s=x.phase=='EM_CAMPO'||x.phase=='CONFERINDO_RETORNO'?'ALUGADO':x.phase=='ENCERRADA'?'DEVOLVIDO':null;if(s)S.res.forEach(r=>{if(rk(r)==x.rk&&r.s!='CANCELADO'&&r.s!=s)r.s=s})})}
+const _save10=save;save=function(){syncRes();_save10()};
+const _resSave10=resSave;resSave=function(){const R=RN,o=R&&R.orig,ok=o&&o.key,nk=R?(R.rm||'').trim()+'|'+(R.job||'').trim()+'|'+R.c+'|'+R.d:'';_resSave10();
+  if(ok&&ok!=nk&&S.res.some(r=>rk(r)==nk))S.ex.forEach(x=>{if(x.rk==ok)x.rk=nk})};
+/* ---- nova expedição: sempre a partir de uma reserva ---- */
+let EXD='s',EXDQ='';
+function exGroups(){const g={};RESA().forEach(r=>{if(isExt(r)||!['RESERVADO','ALUGADO'].includes(r.s))return;const k=rk(r),G=g[k]=g[k]||{k,rm:r.rm,job:r.job,v:r.v,c:r.c,d:r.d,s:r.s,n:0};G.n++});
+  return Object.values(g).sort((a,b)=>(a.c||'').localeCompare(b.c||''))}
+exDlg=function(){if(!exNeed())return;EXDQ='';exDlg2()};
+function exDlg2(){const sa=EXD=='s';
+  dlg(`<h2>Nova expedição</h2><div class="sub">Toda expedição nasce de uma reserva. Escolha o tipo e a RM.</div>
+  <div class="tabs" style="margin:10px 0"><button class="${sa?'on':''}" onclick="EXD='s';exDlg2()">Saída</button><button class="${sa?'':'on'}" onclick="EXD='r';exDlg2()">Retorno</button></div>
+  <input placeholder="Buscar RM ou job" value="${esc(EXDQ)}" oninput="EXDQ=this.value;$('#exdl').innerHTML=exdRows()" aria-label="Buscar"><div id="exdl" style="max-height:48vh;overflow:auto;margin-top:8px">${exdRows()}</div>
+  <div class="act"><button class="btn" onclick="close_()">Fechar</button></div>`)}
+function exdRows(){const sa=EXD=='s',q=EXDQ;let L=[];
+  if(sa){L=exGroups().filter(G=>!exByKey(G.k)&&!S.ex.some(e=>e.rk==G.k)).map(G=>({t:(G.rm?'RM '+G.rm+' · ':'')+G.job,s:(G.v||'')+' · '+fd(G.c)+' → '+fd(G.d)+' · '+G.n+' equip.',go:`exFromRes('${G.k.replace(/'/g,"\\'")}','s')`,st:'Aguardando saída'}))}
+  else{S.ex.filter(x=>x.phase=='EM_CAMPO'||x.phase=='CONFERINDO_RETORNO').forEach(x=>L.push({t:'RM '+x.rm+' · '+x.job,s:fd(x.sp)+' → '+fd(x.rp)+' · '+x.items.length+' itens',go:`exRet('${x.id}')`,st:rmStatEx(x).t}));
+    exGroups().filter(G=>G.s=='ALUGADO'&&!exByKey(G.k)&&!S.ex.some(e=>e.rk==G.k)).forEach(G=>L.push({t:(G.rm?'RM '+G.rm+' · ':'')+G.job,s:(G.v||'')+' · '+fd(G.c)+' → '+fd(G.d)+' · alugada',go:`exFromRes('${G.k.replace(/'/g,"\\'")}','r')`,st:'Na rua'}))}
+  if(q)L=L.filter(r=>smart(q,r.t+' '+r.s));
+  return L.slice(0,60).map(r=>`<div class="row c" onclick="${r.go}"><div class="m"><b>${esc(r.t)}</b><span>${esc(r.s)}</span></div><span class="chip n">${r.st}</span></div>`).join('')||`<div class="empty">${sa?'Nenhuma reserva aguardando saída. Crie ou confirme uma reserva primeiro.':'Nenhuma RM na rua para retorno.'}</div>`}
+function exFromRes(k,mode){if(!exNeed())return;let x=S.ex.find(e=>e.rk==k&&e.phase!='ENCERRADA');
+  if(!x){const rows=RESA().filter(r=>rk(r)==k&&!isExt(r)&&r.s!='CANCELADO');if(!rows.length){say('Reserva sem equipamentos próprios');return}
+    const r0=rows[0],tot={};rows.forEach(r=>tot[r.eq]=(tot[r.eq]||0)+r.q);
+    x={id:'EXP-'+Date.now(),rk:k,rm:r0.rm||'',job:r0.job,cli:r0.v||'',sp:r0.c,rp:r0.d,phase:mode=='r'?'EM_CAMPO':'SEPARACAO',items:[],log:[],rets:[]};
+    let seq=0,faltaU=0;const mk=o=>Object.assign({id:Date.now()+(seq++),es:mode=='r'?'OK':'',er:'',os_o:'',or_o:''},o);
+    Object.keys(tot).forEach(n=>{if(isMode(n)){const used=new Set();for(let i=0;i<tot[n];i++){const u=units(n).find(z=>!used.has(z.id)&&sem(z)[0]!='bad'&&!busy(z.id));if(!u){faltaU++;continue}used.add(u.id);x.items.push(mk({eq:n,qty:1,unit:u.id}));uev(u,'Separada para RM '+x.rm)}}
+      else x.items.push(mk({eq:n,qty:tot[n]}))});
+    S.ex.unshift(x);xlog(x,mode=='r'?'Retorno iniciado a partir da reserva':'Expedição iniciada a partir da reserva');ev('RM '+x.rm,'Expedição criada da reserva');save();
+    if(faltaU)say(faltaU+' unidade(s) sem liberação: escolha em Adicionar item')}
+  close_();if(mode=='r'&&x.phase=='EM_CAMPO'){openEx(x.id);pessoaDlg('Quem está devolvendo?','dev');return}
+  openEx(x.id);if(!x.log||x.log.length<2)say('Expedição iniciada')}
+function exRet(id){if(!exNeed())return;const x=EX(id);if(!x)return;close_();openEx(id);if(x.phase=='EM_CAMPO')pessoaDlg('Quem está devolvendo?','dev')}
+const _pessoa10=pessoa;pessoa=function(k){if(!exNeed())return;const x=EX(cx),b=x&&x.phase;_pessoa10(k);if(x&&x.phase!=b)xlog(x,k=='ret'?'Saída liberada · retirado por '+x.ret_by:'Retorno iniciado · trazido por '+x.dev_by),save()};
+const advBase=advance;
+advance=function(){const x=EX(cx);if(!x)return;if(!exNeed())return;if(x.phase=='CONFERINDO_RETORNO'){exClose();return}const b=x.phase;advBase();if(x.phase!=b){xlog(x,'Fase: '+PL[PH.indexOf(x.phase)]);save()}};
+/* ---- lista de expedição recolhida ---- */
+let EXO={},EXI={};
+exList=function(){const L=S.ex.filter(x=>(x.phase!='ENCERRADA')==(EXT=='a')&&(!SQ.exp||smart(SQ.exp,x.rm+' '+x.job+' '+x.cli+' '+x.items.map(i=>i.eq).join(' '))));
+  return L.map(x=>{const o=EXO[x.id],st=rmStatEx(x);return `<div class="rg">${exRow(x)}<div class="steps" style="padding:0 0 8px 4px"><span class="chip ${st.c=='ok'?'ok':st.c=='bad'?'bad':st.c=='wr'?'wr':'n'}">${st.t}</span><button class="btn s" onclick="EXO['${x.id}']=!EXO['${x.id}'];$('#exl').innerHTML=exList()" aria-expanded="${!!o}">${o?'Recolher itens':'Ver itens ('+x.items.length+')'}</button></div>${o?`<div style="padding:0 0 10px 14px">${x.items.map(t=>`<div class="sub" style="padding:2px 0">${t.qty}× ${nm(t.eq)}</div>`).join('')||'<div class="sub">Sem itens</div>'}</div>`:''}</div>`}).join('')||'<div class="empty">Nada por aqui.</div>'};
+V.exp=function(){return `<div class="hd"><div><h1>Expedição</h1><div class="sub">Saída e retorno por RM · sempre a partir de uma reserva</div></div><button class="btn p" onclick="exDlg()">Nova expedição</button></div>
+  <div class="tabs"><button class="${EXT=='a'?'on':''}" onclick="EXT='a';render()">Ativas</button><button class="${EXT=='e'?'on':''}" onclick="EXT='e';render()">Encerradas</button></div>
+  ${sbox('exp','Buscar por RM, job, cliente ou equipamento',"$('#exl').innerHTML=exList()")}<div class="card" id="exl">${exList()}</div>`};
+/* conferência recolhida por padrão */
+const _itemsCard10=itemsCard;
+itemsCard=function(x){const k=phk(x),all=lines(x,k),c={conf:0,qtd:0,canc:0,obs:0,pend:0};all.forEach(l=>{c[l.L?l.L.st:'pend']++});
+  if(!EXI[x.id])return `<div class="card"><h3>Conferência ${x.phase=='CONFERINDO_RETORNO'?'de retorno':'de saída'} · ${x.items.length} equipamento(s)</h3><div class="steps"><span class="chip ok">Confirmados ${c.conf}</span><span class="chip n">Pendentes ${c.pend}</span>${c.qtd?`<span class="chip wr">Qtd alterada ${c.qtd}</span>`:''}${c.canc?`<span class="chip bad">Cancelados ${c.canc}</span>`:''}</div><div class="act" style="justify-content:flex-start"><button class="btn s p" onclick="EXI['${x.id}']=true;render()">Mostrar itens</button>${x.phase=='CONFERINDO_RETORNO'?'<button class="btn s" onclick="exRetDlg()">Registrar retorno</button>':''}</div></div>`;
+  let h=_itemsCard10(x);h=h.replace('</h3>',`</h3><div class="steps" style="margin-bottom:6px"><button class="btn s" onclick="EXI['${x.id}']=false;render()">Recolher itens</button>${x.phase=='CONFERINDO_RETORNO'?'<button class="btn s p" onclick="exRetDlg()">Registrar retorno</button>':''}</div>`);return h};
+/* status e histórico na RM */
+function rmHist(x){const L=[];(x.log||[]).forEach(l=>L.push({ts:l.ts,t:l.t+' · '+l.by}));
+  (x.rets||[]).forEach(r=>L.push({ts:r.ts,t:'Retorno'+(r.final?' final':' parcial')+' · trouxe '+(r.trouxe||'—')+' · recebeu '+(r.recebeu||'—')+' · '+(r.early?'antes do prazo':'no prazo')+' · '+r.lines.filter(l=>l.miss>0).length+' item(ns) faltando',det:r.lines}));
+  return L.sort((a,b)=>a.ts-b.ts)}
+function histHtml(x){const L=rmHist(x);if(!L.length)return '';
+  return `<details class="card"><summary style="cursor:pointer"><b>Histórico da RM</b> <span class="sub">· ${L.length} registro(s)</span></summary>${L.map(l=>`<div class="sub" style="padding:4px 0">${hm(l.ts)} · ${esc(l.t)}${l.det?`<details style="margin-left:8px"><summary class="sub" style="cursor:pointer">Detalhe por item</summary>${l.det.map(d=>`<div class="sub">${d.got}/${d.exp} · ${esc(d.name)}${d.miss?' · <b>faltou '+d.miss+'</b>':''}${d.m?' · '+esc(d.m):''}${d.o?' · '+esc(d.o):''}</div>`).join('')}</details>`:''}</div>`).join('')}</details>`}
+function boRmHtml(x){const L=S.bo.filter(b=>b.exid==x.id);if(!L.length)return '';
+  return `<div class="card"><h3>Ocorrências desta RM · ${L.filter(b=>b.st!='Fechado').length} em aberto</h3>${L.map(b=>`<div class="row c" onclick="boDlg('${b.id}')"><div class="m"><b>${nm(b.eq)}</b><span>${esc(b.desc)||'—'}</span></div><span class="chip ${b.st=='Fechado'?'ok':'bad'}">${b.st=='Fechado'?'Fechado':'Pendente'}</span></div>`).join('')}<div class="sub">Lembrete: não trava a expedição e fica aberto até o fechamento.</div></div>`}
+const _exd10=V.exd;V.exd=function(){const s=_exd10(),x=EX(cx);if(!x)return s;const st=rmStatEx(x);
+  return s.replace('<div class="card"><div class="steps">',`<div class="rmb ${st.c}" role="status"><b>${st.t}</b><span class="sub">${esc(st.d)}</span></div>`+histHtml(x)+boRmHtml(x)+'<div class="card"><div class="steps">')};
+/* reservas: chip na lista, faixa e botões no pop-up */
+const _resRows10=resRows;resRows=function(){const h=_resRows10();
+  return h.replace(/(<div class="row c" onclick="resOpen\((\d+)\)">[\s\S]*?)<\/div>(?=<div class="row c" onclick="resOpen|$)/g,(m,a,i)=>{const G=RGL[+i];if(!G)return m;const st=rmStat(G.k,G.s);return a+`<span class="chip ${st.c}">${st.t}</span></div>`})};
+const _resR10=resR;resR=function(){_resR10();if(!RN||!RN.orig)return;const k=RN.orig.key,x=exByKey(k),st=rmStat(k,RN.s),h2=document.querySelector('#dlg h2');if(!h2)return;
+  let btn='';if(['RESERVADO','ALUGADO'].includes(RN.s)||x){
+    if(!x&&RN.s=='RESERVADO'&&canExp())btn=`<button class="btn p s" onclick="exFromRes('${k.replace(/'/g,"\\'")}','s')">Iniciar expedição</button>`;
+    else if(!x&&RN.s=='ALUGADO'&&canExp())btn=`<button class="btn p s" onclick="exFromRes('${k.replace(/'/g,"\\'")}','r')">Iniciar retorno</button>`;
+    else if(x&&x.phase=='EM_CAMPO'&&canExp())btn=`<button class="btn p s" onclick="exRet('${x.id}')">Iniciar retorno</button>`;
+    if(x)btn+=` <button class="btn s" onclick="close_();openEx('${x.id}')">Abrir expedição</button>`}
+  const hist=x?histHtml(x).replace('class="card"',''):'';
+  h2.insertAdjacentHTML('afterend',`<div class="rmb ${st.c}" role="status"><b>${st.t}</b><span class="sub">${esc(st.d)}</span>${btn?`<span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">${btn}</span>`:''}</div>${hist}`)};
+/* ---- retorno parcial e encerramento ---- */
+const retLines=x=>lines(x,'r').filter(l=>l.L&&!l.L.rd);
+const _retItem10=retItem;retItem=function(x,t){if(t.retDone||t.boDone)return;_retItem10(x,t)};
+function fkAdd(eq,idx,name,q,x,rid){S.fk.push({id:'FK'+Date.now().toString(36)+Math.random().toString(36).slice(2,4),eq,idx:String(idx),name,q,rm:x.rm,by:me(),ts:Date.now(),open:true,rid})}
+const fkFor=(eq,idx)=>S.fk.filter(f=>f.open&&f.eq==eq&&String(f.idx)==String(idx));
+function remBO(o){const id='BO-'+Date.now().toString(36)+Math.random().toString(36).slice(2,4);S.bo.unshift({id,eq:o.eq,unit:'',rm:o.rm||'',qty:o.qty||1,desc:o.desc||'',st:'Aberto',ts:Date.now(),by:me(),dev:false,rem:true,exid:o.exid,hist:[{ts:Date.now(),st:'Aberto',by:me()}]});return id}
+function retRegister(x,trouxe,recebeu,final){const L=retLines(x);if(!L.length&&!final)return null;
+  const id='R'+Date.now().toString(36),r={id,ts:Date.now(),trouxe,recebeu,early:!!(x.rp&&td()<x.rp),final:!!final,lines:[]};
+  L.forEach(l=>{const t=l.t,idx=l.idx,ln=l.L,main=idx=='m',a=main?null:kitOf(t.eq)[+idx],name=main?t.eq:a[0];
+    const exp=ln.q0!=null?ln.q0:(main?t.qty:a[1]*t.qty),client=ln.st=='canc'&&ln.m=='Cancelado pelo cliente';
+    const got=client?exp:ln.st=='canc'?0:ln.st=='qtd'?ln.q:exp,miss=Math.max(0,exp-got);
+    r.lines.push({eq:t.eq,idx,name,exp,got,miss,st:ln.st,m:ln.m||'',o:ln.o||''});ln.rd=id;
+    if(main){t.ret=t.qty;
+      if(ln.st=='canc'&&!client){t.boDone=true;openBO({eq:t.eq,unit:t.unit,rm:x.rm,qty:t.qty,desc:(ln.m||'Não devolvido')+' · RM '+x.rm});S.bo[0].exid=x.id}
+      else if(!client){t.retDone=true;_retItem10(x,t);if(miss>0){openBO({eq:t.eq,qty:miss,rm:x.rm,desc:'Faltou na devolução ('+miss+' un) · RM '+x.rm});S.bo[0].exid=x.id}}}
+    else if(!client&&(miss>0||(ln.st=='canc'))){const m=ln.m=='Manutenção';remBO({eq:t.eq,rm:x.rm,qty:Math.max(1,miss),exid:x.id,desc:(m?'Acessório avariado: ':'Acessório faltando: ')+name+(miss?' ('+miss+')':'')});if(!m)fkAdd(t.eq,idx,name,Math.max(1,miss),x,id)}});
+  x.rets=x.rets||[];x.rets.push(r);xlog(x,'Retorno '+(final?'final':'parcial')+' registrado · '+r.lines.length+' linha(s)');ev('RM '+x.rm,'Retorno '+(final?'final':'parcial')+' · trouxe '+(trouxe||'—')+' · recebeu '+(recebeu||'—'));save();return r}
+function exRetDlg(){const x=EX(cx);if(!x||!exNeed())return;const L=retLines(x);if(!L.length){say('Confirme ao menos uma linha antes de registrar o retorno');return}
+  dlg(`<h2>Registrar retorno</h2><div class="sub">${L.length} linha(s) conferida(s) · ${x.rp&&td()<x.rp?'antes do prazo ('+fd(x.rp)+')':'dentro do prazo'}</div><label>Quem trouxe</label><input id="rt" value="${esc(x.dev_by||'')}"><label>Quem recebeu</label><input id="rr2" value="${esc(me())}"><div class="act"><button class="btn" onclick="close_()">Cancelar</button><button class="btn p" onclick="exRetGo()">Registrar</button></div>`)}
+function exRetGo(){const x=EX(cx),t=$('#rt').value.trim(),r=$('#rr2').value.trim();if(!t||!r){say('Informe quem trouxe e quem recebeu');return}retRegister(x,t,r,false);close_();render();say('Retorno registrado')}
+function exClose(){const x=EX(cx);if(!x||!exNeed())return;const pend=lines(x,'r').filter(l=>!l.L),bos=S.bo.filter(b=>b.exid==x.id&&b.st!='Fechado');
+  dlg(`<h2>Encerrar RM ${esc(x.rm)}</h2>${pend.length?`<div class="sub"><b>${pend.length} linha(s) sem conferência</b> serão registradas como não devolvidas.</div><details><summary class="sub" style="cursor:pointer">Ver linhas</summary>${pend.slice(0,40).map(l=>`<div class="sub">${esc(l.idx=='m'?l.t.eq:kitOf(l.t.eq)[+l.idx][0])}</div>`).join('')}</details>`:'<div class="sub">Todos os itens foram conferidos.</div>'}
+  ${bos.length?`<label>Ocorrências em aberto (${bos.length})</label>${bos.map(b=>`<div class="row c" onclick="boDlg('${b.id}')"><div class="m"><b>${nm(b.eq)}</b><span>${esc(b.desc)}</span></div><span class="chip bad">Pendente</span></div>`).join('')}<div class="sub">Você pode encerrar a RM com essas pendências: elas continuam abertas até serem resolvidas.</div>`:''}
+  <div class="act"><button class="btn" onclick="close_()">Voltar</button><button class="btn p" onclick="exCloseGo()">${pend.length||bos.length?'Encerrar com pendências':'Encerrar RM'}</button></div>`)}
+function exCloseGo(){const x=EX(cx);if(!x)return;lines(x,'r').filter(l=>!l.L).forEach(l=>{putL(l.t,l.idx,'r',{st:'canc',m:'Faltante',pend:true,by:me(),ts:Date.now()});if(l.idx=='m')l.t.er='Falta peça';else{l.t.ck_r=l.t.ck_r||{};l.t.ck_r[l.idx]=false}});
+  retRegister(x,x.dev_by||'',me(),true);x.items.forEach(t=>{if(!t.er)t.er='OK'});close_();advBase();xlog(x,'RM encerrada'+(S.bo.some(b=>b.exid==x.id&&b.st!='Fechado')?' com pendências':''));save();render()}
+const _lnRow10=lnRow;lnRow=function(x,t,idx,k,ed){const L=getL(t,idx,k),done=k=='r'&&L&&L.rd;let h=_lnRow10(x,t,idx,k,done?false:ed);
+  const f=fkFor(t.eq,idx);const tag=(done?'<span class="chip ok">Devolvido</span>':'')+(f.length?`<button class="fkb" onclick="fkDlg(${EQ.findIndex(e=>e.n==t.eq)},'${idx}')" aria-label="Falta registrada em ocorrência anterior" title="Falta registrada">!</button>`:'');
+  return tag?h.replace(/(<div class="lh">[\s\S]*?)<\/div>/,'$1'+tag+'</div>'):h};
+function fkDlg(ei,idx){const e=EQ[ei];if(!e)return;const L=fkFor(e.n,idx);if(!L.length){close_();return}
+  dlg(`<h2>Falta conhecida</h2><div class="sub">${nm(e.n)} · ${esc(L[0].name)}</div>${L.map(f=>`<div class="row"><div class="m"><b>Faltam ${f.q}</b><span>RM ${esc(f.rm)} · anotado por ${esc(f.by)} · ${hm(f.ts)}</span></div><button class="btn s" onclick="fkOk('${f.id}')">Recuperado</button></div>`).join('')}<div class="sub">Lembrete discreto: não gera alerta nem BO novo.</div><div class="act"><button class="btn" onclick="close_()">Fechar</button></div>`)}
+function fkOk(id){const f=S.fk.find(x=>x.id==id);if(f){f.open=false;f.ok=Date.now();ev(f.eq,'Falta recuperada: '+f.name)}save();close_();render();say('Registrado')}
+/* BO lembrete: resolução, patrimônio, PDF */
+const _boSet10=boSet;boSet=function(id,st){const b=S.bo.find(x=>x.id==id);if(b&&b.rem){if(st=='Fechado'&&!isG()){say('Só o gestor pode fechar a ocorrência');return}b.st=st;b.hist.unshift({ts:Date.now(),st,by:me()});if(st=='Fechado'){S.fk.filter(f=>f.open&&f.eq==b.eq&&f.rm==b.rm).forEach(f=>{f.open=false;f.ok=Date.now()});postSys('Locação','Ocorrência fechada: '+b.eq)}ev(b.eq,'Ocorrência '+st);save();boDlg(id);return}_boSet10(id,st)};
+const _boDlg10=boDlg;boDlg=function(id){_boDlg10(id);const b=S.bo.find(x=>x.id==id),a=document.querySelector('#dlg .act');if(!b||!a)return;const r=b.res||{};
+  a.insertAdjacentHTML('beforebegin',`<label>Resolução</label><div class="steps">${[['rest','Restaurado'],['mant','Passou por manutenção'],['rec','Recuperado']].map(z=>`<label class="chip n" style="cursor:pointer;margin:0"><input type="checkbox" style="width:auto;vertical-align:middle" ${r[z[0]]?'checked':''} onchange="boRes('${b.id}','${z[0]}',this.checked)"> ${z[1]}</label>`).join('')}</div>
+  <label>Patrimônio ou nº de série ${b.unit||b.pat?'':'<span class="chip wr">a identificar</span>'}</label><input value="${esc(b.pat||'')}" placeholder="${b.unit?'Unidade já vinculada':'Informe quando souber'}" onchange="boPat('${b.id}',this.value)">
+  <div class="steps" style="margin-top:8px"><button class="btn s" onclick="boPdf('${b.id}')">Gerar PDF da ocorrência</button><button class="btn s" onclick="boCopy('${b.id}')">Copiar resumo</button></div>`)};
+function boRes(id,k,v){const b=S.bo.find(x=>x.id==id);b.res=b.res||{};b.res[k]=v;ev(b.eq,'Resolução da ocorrência: '+k+' '+(v?'sim':'não'));save()}
+function boPat(id,v){const b=S.bo.find(x=>x.id==id);b.pat=v.trim();ev(b.eq,'Patrimônio/série informado na ocorrência: '+b.pat);save();boDlg(id)}
+const boTxt=b=>'OCORRÊNCIA '+b.id+'\nEquipamento: '+b.eq+(b.pat?' ('+b.pat+')':'')+'\nRM: '+(b.rm||'—')+'\nDescrição: '+(b.desc||'—')+'\nSituação: '+b.st+'\nAberta em '+hm(b.ts)+' por '+b.by+'\nResolução: '+Object.entries(b.res||{}).filter(e=>e[1]).map(e=>({rest:'restaurado',mant:'passou por manutenção',rec:'recuperado'})[e[0]]).join(', ')||'—';
+function boCopy(id){const b=S.bo.find(x=>x.id==id);try{navigator.clipboard.writeText(boTxt(b)).then(()=>say('Resumo copiado'),()=>say('Não consegui copiar'))}catch(e){say('Não consegui copiar')}}
+async function boPdf(id){const b=S.bo.find(x=>x.id==id);let dl=null;try{dl=DL}catch(e){}if(!dl){say('Download indisponível neste ambiente');return}
+  try{await lib(PDFL)}catch(e){say('Não consegui carregar o gerador de PDF');return}
+  try{const{PDFDocument,StandardFonts,rgb}=PDFLib,doc=await PDFDocument.create(),F=await doc.embedFont(StandardFonts.Helvetica),B=await doc.embedFont(StandardFonts.HelveticaBold),pg=doc.addPage([595,842]);let y=800;
+    const w=(t,f,s)=>{String(t).split('\n').forEach(l=>{pg.drawText(l.replace(/[^\x20-\xFF]/g,'?').slice(0,95),{x:50,y,size:s,font:f,color:rgb(0,0,0)});y-=s+8})};
+    w('Naymovie - Boletim de ocorrência',B,16);y-=6;w(boTxt(b),F,11);y-=8;w('Histórico',B,12);b.hist.slice().reverse().forEach(h=>w(hm(h.ts)+' - '+h.st+' - '+h.by,F,10));
+    const bytes=await doc.save();await dl.save({filename:b.id+'.pdf',data:bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength)});say('PDF gerado')}catch(e){if(e&&e.code=='declined')return;say('Falha ao gerar o PDF')}}
+/* ---- unidades a identificar (BO, manutenção, indisponíveis) ---- */
+function idList(kind){if(kind=='bo')return S.bo.filter(b=>b.st!='Fechado'&&!b.unit&&!b.pat).map(b=>({k:b.id,eq:b.eq,txt:b.desc||'',q:b.qty}));
+  if(kind=='mt')return S.mt.filter(m=>m.st!='Concluído'&&!m.unit&&!m.pat&&!m.bo).map(m=>({k:m.id,eq:m.eq,txt:m.obs||'',q:m.qty}));
+  return S.ind.map((m,i)=>({k:i,eq:m.eq,txt:m.motivo||'',q:m.q||1,u:m.unit||m.pat})).filter(r=>!r.u)}
+function idCard(kind){const L=idList(kind);if(!L.length)return '';
+  return `<details class="card"><summary style="cursor:pointer"><b>Unidades a identificar</b> <span class="chip wr">${L.length}</span></summary><div class="sub" style="margin:6px 0">Hoje esses registros estão só por quantidade. Informe o patrimônio ou o nº de série quando souber.</div>${L.slice(0,60).map(r=>`<div class="row"><div class="m"><b>${r.q}× ${nm(r.eq)}</b><span>${esc(String(r.txt).slice(0,80))}</span></div><button class="btn s" onclick="idDlg('${kind}','${r.k}')">Identificar</button></div>`).join('')}</details>`}
+function idRec(kind,k){return kind=='bo'?S.bo.find(b=>b.id==k):kind=='mt'?S.mt.find(m=>m.id==k):S.ind[+k]}
+function idDlg(kind,k){const r=idRec(kind,k);if(!r)return;const n=r.eq,us=units(n);
+  dlg(`<h2>Identificar unidade</h2><div class="sub">${nm(n)}</div>${isMode(n)&&us.length?`<label>Unidade cadastrada</label><select id="idu"><option value="">Escolher…</option>${us.map(u=>`<option value="${u.id}">${esc(u.sn)||'Série pendente'}</option>`).join('')}</select>`:''}<label>Patrimônio ou nº de série</label><input id="idp" placeholder="Digite e salve; o cadastro é feito aos poucos"><div class="act"><button class="btn" onclick="close_()">Cancelar</button><button class="btn p" onclick="idGo('${kind}','${k}')">Salvar</button></div>`)}
+function idGo(kind,k){const r=idRec(kind,k),u=$('#idu')&&$('#idu').value,p=$('#idp').value.trim();if(!u&&!p){say('Escolha a unidade ou informe o patrimônio/série');return}
+  if(u)r.unit=u;if(p)r.pat=p;ev(r.eq,'Unidade identificada: '+(p||u));save();close_();render();say('Unidade identificada')}
+['mt','ind','bo'].forEach(k=>{const f=V[k];V[k]=function(){const h=f.apply(this,arguments),c=idCard(k),i=h.indexOf('<div class="card"');return c?(i>=0?h.slice(0,i)+c+h.slice(i):h+c):h}});
+/* ---- pré-reserva visível ---- */
+const _eqRows10=eqRows;eqRows=function(){const h=_eqRows10(),L=eqList().slice(0,60);
+  return h.replace(/(<div class="row c" onclick="eqDlg\((\d+)\)">[\s\S]*?)<\/div>(?=<div class="row c" onclick="eqDlg|$)/g,(m,a,i)=>{const e=EQ[+i],p=e&&preInfo(e.n);return p?a+`<span class="chip n" title="Pré-reserva: não desconta do estoque">Pré-reserva ${p.q} · ${fd(p.first.c)}</span></div>`:m})};
+(function(){const s=document.createElement('style');s.textContent='.rmb{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 14px;border-radius:12px;margin:10px 0;border:1px solid var(--ln);background:var(--bg)}.rmb.wr{background:var(--wrs);color:var(--wr);border-color:transparent}.rmb.ok{background:var(--oks);color:var(--ok);border-color:transparent}.rmb.bad{background:var(--bads);color:var(--bad);border-color:transparent}.rmb .sub{color:inherit;opacity:.85}.fkb{border:0;border-radius:999px;min-width:24px;min-height:24px;background:var(--wrs);color:var(--wr);font-weight:800;cursor:pointer;margin-left:6px}details.card>summary{list-style:revert}';document.head.appendChild(s)})();
+
+/* ===== v11: chat privado por setor (gestão intervém) e alertas de compra sem enxurrada ===== */
+const pk=(a,b)=>[a,b].sort().join('|');
+const dedup=L=>{const s=new Set();return L.filter(m=>{if(!m.key)return true;if(s.has(m.key))return false;s.add(m.key);return true})};
+convMsgs=function(ch){const me_=mySec();
+  if(ch=='Tudo')return isG()?M.slice():[];
+  if(ch=='Avisos')return M.filter(m=>m.by=='Sistema'&&(isG()||m.ch==me_));
+  if(ch.startsWith('PAIR:')){if(!isG())return [];const [a,b]=ch.slice(5).split('|');return M.filter(m=>m.by!='Sistema'&&((m.f==a&&m.ch==b)||(m.f==b&&m.ch==a)||m.pair==pk(a,b)))}
+  if(isG())return M.filter(m=>m.ch==ch||m.f==ch);
+  return M.filter(m=>m.by!='Sistema'&&((!m.pair&&((m.f==me_&&m.ch==ch)||(m.f==ch&&m.ch==me_)))||m.pair==pk(me_,ch)))};
+msgsHtml=function(ch){const rm=ch.startsWith('RM '),pr=ch.startsWith('PAIR:'),L=dedup(rm?M.filter(m=>m.ch==ch):convMsgs(ch));
+  return L.map(m=>`<div class="mb ${m.by==me()?'me':''}"><small>${esc(m.by)}${m.f?' · '+esc(m.f):''}${isG()&&!rm&&!pr&&ch!='Avisos'?' → '+esc(m.ch):''}${m.pair&&m.f=='Gestão'?' · intervenção':''} · ${hm(m.ts)}</small>${esc(m.t)}</div>`).join('')||'<div class="empty">Sem mensagens.</div>'};
+const _send11=send;send=function(ch,s){if(!ch.startsWith('PAIR:'))return _send11(ch,s);const i=$('#cm'+s);if(!i||!isG())return;const t=i.value.trim();if(!t)return;
+  const [a,b]=ch.slice(5).split('|'),m={ch:a=='Gestão'?b:a,t,by:me(),f:'Gestão',ts:Date.now()};if(a!='Gestão'&&b!='Gestão')m.pair=pk(a,b);i.value='';
+  if(CDB)CDB.add(m).catch(()=>say('Falha ao enviar'));else{M.push(m);try{localStorage.setItem(KEY+'m',JSON.stringify(M))}catch(e){}ml()}};
+chatBox=function(ch,s){const ro=ch=='Avisos'||ch=='Tudo',pr=ch.startsWith('PAIR:');
+  return `<div class="chat"><div class="ml" data-ch="${esc(ch)}">${msgsHtml(ch)}</div>${ro?'':`<div class="cin"><input id="cm${s}" placeholder="${pr?'Intervir nesta conversa':'Mensagem para '+esc(ch)}" onkeydown="if(event.key=='Enter')send('${esc(ch)}','${s}')"><button class="btn p" onclick="send('${esc(ch)}','${s}')">Enviar</button></div>`}</div>`};
+badge=function(){const b=$('#bg');if(!b||!U)return;const me_=mySec(),n=$('#fab').classList.contains('o')?0:M.filter(m=>m.ts>seen&&m.by!=me()&&(m.ch==me_||(m.pair&&m.pair.split('|').includes(me_)))).length;b.hidden=!n;b.textContent=n};
+let CHP='';
+function chPairs(){const g={};M.forEach(m=>{if(m.by=='Sistema'||!m.f||!m.ch||m.f==m.ch||m.ch.startsWith('RM '))return;const k=m.pair||pk(m.f,m.ch);g[k]=Math.max(g[k]||0,m.ts)});return Object.keys(g).sort((a,b)=>g[b]-g[a])}
+V.chat=function(){const g=isG(),tabs=g?['Conversas','Tudo'].concat(SEC,['Avisos']):SEC.filter(c=>c!=mySec()).concat(['Avisos']);if(!tabs.includes(CHN))CHN=tabs[0];
+  let body;if(g&&CHN=='Conversas'){const P_=chPairs();if(!P_.includes(CHP))CHP=P_[0]||'';
+    body=P_.length?`<select aria-label="Conversa" onchange="CHP=this.value;render()" style="margin-bottom:8px">${P_.map(k=>`<option value="${esc(k)}" ${k==CHP?'selected':''}>${esc(k.split('|').join(' ↔ '))}</option>`).join('')}</select>${chatBox('PAIR:'+CHP,'g')}`:'<div class="empty">Ainda não há conversas entre setores.</div>'}
+  else body=chatBox(CHN,'g');
+  return `<div class="hd"><div><h1>Chat</h1><div class="sub">${g?'Gestão: você vê todas as conversas e pode intervir':'Você vê só as conversas do seu setor com os demais'}</div></div></div><div class="tabs">${tabs.map(c=>`<button class="${c==CHN?'on':''}" onclick="CHN='${c}';render()">${c}</button>`).join('')}</div><div class="card">${body}</div>`};
+/* ---- alertas de compra: 1 mensagem por dia, confirmação única, visual constante ---- */
+function postKey(ch,t,key){const m={ch,t,by:'Sistema',f:'',ts:Date.now(),key:key+'|'+ch};if(CDB)CDB.add(m).catch(()=>{});else{M.push(m);try{localStorage.setItem(KEY+'m',JSON.stringify(M))}catch(e){}ml()}}
+poCheck=function(){let ch=false;S.po.filter(poOpen).forEach(p=>{const s=poSla(p);if(s.st!='bad'||p.seen==p.st+':bad')return;const day=td();if(p.alD==day)return;p.alD=day;
+  const m='ATRASO DE COMPRA: '+p.piece+' ×'+p.qty+' ('+p.eq+') · '+p.st+' · '+s.txt+' · aguardando visualização de Compras';
+  ['Compras','Expedição','Manutenção'].forEach(c=>postKey(c,m,'po-'+p.id+'-'+day));ch=true});if(ch)save()};
+function poSeenDlg(){const L=unseenPO();dlg(`<h2>Atrasos de compra</h2><div class="sub">Confirmar que viu é obrigatório. O parecer é opcional. Expedição e Manutenção recebem uma única mensagem de retorno.</div>${L.map(p=>`<div style="padding:8px 0;border-top:1px solid var(--ln)"><div class="m"><b>${esc(p.piece)} ×${p.qty}</b><div class="sub">${nm(p.eq)} · ${p.st} · ${poSla(p).txt}</div></div><input id="pp_${p.id}" placeholder="Parecer (opcional)" style="margin:6px 0" aria-label="Parecer"><button class="btn s p" onclick="poSeen('${p.id}')">Visualizado</button></div>`).join('')||'<div class="empty">Nenhum alerta pendente.</div>'}<div class="act"><button class="btn" onclick="close_()">Fechar</button>${L.length>1?'<button class="btn p" onclick="poSeenAll()">Marcar todos como visualizados</button>':''}</div>`)}
+function poMark(p,par){p.seen=p.st+':bad';p.seenBy=me();p.seenTs=Date.now();if(par)p.parecer=par;ev(p.eq,'Atraso de compra visualizado: '+p.piece);const m='Compras VISUALIZOU o atraso ('+me()+'): '+p.piece+' ×'+p.qty+' ('+p.eq+') · '+p.st+(par?' · Parecer: '+par:'');['Expedição','Manutenção','Compras'].forEach(c=>postKey(c,m,'poseen-'+p.id+'-'+p.seen))}
+function poSeen(id){const p=S.po.find(x=>x.id==id);if(!p)return;const i=$('#pp_'+id);poMark(p,i?i.value.trim():'');save();render();if(unseenPO().length)poSeenDlg();else close_();say('Alerta visualizado')}
+function poSeenAll(){unseenPO().forEach(p=>{const i=$('#pp_'+p.id);poMark(p,i?i.value.trim():'')});save();render();close_();say('Alertas visualizados')}
+const _render11=render;render=function(){_render11();if(!U||!(isC()||U.admin))return;const n=unseenPO().length,v=$('#v');if(!v)return;const old=document.getElementById('poBan');if(old)old.remove();
+  if(n&&view!='po')v.insertAdjacentHTML('afterbegin',`<div id="poBan" class="card pulse" role="alert" style="background:var(--bads);color:var(--bad);cursor:pointer" onclick="poSeenDlg()"><b>${n} atraso(s) de compra sem visualização</b> · toque para confirmar</div>`)};
+
+/* ===== desenvolvimento: login por perfil de teste (vira Supabase Auth na etapa 3) ===== */
+loadUsers=async function(){USERS=[];for(const p of DEV_PROFILES)USERS.push(await mkUser(p.u,p.n,p.f,p.admin,rnd(),false));UTS=Date.now()};
+lgView=function(){const l=$('#lg');l.hidden=false;document.body.style.overflow='hidden';
+  l.innerHTML=`<div class="lc"><div class="logo" style="padding:0"><i></i><span>Naymovie</span></div><h2>Entrar</h2><div class="sub">Modo desenvolvimento · escolha um perfil de teste</div>${USERS.map(u=>`<button class="btn" style="width:100%;margin-top:8px" data-u="${esc(u.u)}" onclick="devLogin('${esc(u.u)}')">${esc(u.n)} · ${esc(u.f)}${u.admin?' (admin)':''}</button>`).join('')}</div>`};
+function devLogin(u){SES=u;try{localStorage.setItem(KEY+'s',SES)}catch(e){}chkSes()}
+
+/* ===== ponte com o HTML: os onclick="..." gerados pelas telas leem e gravam nomes globais.
+   Cada nome deste módulo vira uma propriedade de window que lê/grava a variável do módulo. ===== */
+(function(){const __N=["devLogin","Telas","ERP","migradas","prot","tipo","expedicao","app","html","v11","As","regras","de","neg","cio","vivem","em","domain","este","arquivo","a","camada","telas","mantida","na","ordem","original","cada","bloco","vN","ajusta","o","anterior","Ser","desmontado","por","rea","nas","etapas","st","fix","as","fixState","seedState","CO0","from","state","js","esc","nz","fz","smart","subseq","text","DAY","td","fd","hm","isoD","dias","addDays","d8","dmm","dAgo","dates","eqf","ovl","isExt","rk","RESA","kitOf","isMode","units","findU","rawUnit","quar","quarAll","cancS","use","where","preInfo","exByKey","stock","late","rmStatEx","rmStat","sem","busy","status","LV","UR","URC","SLA","urg","poOpen","poSla","unseenPO","urgency","CATS","catOf","docNo","catalog","rules","LOGO1","LOGO2","pdf","logos","DL","ui","download","lib","libs","DEV_PROFILES","auth","dev","DATA","EQ","RES","$","s","document","querySelector","IC","dash","rect","x","y","width","height","av","rx","path","d","M3","h18M8","v4M16","v4M9","l2","res","M6","h12v18l","z","exp","M2","h12v10H2zM14","h5l3","v4h","circle","cx","cy","r","eq","l9","v10l","zM3","M12","v10","mt","M14","a4","l","a2","ind","M5","l14","chk","M4","M13","h8M13","h8","chat","h16v11H9l","menu","h16M4","h16","sun","v3M12","v3M2","h3M19","h3M5","M17","moon","M20","A8","a8","out","M9","H5V3h4M16","l5","M21","H9","orc","h9l4","v14H6zM14","v5h5M9","h6M9","h6","cal","v4","po","h3l2","h11l2","H6","rep","V10M10","V4M16","v","M22","H2","qr","h7v7H3zM14","h7v7h","h3v3h","zM20","v3M14","h3M20","v1","key","M11","M16","l3","users","c0","s7","a3","ic","k","svg","viewBox","PPL","ppl","KEY","nm","v2","PH","SEPARACAO","CONFERINDO_SAIDA","EM_CAMPO","CONFERINDO_RETORNO","ENCERRADA","PL","Separa","Confer","ncia","sa","da","Em","campo","retorno","Encerrada","MS","Entrada","reparo","Aguardando","pe","Conclu","CH","Geral","Loca","Expedi","Estoque","Manuten","Compras","SF","Voltagem","m","Modos","cor","w","Pot","W","t","Temperatura","c","Conectividade","ip","Classifica","IP","kg","Peso","M","P","EI","U","view","Q","T","EXT","RF","CHN","PCH","syncTxt","S","neste","aparelho","ref","CDB","PDB","IDB","pt","cur","AV","n","b","q","seen","localStorage","getItem","USERS","UTS","UREF","SES","LOCK","READY","FAIL","LOCKT","e","isG","f","Gest","admin","seed","load","JSON","parse","p","documentElement","dataset","theme","body","classList","add","col","local","setItem","stringify","save","ts","Date","now","push","setSync","querySelectorAll","sy","forEach","textContent","clearTimeout","setTimeout","Sincronizando","set","then","Sincronizado","Falha","ao","sincronizar","initSync","db","claude","setReady","doc","ops2","collection","photos","eqimg","uSync","to","Sem","conex","com","nuvem","onSnapshot","snap","metadata","hasPendingWrites","exists","fromCache","data","dlg","open","render","Sincroniza","indispon","vel","orderBy","desc","limit","docs","map","reverse","ml","item","itemDlg","exd","eqRefresh","say","toast","on","remove","h","innerHTML","showModal","close_","close","addEventListener","click","target","id","cancel","preventDefault","me","An","nimo","ev","txt","unshift","by","slice","derivados","chipS","span","chip","OK","ok","bad","Pendente","phChip","phase","wr","indexOf","EX","ex","find","spec","Object","assign","thumb","img","th","src","alt","div","bar","bl","title","bt","i","Math","min","round","style","background","donut","sg","C","PI","reduce","acc","dn","stroke","dasharray","dashoffset","join","lg","anim","requestAnimationFrame","setAttribute","t0","performance","pow","kp","note","hero","small","V","adm","admView","calView","poView","repView","dashView","bo","mtTabs","boView","mtq","indv","dash_old","T0","us","u","tot","H","Mn","man","I","F","max","act","filter","overdue","ALUGADO","types","Set","sort","cnt","CANCELADO","top","entries","ph","length","hd","h1","Painel","sub","Vis","hoje","button","btn","onclick","go","Checar","disponibilidade","exDlg","Nova","expedi","kpis","Ocupa","unidades","Unidades","livres","dispon","veis","agora","indisp","Devolu","es","vencidas","loca","passada","g2","card","h3","Status","estoque","Dispon","A37A","Alugado","reservado","F5BFF","E09A2B","Indispon","D9483B","replace","g","$1","Equipamentos","mais","locados","fase","ativas","exRow","Aten","devolu","row","job","RM","rm","devolver","un","empty","Nenhuma","pend","ltimas","movimenta","Disponibilidade","Varredura","per","odo","onde","est","se","haver","equipamento","g3","label","Cliente","input","value","oninput","Quantidade","type","number","avl","Data","carregamento","date","onchange","Equipamento","placeholder","Buscar","nome","ou","patrim","nio","toLowerCase","avRows","RESERVADO","PR","RESERVA","DEVOLVIDO","L","includes","localeCompare","Reservas","registros","resDlg","reserva","tabs","Alugadas","reservadas","Pr","reservas","Devolvidas","rl","resRows","Sa","Ativas","Encerradas","Nada","aqui","nx","can","cli","sp","rp","Voltar","steps","ret_by","Retirou","ret_doc","dev_by","Devolveu","dev_doc","justify","content","flex","start","itemAdd","Adicionar","scanDlg","Escanear","QR","advance","Avan","ar","para","Itens","items","qty","unit","rie","sn","pendente","Patrim","os_o","er","fotos","Adicione","os","equipamentos","desta","Chat","chatBox","modelos","ficha","cnica","rastreabilidade","quarDlg","confer","select","option","Todos","tipos","selected","eql","eqRows","Defeitos","reparos","mtDlg","Registrar","entrada","Abertas","das","obs","observa","ent","poNew","findIndex","Pedir","auto","mtSet","Nenhum","Perda","guardados","retirados","indDlg","motivo","desde","indDel","Liberar","wk","setDate","getDate","getDay","ks","Di","rio","Semanal","toISOString","Mensal","Checklists","Rotina","operacional","keys","_","margin","bottom","px","cursor","pointer","color","ink","font","size","checkbox","checked","chkSet","decoration","line","through","mut","setores","no","mesmo","lugar","openEx","itens","Atrasado","eqList","String","eqDlg","unidade","free","encontrado","resCanc","Cancelar","registro","A","precisa","ser","depois","Per","datas","mostrando","situa","pedido","avDlg","sf","pr","h2","Atende","Faltam","Manut","Onde","Conflitos","hard","concat","soft","Fechar","demAdd","atendido","avRes","Reservar","align","right","Preencha","reservar","Reservado","Reserva","criada","rr","Job","cliente","rj","Carregamento","rc","rd","re","rq","rs","resAdd","Salvar","j","trim","Informe","duas","salva","NAV","Calend","Relat","Administra","allow","orcd","nav","logo","Naymovie","nb","foot","dk","dark","matchMedia","prefers","scheme","matches","ib","menuT","aria","Menu","who","pwDlg","Alterar","minha","senha","Alternar","tema","logout","Sair","conta","fab","scrollTo","innerWidth","toggle","contains","light","whoDlg","Quem","usando","Seu","setU","Entrar","Ol","inputmode","numeric","projeto","jb","vendedor","cl","prevista","Retorno","previsto","exAdd","Criar","EXP","itemAdd_old","ie","disp","iq","itemSave","itemSave_old","or_o","separada","Item","adicionado","itemDlg_old","saida","Estado","Avaria","Falta","Selecione","Observa","textarea","ob","Fotos","file","accept","image","capture","environment","addPhoto","kind","window","itemOk","itemOk_old","conferido","shrink","Promise","FileReader","onload","Image","createElement","canvas","getContext","drawImage","toDataURL","jpeg","result","readAsDataURL","addPhoto_old","inp","files","Enviando","foto","enviar","Foto","adicionada","menos","um","some","Confira","estado","todos","pessoaDlg","retirando","ret","devolvendo","retItem","Fase","Nome","pn","Documento","pd","pessoa","Confirmar","documento","_by","_doc","liberada","trazido","atualizada","trace","obsE","obsR","sai","atual","imagem","setImg","Livre","Total","eqExtra","Ficha","sf_$","Rastreabilidade","tl","hist","rico","specSave","sf_","Imagem","manuten","mq","O","que","aconteceu","mo","mtAdd","Registrado","Aberto","Reparado","ne","nq","Local","nl","Motivo","indAdd","Marcado","como","splice","Liberado","indisponibilidade","msgsHtml","ch","mb","mensagens","cin","cm$","Mensagem","onkeydown","event","Enter","send","Enviar","scrollTop","scrollHeight","badge","cm","hidden","fb","bg","fp","fabT","usu","rios","senhas","acesso","TABS","FUN","Diretoria","Financeiro","Comercial","Outro","hash","crypto","subtle","digest","SHA","TextEncoder","encode","Uint8Array","toString","padStart","rnd","getRandomValues","mkUser","pw","must","uLocal","uSave","chkSes","loadUsers","Administrador","admin123","lgView","first","overflow","lc","padding","Controle","Login","lu","autocomplete","username","autocapitalize","none","Senha","lp","password","current","doLogin","le","Conectando","focus","aguarde","instante","Muitas","tentativas","Aguarde","alguns","segundos","inv","lidos","removeItem","Defina","sua","nova","Por","seguran","troque","primeiro","p0","caracteres","p1","Repita","p2","pwSave","incorreta","Use","repita","igual","trocar123","Escolha","uma","bvia","Usu","acessos","usImport","Importar","equipe","planilha","usDlg","Novo","Admin","login","abas","todas","Trocar","Bloqueado","Editar","Sobre","ficam","guardadas","apenas","nunca","texto","Este","controla","dentro","quem","abre","link","tamb","estar","autorizado","Claude","Compartilhe","pessoas","confian","uu","disabled","Fun","uf","Perfil","ua","inicial","trocada","vazio","manter","ximo","up","off","Abas","liberadas","vertical","middle","ut","display","gap","center","uo","Acesso","ativo","usDel","Excluir","usSave","tb","Esse","existe","salvo","exclu","Gestor","log","stico","normalize","NFD","u0300","u036f","z0","importados","v3","kits","ocorr","ncias","compras","calend","relat","backup","PS","Solicitado","an","lise","aprova","Aprovado","Cart","liberado","Comprado","Recebido","BS","Conferido","Fechado","mkId","NM","toUpperCase","random","QRL","JQL","jsqr","XLL","xlsx","kb","kt","KIT","uev","postSys","Sistema","inteligente","Ocorr","Recusado","Compra","piece","mot","Retornou","aguardando","sc","painel","snapT","CE","n7","lim","calEvents","prox","bk","lastBackup","wrs","Backup","trimestral","ltimo","feito","ainda","Toque","abrir","Parados","Pend","lvl","cr","ticas","ximos","calDlg","agendado","Mais","CALV","CALD","EXPEDI","values","base","getFullYear","getMonth","cells","Array","mx","cd","h4","seg","ter","qua","qui","sex","dom","lbl","getTime","toLocaleDateString","BR","month","long","year","toque","ver","Semana","calMove","charAt","Hoje","cw","setMonth","details","border","solid","ln","summary","left","K","kitDlg","kitR","Acess","kit","acompanham","Remover","cadastrada","kitSave","kitx","Composi","Kit","kit$","modeSet","Rastreio","quantidade","unitDlg","unitGen","restantes","unitAdd","mode","criadas","uid","bz","bos","ix","scanEx","N","mero","ID","Hist","qrDlg","boNew","Abrir","unitRelease","unitLeve","leve","avaria","Marcar","unitSave","unitToEx","aberta","confirmada","Unidade","ap","registrada","removida","Bloqueada","J","Separada","Adicionada","confira","fotografe","qrcode","addData","make","createDataURL","rendering","pixelated","foi","poss","gerar","digo","weight","letter","spacing","noprint","printLbl","Imprimir","etiqueta","pl","print","CAM","CAMON","stopCam","getTracks","stop","video","sv","playsinline","muted","radius","ss","Aponte","mera","Ou","digite","scanGo","navigator","mediaDevices","getUserMedia","facingMode","srcObject","play","det","BarcodeDetector","formats","qr_code","cv","c2","willReadFrequently","loop","code","detect","rawValue","videoWidth","videoHeight","getImageData","jsQR","Digite","abaixo","Conferir","obrigat","ria","itemSel","iu","iqw","iun","cadastradas","ck","ck_s","ck_r","ckSet","acess","marque","Tire","addPh","done","Cancelado","openBO","BO","floor","bloqueado","bq","boSel","bu","opcional","br","bd","boGo","bun","Descreva","boDlg","digital","fecha","quando","volta","completo","Fechadas","boDev","Pe","devolvidas","conferidas","boSet","Marque","gestor","pode","fechar","fechada","Fila","isC","isA","PN","WHO","canPo","POT","Pedidos","etapa","prazo","respons","Abertos","Para","aprovar","dos","poDet","nesta","etapa$","val","R$","Alta","stopPropagation","poAct","Aprovar","Recusar","compra","pp","pq","Urg","pu","Normal","Descri","poGo","pc","PO","Pedido","Urgente","Cr","tica","criado","alta","poUrg","espera","pm","cart","fornecedor","cota","Valor","estimado","pv","Esta","outro","setor","diretoria","recusa","Voc","avan","esta","P0","tm","gargalos","salvar","PDF","abertas","aberto","parados","parado","Tempo","dio","toFixed","Ainda","conclu","cancelamento","cm2","desistiu","Pre","resCancGo","dem","cancelada","registrado","demanda","administra","arquivamento","nculo","elig","every","bkView","E","aptas","encerradas","conferidos","RMs","bkGen","Gerar","bkConfirm","Concluir","gerado","ids","Abra","arquivos","baixados","antes","concluir","Registro","arquivamentos","arch","rms","dl","Download","ambiente","stamp","Saida","it","Qtd","Serie","EstadoSaida","ObsSaida","EstadoRetorno","ObsRetorno","Descricao","Abertura","get","_id","wb","XLSX","utils","book_new","Expedicoes","Ocorrencias","book_append_sheet","json_to_sheet","filename","write","array","bookType","declined","consegui","Excel","json","suas","apagadas","sistema","Isso","desfeito","bk1","Baixei","abri","ARQUIVAR","autorizar","bk2","bkDo","Autorizar","apagar","Confirme","Arquivamento","kmView","unm","kmap","Kits","vinculado","Nomes","bateram","cat","certo","lista","km$","Escolher","kmGo","Vincular","km","admView0","busca","editar","cancelar","agrupadas","terceiros","parceiros","SQ","sbox","fn","sq_$","search","sfocus","sq_","setSelectionRange","ORIG","PRIO","TERCEIRO","PARCEIRO","entram","prio","RGR","resGroups","G","mine","rg","equipamento$","Terceiro","Parceiro","terceiro","parceiro","resEdit","resCancG","importada","leitura","encontrada","RN","edit","resR","Origem","Fornecedor","altera","contagem","seu","livre","resSave","R","ls","novos","editada","equip","resFind","cm3","resCancGG","reserva$","v4b","checklist","exl","exList","_exd","exEdit","exCanc","ej","ec","ee","exEditGo","Os","separados","voltam","ficar","desfazer","ex_m","Erro","lan","amento","exCancGo","exc","defeito","mtl","mtList","mtEdit","mtCanc","mq2","mr2","mo2","mtEditGo","pertence","Feche","encerr","la","ado","engano","mtCancGo","sq_eq","descri","_calView","old","_repView","Filtrar","checklists","removidos","administrador","homeOf","_start","_render","v4c","revisada","usDelAsk","eu","antigo","excluir","si","perde","hora","usEdit","Mantenha","v5","completa","alertas","semelhan","pop","nan","seletor","algumas","letras","escolha","epAttach","getOpts","onpick","box","className","el","parentNode","appendChild","show","block","parecido","_L","mousedown","closest","blur","keydown","eqOpts","upSel","cb","tagName","SELECT","idx","options","test","clean","nameOf","hasAttribute","ep","epi","ep_","parte","insertBefore","_itemAdd","_itemSel","_itemSave","_poNew","_poGo","_boNew","_boSel","_boGo","_indDlg","_indAdd","listas","ordenadas","nomes","Boolean","dlN","datalist","dl_n","mtApply","d_rep","d_fim","serv","entregou","mpe","list","recebeu","mpr","Ocorrido","by_in","rec","need","white","space","normal","preencha","realizada","liberou","mst","mde","In","mdr","Conclus","mdf","mpl","ms2","resolver","informe","dr","df","Entregue","recebido","conclus","Feito","_boSet","fechado","pela","demora","poCheck","al","ATRASADO","bads","atrasado","pelo","atrasados","Prazo","Baixa","Encurta","muito","gera","pedidos","perdidos","Perto","No","SQr","costuma","sair","pouca","_render2","RSTAT","RGL","ext","own","resOpen","dia","Misto","rows","r0","orig","imp","fx","tmpOut","keep","had","Dias","alugados","eqdl","wrap","epl","Nosso","entra","odo$","falta","v6","Or","amentos","modelo","empresa","PDFL","MESES","Janeiro","Fevereiro","Mar","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro","OC","OCF","orcBlank","num","rev","cliTel","dirProd","dirFoto","dirCena","produtor","prodTel","eletric","maquin","resp","ini","fim","car","uti","apres","cliEnd","cliCnpj","cliIe","orcOpen","orcNew","orcSet","parseInt","orcItem","orcAdd","orcRm","orcRev","fromCharCode","charCodeAt","revis","Revis","orcDup","Duplicado","novo","orcDelAsk","orcDel","orcFromRN","gerada","partir","Complete","dados","orcFromEx","Remessa","pronta","tulo","Rev","Crie","primeira","OF","orcPdf","Baixar","Fim","produ","raz","social","Telefone","Filme","Produtor","Dir","Produ","Fotografia","Cena","Eletricista","Maquinista","Respons","oepl","Listar","Utiliza","Apresenta","Outras","linha","Dados","termo","gina","Endere","CNPJ","Inscri","estadual","Representante","legal","Duplicar","_render4","change","last","liga","_resR2","firstChild","_exd2","coSet","co","Dado","_adm3","nos","documentos","Aparecem","rodap","Raz","end","cnpj","cidade","Cidade","rodape","Rodap","ginas","gerador","WAX","wa","split","has","TERMO","LOC","sede","LOCEND","inscrita","MF","LOCCNPJ","Estadual","LOCIE","ato","intitulada","LOCADORA","CLI","CLIEND","CLICNPJ","CLIIE","ora","diante","denominada","LOCAT","RIA","representada","REP","entre","CONTRATO","DE","LOCA","ajustado","presente","declara","devidos","fins","termos","Lei","conforme","disposto","tem","objeto","bens","prios","equipados","compreendidos","Desta","forma","tratar","nica","exclusivamente","atividade","destinada","bem","pertencentes","imobilizado","contribuinte","ICMS","artigo","DOE","veja","CAP","TULO","II","benef","cios","fiscais","SE","incid","Artigo","imposto","incide","sobre","reda","dada","doe","VIII","quinas","ferramentas","objetos","uso","partes","destino","estabelecimento","lubrifica","limpeza","conserto","restaura","recondicionamento","empr","stimo","referidos","voltem","origem","destacamos","Nesse","sentido","dispensada","inscri","emiss","respectiva","nota","fiscal","realiza","opera","descritas","acima","Assim","DECLARA","relacionados","DOC","transportados","destinat","qualificado","devendo","retornar","locadora","remetente","determinado","rmPdf","PDFDocument","StandardFonts","rgb","PDFLib","create","embedFont","Helvetica","B","HelveticaBold","u8","atob","L1","embedJpg","L2","dd","tt","toLocaleTimeString","hour12","pg","LIM","tw","sz","widthOfTextAtSize","drawText","TC","TR","x0","x1","drawRectangle","borderColor","borderWidth","LN","y0","y1","drawLine","thickness","fit","mw","head1","addPage","thead","Qtde","b0","Prod","Eletric","Maquin","Resp","Res","ty","obsL","CARREGAMENTO","UTILIZA","DEVOLU","APRESENTA","encontram","segurados","nossa","somente","liberados","mediante","confirma","mail","transporte","adequado","serem","acondicionados","evitar","danos","Sujeito","responsabilidade","seguro","contra","roubo","acidentes","durante","todo","LH","nH","nt","____","________","______","hs","Retirada","Declaro","descrito","devolvido","retirado","perfeito","funcionamento","__","Completo","Com","ressalvas","D","______________________________________","RG","VE","CULO","_____________PLACA","_____________","Termo","Declara","Doc","iss","REMESSA","BENS","VEIS","tx","blank","________________","Gerando","carregar","bytes","montar","message","buffer","byteOffset","byteLength","v7","cores","categorias","pulsantes","exclusivo","SEC","mySec","convMsgs","me_","Tudo","Avisos","startsWith","ro","opts","conversas","Conversas","demais","LSN","conf","Confirmado","qtd","alterada","canc","phk","lnEdit","getL","cf","ac","putL","lines","countPend","lnCtx","tid","lnPhoto","lnApply","prev","Faltante","limpo","lnConf","rastreada","tire","confirmar","lnQtd","rastreado","sempre","q0","nm_","lq","lnQtdGo","retirar","oq","lnCanc","direction","column","lnCancGo","msg","Enviado","Retirado","lnObs","lo","Ex","arranh","lateral","cabo","curto","lnObsGo","Escreva","bulkConf","onlyMain","skip","confirmadas","lote","lnConfAll","catConf","confPend","EXCAT","lnRow","ed","isM","li","lh","nmx","lt","lb","itemsCard","all","groups","cats","pendIn","chips","Todas","Pendentes","Confirmados","rgba","A6D00","Cancelados","C2570C","fica","pendentes","cath","decididos","categoria","mc","mainCanc","decididos$","href","_exd7","_adv7","decis","confirme","altere","cancele","observe","ATRASO","COMPRA","perto","poSeenDlg","Atrasos","visualizado","parar","alerta","Fica","poSeen","Visualizado","poSeenAll","poMark","seenBy","seenTs","Atraso","VISUALIZADO","Alerta","Alertas","visualizados","_poV","pulse","atraso","visualiza","marcar","RegExp","visto","_render7","v8","assistente","ajuda","harmonia","visual","acessibilidade","LID","A11","hc","a11","a11Apply","setProperty","rmo","a11Set","hpAcc","teclado","setas","Esc","bid","role","listbox","combobox","controls","expanded","hide","removeAttribute","activedescendant","setAct","bs","scrollIntoView","nearest","ArrowDown","ArrowUp","Escape","linhas","grupos","tulos","ARIA","harmonize","root","scope","acts","children","ra","linkLabels","htmlFor","nextElementSibling","not","getAttribute","labelledby","lab","NG","Planejar","Operar","navGroups","principal","ng","exec","page","getBoundingClientRect","DLGOP","DT","dlgA11y","dt","_dlg8","activeElement","_render8","tabindex","Pular","conte","prepend","HELP","inicio","trocar","entrar","usuario","esqueci","ol","tela","pede","cone","chave","canto","superior","direito","porta","Esqueceu","leitor","recolher","esconder","escuro","claro","icone","camera","escanear","bot","recolhe","cones","lua","sol","troca","etiquetas","kpi","indicadores","ocupacao","pendencias","proximos","resumo","mostra","ocupa","numa","ir","direto","calendario","semana","mes","devolucao","agenda","preparar","retorna","voltar","saindo","Veja","filtra","disponivel","periodo","conflito","verificar","checar","conflitos","Se","faltar","orcamento","remessa","imprimir","baixar","revisao","complete","endere","representante","saem","Dica","trazer","prontos","cria","letra","seguinte","popup","alugado","pre","Cada","aparece","nela","mude","topo","acha","novaReserva","varios","nosso","Terceiros","mexem","quantas","vezes","precisar","salve","fases","separacao","retirada","encerrar","avancar","adicionar","segue","avance","registre","retirou","devolveu","Tamb","conferencia","botoes","confirmado","alterar","cancelado","observacoes","verde","amarelo","vermelho","laranja","acessorios","riscado","agrupados","agilizar","nenhuma","estiver","cancelItem","faltante","manutencao","libera","avisa","aba","buscar","tecnica","caracteristicas","historico","patrimonio","entende","erros","leves","rastreio","anexar","caracter","sticas","selo","pecas","composicao","ballast","indica","permite","aparecem","serial","numero","serie","ganha","baratos","podem","semaforo","foro","quarentena","bloqueada","Verde","Amarelo","conhecida","exige","aten","Vermelho","Ao","rua","at","algu","manut","edi","ocorrido","servico","realizado","fila","pedir","peca","informar","ocorrencia","ocorrencias","boletim","dano","ciclo","reparado","Enquanto","indisponivel","indisponiveis","perda","guardado","liberar","fora","Eles","voc","tocar","prazos","comprar","urgencia","aprovacao","cartao","angelica","passa","Quanto","maior","menor","alertaCompra","piscando","pulsando","Quando","aviso","nele","mensagem","relatorio","gargalo","chefe","tempo","medio","gest","levar","reuni","avisos","conversa","privado","participa","escreva","traz","autom","ticos","tudo","administracao","usuarios","permissao","vincular","Na","iniciais","escolhe","bloqueia","exclui","faz","edita","vincula","Busca","procurar","pesquisar","erro","errado","digitacao","filtro","achar","aputre","qualquer","aceita","parece","Nos","ups","escolher","sync","sincronizado","offline","celular","iguais","aparelhos","significa","respondeu","Acessibilidade","contraste","animacao","mover","arrastar","apar","embaixo","alto","reduzir","anima","arrastado","movido","pelas","ele","selecionado","pelos","perm","vejo","nao","consigo","sumiu","define","restrito","pdfErro","baixa","falha","preencheu","aceite","janela","tente","persistir","avise","HCTX","HVN","HSTOP","faco","fazer","uns","esse","essa","qual","quais","posso","preciso","quero","tenho","vou","sao","hscore","toks","kw","equipamen","HP","lastView","drag","hpKey","hp","hpCtx","hpMsg","hlog","hpChips","hchips","hch","hpAnswer","hb","hgo","rel","Outra","vida","hpAsk","ctx","Explicar","explica","mas","pergunte","quiser","achei","resposta","exata","quis","dizer","algum","destes","temas","hpPanelPos","hpp","vw","vh","innerHeight","avail","mh","maxHeight","hpToggle","att","Eu","explico","fun","Pergunte","jeito","Quer","explique","Agora","outra","Como","conferir","hq","hacc","hr","Tamanho","Diminuir","Aumentar","Alto","Ligado","Desligado","Reduzir","Tema","Escuro","Claro","hpMove","tr","hpPlace","hpClamp","hpInit","keyshortcuts","ArrowLeft","ArrowRight","hl","Ajuda","dialog","Assistente","hh","vidas","hx","hmv","group","Mover","Canto","esquerdo","inferior","live","polite","hin","Sua","hd2","pointerdown","clientX","py","clientY","ox","oy","moved","setPointerCapture","pointerId","pointermove","hypot","pointerup","pointercancel","shiftKey","Abri","resize","_render9","_logout8","v9","itiner","acompanhamento","trecho","TRE","Saiu","dep","sito","Chegou","entregue","Coletado","ITF","Ponto","refer","contato","Contato","tel","doca","escada","restri","veic","Ve","culo","placa","Placa","Motorista","Equipe","apoio","hsai","hche","Chegada","hcol","Coleta","itOf","trechos","itSet","Itiner","itMark","Trecho","voltou","itUndo","itCard","fld","late_","itl","Trechos","entrega","itd","Desfazer","entrega$","preenchidos","_exd9","_exRow9","_ofe9","LOCAL","ENDERE","CONTATO","ACESSO","PLACA","MOTORISTA","itinerario","saiu","deposito","chegou","coletado","motorista","veiculo","endereco","horario","rota","Dentro","passo","marcou","ve","hor","usar","esses","fluxo","parcial","lembrete","identifica","canExp","exNeed","iniciar","xlog","usa","vinculada","syncRes","_save10","_resSave10","nk","EXD","EXDQ","exGroups","exDlg2","Toda","nasce","exdl","exdRows","exFromRes","exRet","alugada","rets","seq","faltaU","mk","used","iniciado","iniciada","_pessoa10","advBase","exClose","recolhida","EXO","EXI","Recolher","Ver","padr","_itemsCard10","Mostrar","exRetDlg","rmHist","final","trouxe","early","miss","ns","faltando","histHtml","Detalhe","got","name","faltou","boRmHtml","exid","Lembrete","trava","fechamento","_exd10","rmb","faixa","_resRows10","_resR10","Iniciar","insertAdjacentHTML","afterend","encerramento","retLines","_retItem10","retDone","boDone","fkAdd","rid","fk","FK","fkFor","remBO","rem","retRegister","main","client","Faltou","avariado","registrar","conferida","rt","rr2","exRetGo","Encerrar","registradas","foram","essas","elas","continuam","resolvidas","exCloseGo","encerrada","_lnRow10","tag","Devolvido","fkb","fkDlg","ei","anotado","fkOk","Recuperado","discreto","nem","recuperada","resolu","_boSet10","_boDlg10","beforebegin","Resolu","rest","Restaurado","mant","Passou","boRes","pat","identificar","souber","boPat","boPdf","boCopy","Copiar","sim","informado","boTxt","OCORR","NCIA","nEquipamento","nRM","nDescri","nSitua","nAberta","nResolu","restaurado","passou","recuperado","clipboard","writeText","Resumo","copiado","copiar","x20","xFF","Boletim","idList","idCard","idDlg","Identificar","idRec","idu","idp","cadastro","aos","poucos","idGo","identificada","apply","vis","_eqRows10","desconta","transparent","oks","inherit","opacity","revert","head","interv","enxurrada","pk","dedup","PAIR","pair","interven","_send11","Intervir","CHP","chPairs","P_","Conversa","intervir","constante","postKey","day","alD","viu","parecer","recebem","pp_$","Parecer","par","VISUALIZOU","poseen","pp_","_render11","getElementById","poBan","afterbegin","alert"];
+  for(const __n of __N){if(__n.startsWith('__'))continue;let __t;try{__t=eval('typeof '+__n)}catch(e){continue}
+    if(__t==='undefined')continue;let __v;try{__v=eval(__n)}catch(e){continue}
+    if(__n in globalThis&&globalThis[__n]===__v)continue;
+    try{Object.defineProperty(globalThis,__n,{configurable:true,get:()=>eval(__n),set:__x=>{globalThis.__nmv=__x;eval(__n+'=globalThis.__nmv')}})}catch(e){}}})();
+
+load();(async()=>{await loadUsers();READY=true;chkSes();if(!U)lgView()})();
+

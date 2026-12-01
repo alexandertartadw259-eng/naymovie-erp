@@ -1,2 +1,18 @@
 <!DOCTYPE html>
-<html lang="pt-BR"><head><meta charset="utf-8"><title>Naymovie</title></head><body><main id="v">ok</main><script type="module" src="./src/main.js"></script></body></html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Naymovie · Controle de equipamentos</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+<div class="app"><aside id="nav"></aside>
+<div><div class="top" id="top"></div><main id="v"></main></div></div>
+<div id="lg" hidden></div><div id="bd" onclick="document.body.classList.remove('open')"></div>
+<div id="fab" hidden><div id="fp"></div><button id="fb" onclick="fabT()" aria-label="Chat"></button></div>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status"></div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
