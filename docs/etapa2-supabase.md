@@ -6,8 +6,10 @@ Tempo estimado: 15 minutos. Você não precisa me passar nenhuma chave.
 1. Entre em https://supabase.com e crie um projeto (plano Free). Nome sugerido: `naymovie-erp`. Região: São Paulo (`sa-east-1`).
 2. Guarde **só com você** a senha do banco.
 
-## 2. Desligar a confirmação de e-mail
-Authentication → Sign In / Providers → Email → desligue **Confirm email** → Save.
+## 2. Fechar o cadastro público
+Authentication → Sign In / Providers:
+1. Desligue **Allow new users to sign up** → Save. Assim ninguém cria conta sozinho; só o admin cria usuários pelo app.
+2. Em Email, desligue **Confirm email** → Save.
 
 ## 3. Rodar os comandos, nesta ordem
 SQL Editor → New query → cole o conteúdo inteiro de cada arquivo → **Run**. Espere "Success" antes do próximo.
@@ -15,7 +17,8 @@ SQL Editor → New query → cole o conteúdo inteiro de cada arquivo → **Run*
 1. `supabase/migrations/0001_schema.sql`
 2. `supabase/migrations/0002_rls.sql`
 3. `supabase/migrations/0003_storage_realtime.sql`
-4. `scripts/import/out/seed.sql` — gerado no seu computador com `npm run extract` e `npm run seed`. Não fica no GitHub (tem dados de clientes). É grande (~370 KB); se o editor recusar, me avise que divido em partes.
+4. `supabase/migrations/0004_seguranca.sql`
+5. `scripts/import/out/seed.sql` — gerado no seu computador com `npm run extract` e `npm run seed`. Não fica no GitHub (tem dados de clientes). É grande (~370 KB); se o editor recusar, me avise que divido em partes.
 
 ## 4. Conferir
 Cole e rode:
