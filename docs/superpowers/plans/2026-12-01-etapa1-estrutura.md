@@ -183,7 +183,7 @@ test('extrai DATA completo do protótipo', () => {
 - Test: `tests/unit/dist-clean.test.js`
 - Modify: `README.md` (como rodar: `npm install`, `npm run extract`, `npm run dev`, testes)
 
-- [ ] **Step 1: Teste** — após `npm run build`, nenhum arquivo em `dist/` contém `CASAMENTO REAL`, `Lucimar`, `GLOBO COMUNICA`, `SKYPANEL S60-C`, nem `data.json`.
+- [ ] **Step 1: Teste** — após `npm run build`, nenhum arquivo em `dist/` contém nomes de jobs, pessoas ou equipamentos lidos do `data.json` local (nunca escritos no código), nem o próprio `data.json`.
 - [ ] **Step 2:** `npm run build && npx vitest run tests/unit/dist-clean.test.js` → PASS (se falhar, achar o import que puxou dados).
 - [ ] **Step 3:** Rodar tudo: `npm test` e `npm run e2e` → verdes.
 - [ ] **Step 4:** Commit `chore: build sem dados e instruções`.

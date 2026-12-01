@@ -1,8 +1,10 @@
 import { test, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { extractData } from '../../scripts/import/extract-prototype.mjs';
 
-test('extrai DATA completo do protótipo', () => {
+const TEM_PROTOTIPO = existsSync('referencia/expedicao-app.html');
+
+test.skipIf(!TEM_PROTOTIPO)('extrai DATA completo do protótipo', () => {
   const D = extractData(readFileSync('referencia/expedicao-app.html', 'utf8'));
   expect(D.eq).toHaveLength(728);
   expect(D.res).toHaveLength(1062);
