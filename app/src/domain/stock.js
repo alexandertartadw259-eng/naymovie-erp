@@ -1,0 +1,72 @@
+// Motor de estoque e disponibilidade (versão final do protótipo, v10).
+import { st } from '../state.js';
+import { td, fd } from './dates.js';
+
+export const eqf = n => st.EQ.find(e => e.n == n) || { n, p: '', t: '—', q: 0 };
+export const ovl = (r, a, b) => r.c && (r.c <= b) && ((r.d || r.c) >= a);
+export const isExt = r => r.o == 'TERCEIRO' || r.o == 'PARCEIRO' || r.o == 'terceiro' || r.o == 'parceiro';
+export const rk = r => (r.rm || '') + '|' + r.job + '|' + r.c + '|' + r.d;
+export const kitOf = n => st.S.kitx[n] || st.DATA.kit[n] || null;
+export const isMode = n => st.S.mode[n] == 'u';
+export const units = n => st.S.units[n] || [];
+export function findU(id) { for (const n in st.S.units) { const u = st.S.units[n].find(x => x.id == id); if (u) return { u, eq: n }; } return null; }
+export const rawUnit = id => { const f = findU(id); return f ? f.u : null; };
+export const quar = n => units(n).filter(u => u.st == 'quar').length;
+export function quarAll() { const L = []; for (const n in st.S.units) st.S.units[n].forEach(u => { if (u.st == 'quar') L.push({ eq: n, u }); }); return L; }
+export const cancS = t => !!(t.cf && t.cf.s && t.cf.s.st == 'canc');
+
+// Reservas da planilha (menos as substituídas por edição em S.rx) + reservas criadas no app.
+export function RESA() {
+  const { S, RES } = st;
+  if (!S.rx || !S.rx.length) return RES.concat(S.res);
+  const X = new Set(S.rx);
+  return RES.filter(r => !X.has(rk(r))).concat(S.res);
+}
+
+export const exByKey = k => {
+  const rm = String(k || '').split('|')[0];
+  return st.S.ex.find(e => e.rk == k) || (rm ? st.S.ex.find(e => !e.rk && e.rm == rm && e.phase != 'ENCERRADA') : null) || null;
+};
+
+export function use(n, a, b) {
+  const S = st.S, q = eqf(n).q, hard = [], soft = [];
+  const act = S.ex.filter(x => x.phase != 'ENCERRADA');
+  const lk = new Set(act.filter(x => x.rk).map(x => x.rk));
+  const dn = new Set(S.ex.filter(x => x.phase == 'ENCERRADA' && x.rk).map(x => x.rk));
+  const RA = RESA();
+  RA.forEach(r => {
+    if (r.eq != n || isExt(r) || r.s == 'DEVOLVIDO' || r.s == 'CANCELADO' || !ovl(r, a, b)) return;
+    const k = rk(r);
+    if (lk.has(k) || (dn.has(k) && !lk.has(k))) return;
+    (r.s == 'PRÉ-RESERVA' ? soft : hard).push(r);
+  });
+  act.forEach(x => {
+    x.items.forEach(i => {
+      if (i.eq != n || i.ext || cancS(i)) return;
+      if (!x.rk && RA.some(r => r.rm && r.rm == x.rm && r.eq == n && !isExt(r))) return;
+      const left = i.qty - (i.ret || 0);
+      if (left <= 0) return;
+      if (ovl({ c: x.sp, d: x.rp }, a, b)) hard.push({ rm: x.rm, job: x.job, q: left, c: x.sp, d: x.rp, s: 'EXPEDIÇÃO' });
+    });
+  });
+  const h = hard.reduce((s, r) => s + r.q, 0), sf = soft.reduce((s, r) => s + r.q, 0);
+  const man = S.mt.filter(m => m.eq == n && m.st != 'Concluído').reduce((s, m) => s + m.qty, 0) + quar(n);
+  const ind = S.ind.filter(m => m.eq == n).reduce((s, m) => s + (m.q || 1), 0);
+  return { q, h, sf, man, ind, free: q - h - man - ind, hard, soft };
+}
+
+export const preInfo = n => {
+  const L = RESA().filter(r => r.eq == n && r.s == 'PRÉ-RESERVA' && !isExt(r) && (r.d || r.c) >= td()).sort((a, b) => (a.c || '').localeCompare(b.c || ''));
+  return L.length ? { q: L.reduce((s, r) => s + r.q, 0), n: L.length, first: L[0] } : null;
+};
+
+export function where(n) {
+  const u = use(n, td(), td()), w = [];
+  u.hard.slice(0, 2).forEach(r => w.push('Alugado: ' + r.job + (r.rm ? ' (RM ' + r.rm + ')' : '') + ' até ' + fd(r.d)));
+  if (u.hard.length > 2) w.push('+' + (u.hard.length - 2) + ' locações');
+  if (u.man) w.push(u.man + ' un em manutenção');
+  if (u.ind) w.push(u.ind + ' un indisponível');
+  if (u.free > 0) w.push(u.free + ' un no estoque');
+  const base = w.join(' · ') || 'Sem estoque cadastrado', p = preInfo(n);
+  return p ? base + ' · Pré-reserva: ' + p.first.job + ' (' + fd(p.first.c) + ')' + (p.n > 1 ? ' +' + (p.n - 1) : '') : base;
+}
