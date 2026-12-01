@@ -108,3 +108,21 @@ test('perfis: usuário não se promove a admin', async () => {
   const r = await asUser(db, U.locacao, tx => q(tx, `update perfis set admin = true where id = auth.uid()`));
   expect(r.affectedRows).toBe(0);
 });
+
+test('storage: buckets privados de fotos e equipamentos', async () => {
+  const r = await db.query(`select id, public from storage.buckets order by id`);
+  expect(r.rows).toEqual([{ id: 'equipamentos', public: false }, { id: 'fotos', public: false }]);
+});
+
+test('storage: anônimo não lê arquivos, perfil ativo lê', async () => {
+  await db.query(`insert into storage.objects(bucket_id, name) values ('fotos', 'exp/1/a.jpg')`);
+  const anon = await asUser(db, null, tx => q(tx, `select count(*)::int n from storage.objects`));
+  expect(anon.rows[0].n).toBe(0);
+  const loc = await asUser(db, U.locacao, tx => q(tx, `select count(*)::int n from storage.objects`));
+  expect(loc.rows[0].n).toBe(1);
+});
+
+test('realtime: tabelas publicadas', async () => {
+  const r = await db.query(`select tablename from pg_publication_tables where pubname = 'supabase_realtime' order by tablename`);
+  expect(r.rows.map(x => x.tablename)).toEqual(['bos', 'exp_itens', 'exp_linhas', 'expedicoes', 'manutencoes', 'mensagens', 'pedidos_compra', 'reserva_itens', 'reservas']);
+});
