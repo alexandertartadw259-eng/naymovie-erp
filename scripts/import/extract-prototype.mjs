@@ -13,9 +13,7 @@ function between(s, start, end) {
 }
 
 export function extractData(html) {
-  html = html.replace(/
-/g, "
-");
+  html = html.replace(/\r\n/g, '\n');
   const base = between(html, 'const DATA=', ';\nObject.assign(DATA,');
   const extra = between(html, 'Object.assign(DATA,', ');\nconst $=');
   if (!base || !extra) throw new Error('Não encontrei o objeto DATA no HTML do protótipo');
@@ -25,7 +23,7 @@ export function extractData(html) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const src = process.argv[2] || 'referencia/expedicao-app.html';
   const out = resolve(dirname(fileURLToPath(import.meta.url)), 'out');
-  const html = readFileSync(src, 'utf8').replace(/\r\n/g, '\n');
+  const html = readFileSync(src, 'utf8');
   const D = extractData(html);
   mkdirSync(out, { recursive: true });
   writeFileSync(resolve(out, 'data.json'), JSON.stringify(D));
