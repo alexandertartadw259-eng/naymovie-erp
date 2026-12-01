@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "e2e": "playwright test",
-    "extract": "node scripts/import/extract-prototype.mjs"
+    "extract": "node scripts/import/extract-prototype.mjs",
+    "seed": "node scripts/import/make-seed.mjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.1",
