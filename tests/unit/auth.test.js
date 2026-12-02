@@ -93,3 +93,20 @@ test('erro da Edge Function chega com a mensagem em português', async () => {
   await a.entrar('maria', 'certa1');
   await expect(a.salvarUsuario({ u: 'x', n: 'X', f: 'Locação', senha: 'segura1' })).rejects.toThrow('Esse login já existe.');
 });
+
+test('perfil que falha logo após entrar encerra a sessão', async () => {
+  client.rpc = async () => ({ data: null, error: { message: 'boom' } });
+  await expect(mk().entrar('maria', 'certa1')).rejects.toThrow('perfil');
+  expect(chamadas.at(-1)).toEqual(['sair']);
+});
+
+test('muitas tentativas no servidor (429) não viram "senha inválida"', async () => {
+  client.auth.signInWithPassword = async () => ({ error: { message: 'Request rate limit reached', status: 429 } });
+  await expect(mk().entrar('maria', 'x')).rejects.toThrow('Muitas tentativas');
+});
+
+test('erro de senha do servidor chega em português', async () => {
+  client.auth.updateUser = async () => ({ error: { message: 'Password should be at least 8 characters.' } });
+  const a = mk(); await a.entrar('maria', 'certa1');
+  await expect(a.trocarSenha(null, 'nova1234', 'maria')).rejects.toThrow('A senha é curta demais');
+});

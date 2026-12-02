@@ -1,5 +1,6 @@
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
+  resolve: { alias: { 'npm:@supabase/supabase-js@2': '@supabase/supabase-js' } },
   test: { root: '.', include: ['tests/unit/**/*.test.js', 'tests/sql/**/*.test.js'], testTimeout: 120_000, hookTimeout: 240_000 },
 });

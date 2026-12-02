@@ -123,3 +123,23 @@ test('excluir ou rebaixar o último outro admin é recusado', async () => {
   // Com dois admins, rebaixar um é permitido.
   expect((await call('tok-adm', { acao: 'editar', id: 'id-adm2', login: 'vice', nome: 'Vice', setor: 'Gestão', admin: false, ativo: true })).status).toBe(200);
 });
+
+test('corpo vazio ou nulo é pedido inválido (400), sem erro cru', async () => {
+  const r = await call('tok-adm', null);
+  expect(r.status).toBe(400);
+  expect(r.body.erro).toBe('Pedido inválido.');
+});
+
+test('falha ao ler o perfil de quem chama ainda responde com CORS', async () => {
+  deps.perfil = async () => { throw new Error('db fora'); };
+  const r = await handle(new Request('https://x', { method: 'POST', headers: { Authorization: 'Bearer tok-adm' }, body: '{}' }), deps);
+  expect(r.status).toBe(500);
+  expect(r.headers.get('Access-Control-Allow-Origin')).toBe('*');
+});
+
+test('o arquivo da função importa o cliente do Supabase de forma estática (entra no pacote publicado)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync('supabase/functions/admin-users/index.ts', 'utf8');
+  expect(src).toMatch(/^import \{ createClient \} from 'npm:@supabase\/supabase-js@2';/m);
+  expect(src).not.toMatch(/await import\(/);
+});

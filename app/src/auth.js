@@ -17,12 +17,14 @@ export function senhaInvalida(nova) {
 export const paraTela = p => ({ id: p.id, u: p.login, n: p.nome, f: p.setor, admin: !!p.admin, tabs: p.abas || null, must: !!p.must_change });
 const paraLista = p => ({ ...paraTela(p), on: p.ativo !== false });
 const BLOQUEADO = 'Acesso bloqueado. Fale com o administrador.';
+const MUITAS = 'Muitas tentativas. Aguarde alguns minutos e tente de novo.';
+const muitas = e => e && (e.status === 429 || /rate limit|too many/i.test(e.message || ''));
 const semRede = e => e && (e.status === 0 || /fetch|network|Failed to fetch/i.test(e.message || '') || e.name === 'AuthRetryableFetchError');
 
 export function createSupabaseAuth({ client, url, key, fetch = globalThis.fetch.bind(globalThis) }) {
   async function carregar() {
     const { data, error } = await client.rpc('meu_perfil');
-    if (error) throw new Error('Não foi possível carregar seu perfil. Tente de novo.');
+    if (error) { await client.auth.signOut().catch(() => {}); throw new Error('Não foi possível carregar seu perfil. Tente de novo.'); }
     const p = Array.isArray(data) ? data[0] : data;
     if (!p || !p.ativo) { await client.auth.signOut(); throw new Error(BLOQUEADO); }
     return paraTela(p);
@@ -55,7 +57,7 @@ export function createSupabaseAuth({ client, url, key, fetch = globalThis.fetch.
     },
     async entrar(login, senha) {
       const { error } = await client.auth.signInWithPassword({ email: emailDe(login), password: senha });
-      if (error) throw new Error(semRede(error) ? 'Sem conexão com o servidor. Tente de novo.' : 'Login ou senha inválidos');
+      if (error) throw new Error(semRede(error) ? 'Sem conexão com o servidor. Tente de novo.' : muitas(error) ? MUITAS : 'Login ou senha inválidos');
       return carregar();
     },
     async sair() { await client.auth.signOut(); },
@@ -67,7 +69,10 @@ export function createSupabaseAuth({ client, url, key, fetch = globalThis.fetch.
         if (error) throw new Error(semRede(error) ? 'Sem conexão com o servidor. Tente de novo.' : 'Senha atual incorreta');
       }
       const { error } = await client.auth.updateUser({ password: nova });
-      if (error) throw new Error(/different|same/i.test(error.message) ? 'A nova senha precisa ser diferente da atual.' : 'Não foi possível trocar a senha: ' + error.message);
+      if (error) throw new Error(/different|same/i.test(error.message) ? 'A nova senha precisa ser diferente da atual.'
+        : /at least|short|weak|characters/i.test(error.message) ? 'A senha é curta demais ou fraca para o servidor. Use mais caracteres, misturando letras e números.'
+        : /reauth|recent/i.test(error.message) ? 'Por segurança, saia e entre de novo antes de trocar a senha.'
+        : muitas(error) ? MUITAS : 'Não foi possível trocar a senha. Tente de novo.');
       const r = await client.rpc('senha_trocada');
       if (r.error) throw new Error('Senha trocada, mas não consegui registrar. Tente de novo.');
     },

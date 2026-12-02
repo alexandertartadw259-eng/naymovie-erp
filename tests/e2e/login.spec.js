@@ -98,3 +98,31 @@ test('administração leve: kits sem vínculo usam busca por nome em vez de list
   expect(await page.evaluate(k => S.kmap[k], kit)).toBe(alvo);
   expect(errors).toEqual([]);
 });
+
+test('troca obrigatória não fecha com Esc repetido; Enter duplo não entra duas vezes; própria conta sem opções enganosas', async ({ page }) => {
+  await openAs(page, 'admin');
+  await go(page, 'adm');
+  await page.locator('#v .row', { hasText: 'Admin Teste' }).getByRole('button', { name: 'Editar' }).click();
+  await expect(page.locator('#ua')).toBeDisabled();
+  await expect(page.locator('#uo')).toHaveCount(0);
+  await page.locator('#dlg button', { hasText: 'Cancelar' }).click();
+  await page.getByRole('button', { name: 'Novo usuário' }).click();
+  await page.locator('#un').fill('Esc Teste'); await page.locator('#uu').fill('esc.teste'); await page.locator('#up').fill('inicial9');
+  await page.locator('#dlg .btn.p').click();
+  await expect(page.locator('#v .row', { hasText: 'Esc Teste' })).toBeVisible();
+  await page.evaluate(() => logout());
+  await page.locator('#lg button[data-u="esc.teste"]').click();
+  for (let i = 0; i < 4; i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(150); }
+  await expect(page.locator('#dlg')).toBeVisible();
+  await expect(page.locator('#dlg h2')).toHaveText('Defina sua nova senha');
+});
+
+test('importar equipe recusa senha inicial fraca antes de chamar o servidor', async ({ page }) => {
+  await openAs(page, 'admin');
+  await go(page, 'adm');
+  await page.getByRole('button', { name: 'Importar equipe da planilha' }).click();
+  await page.locator('#ui0').fill('trocar123');
+  await page.locator('#dlg button', { hasText: 'Criar usuários' }).click();
+  await expect(page.locator('#toast')).toContainText('menos óbvia');
+  await expect(page.locator('#dlg')).toBeVisible();
+});

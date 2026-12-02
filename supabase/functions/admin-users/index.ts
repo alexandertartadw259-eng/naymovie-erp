@@ -1,6 +1,7 @@
 // @ts-nocheck
 // Naymovie ERP — Edge Function "admin-users": só administradores criam, editam, bloqueiam e excluem usuários.
 // A chave secreta (service role) só existe aqui dentro, como variável padrão do Supabase. Nunca vai para o navegador.
+import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const DOMINIO = 'naymovie.app';
 const SETORES = ['Gestão', 'Locação', 'Expedição', 'Estoque', 'Manutenção', 'Compras', 'Diretoria', 'Financeiro', 'Comercial', 'Outro'];
@@ -86,13 +87,14 @@ export async function handle(req, deps) {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return resp(405, { erro: 'Método não permitido.' });
   const token = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '').trim();
-  const quem = token ? await deps.quem(token).catch(() => null) : null;
-  if (!quem) return resp(401, { erro: 'Sua sessão expirou. Entre novamente.' });
-  const eu = await deps.perfil(quem.id);
-  if (!eu || !eu.ativo || !eu.admin) return resp(403, { erro: 'Só administradores podem gerenciar usuários.' });
-  let b;
-  try { b = await req.json(); } catch { return resp(400, { erro: 'Pedido inválido.' }); }
   try {
+    const quem = token ? await deps.quem(token).catch(() => null) : null;
+    if (!quem) return resp(401, { erro: 'Sua sessão expirou. Entre novamente.' });
+    const eu = await deps.perfil(quem.id);
+    if (!eu || !eu.ativo || !eu.admin) return resp(403, { erro: 'Só administradores podem gerenciar usuários.' });
+    let b;
+    try { b = await req.json(); } catch { b = null; }
+    if (!b || typeof b !== 'object') return resp(400, { erro: 'Pedido inválido.' });
     switch (b.acao) {
       case 'listar': return resp(200, { ok: true, usuarios: await deps.perfis() });
       case 'criar': return await criar(b, deps);
@@ -106,10 +108,14 @@ export async function handle(req, deps) {
 }
 
 // ---------- conexão real (só no servidor do Supabase) ----------
-async function realDeps() {
-  const lib = 'npm:@supabase/supabase-js@2';
-  const { createClient } = await import(lib);
-  const sb = createClient(Deno.env.get('SUPABASE_URL'), Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'), { auth: { persistSession: false, autoRefreshToken: false } });
+function chaveServidor() {
+  const legada = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  if (legada) return legada;
+  try { const k = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}'); return k.default || Object.values(k)[0]; } catch { return undefined; }
+}
+
+function realDeps() {
+  const sb = createClient(Deno.env.get('SUPABASE_URL'), chaveServidor(), { auth: { persistSession: false, autoRefreshToken: false } });
   const COLS = 'id,login,nome,setor,admin,ativo,must_change,abas';
   const ok = ({ data, error }) => { if (error) throw error; return data; };
   return {
@@ -136,5 +142,5 @@ async function realDeps() {
 
 if (typeof Deno !== 'undefined') {
   let deps;
-  Deno.serve(async req => handle(req, deps ||= await realDeps()));
+  Deno.serve(req => handle(req, deps ||= realDeps()));
 }
