@@ -186,3 +186,60 @@ test('chat: marca de não lida fica no nome de quem enviou até abrir a conversa
   await r.reload();
   await expect(r.locator('#tbChat .tbn')).toBeHidden();
 });
+
+// Brilho (0 = preto, 255 = branco) da cor de fundo de um elemento.
+const brilho = (page, sel) => page.evaluate(s => {
+  const [r, g, b] = getComputedStyle(document.querySelector(s)).backgroundColor.match(/\d+/g).map(Number);
+  return 0.299 * r + 0.587 * g + 0.114 * b;
+}, sel);
+
+test('chat e ajuda: cor invertida em relação ao tema da tela', async ({ page }) => {
+  await openAs(page, 'locacao');
+  for (const tema of ['light', 'dark']) {
+    await page.evaluate(t => { document.documentElement.dataset.theme = t; }, tema);
+    await page.waitForTimeout(500); // o fundo muda de cor com transição
+    const fundo = await brilho(page, 'body');
+    await page.locator('#tbChat').click();
+    const chat = await brilho(page, '#fp');
+    await page.locator('#tbHelp').click();
+    const ajuda = await brilho(page, '#hpp');
+    await page.locator('#hpp').getByRole('button', { name: 'Fechar ajuda' }).first().click();
+    if (tema === 'light') { expect(chat).toBeLessThan(80); expect(ajuda).toBeLessThan(80); expect(fundo).toBeGreaterThan(200); }
+    else { expect(chat).toBeGreaterThan(200); expect(ajuda).toBeGreaterThan(200); expect(fundo).toBeLessThan(40); }
+  }
+});
+
+const arrasta = async (page, handle, dx, dy) => {
+  const h = await page.locator(handle).boundingBox();
+  const x = h.x + 40, y = h.y + h.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx / 2, y + dy / 2, { steps: 4 });
+  await page.mouse.move(x + dx, y + dy, { steps: 4 });
+  await page.mouse.up();
+};
+
+test('chat e ajuda: dá para arrastar a janela e ela volta no mesmo lugar', async ({ page }) => {
+  await openAs(page, 'locacao');
+  for (const [abre, janela, alca, fecha] of [['#tbChat', '#fp', '#fp .pph', 'Fechar chat'], ['#tbHelp', '#hpp', '#hpp .hh', 'Fechar ajuda']]) {
+    await page.locator(abre).click();
+    await page.waitForTimeout(300);
+    const a = await page.locator(janela).boundingBox();
+    await arrasta(page, alca, -250, -120);
+    const b = await page.locator(janela).boundingBox();
+    expect(Math.round(b.x - a.x)).toBe(-250);
+    expect(Math.round(b.y - a.y)).toBe(-120);
+    await page.locator(janela).getByRole('button', { name: fecha }).first().click();
+    await page.locator(abre).click();
+    await page.waitForTimeout(300);
+    const c = await page.locator(janela).boundingBox();
+    expect(Math.round(c.x)).toBe(Math.round(b.x));
+    expect(Math.round(c.y)).toBe(Math.round(b.y));
+    // Não sai da tela mesmo arrastando muito.
+    await arrasta(page, alca, -3000, -3000);
+    const d = await page.locator(janela).boundingBox();
+    expect(d.x).toBeGreaterThanOrEqual(0);
+    expect(d.y).toBeGreaterThanOrEqual(0);
+    await page.locator(janela).getByRole('button', { name: fecha }).first().click();
+  }
+});

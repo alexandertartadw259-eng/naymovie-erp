@@ -241,3 +241,10 @@ body.col aside{scrollbar-width:none}body.col aside::-webkit-scrollbar{display:no
 .cv.on{background:var(--ac);border-color:var(--ac);color:#fff}
 .cv.nw{border-color:#C2362B;background:#FBE7E5;color:#8A1F17;font-weight:800}
 .cvn{min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:9px;background:#C2362B;color:#fff;font-size:11px;font-weight:800;line-height:18px;text-align:center}
+/* chat e ajuda com cor invertida em relação ao tema da tela */
+#fp,#hpp{--bg:#0F131B;--sf:#1A1F2B;--ink:#EEF1F6;--mut:#A3ABBA;--ln:#2C3341;--ac:#8AA2FF;--acs:#25305C;--acf:#0C0F15;--ok:#4CC38F;--oks:#10301F;--wr:#F2B866;--wrs:#38290F;--bad:#FF8A7E;--bads:#3A1816;color:var(--ink);background:var(--sf);color-scheme:dark}
+:root[data-theme="dark"] :is(#fp,#hpp){--bg:#EEF1F6;--sf:#FFFFFF;--ink:#101828;--mut:#566074;--ln:#D5DBE5;--ac:#2F5BFF;--acs:#EAF0FF;--acf:#FFFFFF;--ok:#0F7B55;--oks:#E4F5EE;--wr:#A5510A;--wrs:#FEF1DD;--bad:#B42318;--bads:#FDEAE8;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) :is(#fp,#hpp){--bg:#EEF1F6;--sf:#FFFFFF;--ink:#101828;--mut:#566074;--ln:#D5DBE5;--ac:#2F5BFF;--acs:#EAF0FF;--acf:#FFFFFF;--ok:#0F7B55;--oks:#E4F5EE;--wr:#A5510A;--wrs:#FEF1DD;--bad:#B42318;--bads:#FDEAE8;color-scheme:light}}
+#fp input,#fp select,#hpp input{background:var(--bg);color:var(--ink);border-color:var(--ln)}
+#fp .pph,#hpp .hh{cursor:move;touch-action:none;user-select:none}#fp .pph .hx,#hpp .hh .hx{cursor:pointer}
+#fp.drg,#hpp.drg{opacity:.96}
