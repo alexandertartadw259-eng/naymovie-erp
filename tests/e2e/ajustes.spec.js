@@ -243,3 +243,54 @@ test('chat e ajuda: dá para arrastar a janela e ela volta no mesmo lugar', asyn
     await page.locator(janela).getByRole('button', { name: fecha }).first().click();
   }
 });
+
+// Abre uma expedição nova (cria a reserva antes) como admin.
+async function abrirExpedicao(page) {
+  await openAs(page, 'admin');
+  await page.evaluate(() => {
+    resDlg();
+    Object.assign(RN, { rm: '99002', job: 'Job Itinerário', c: '2027-03-10', d: '2027-03-12', s: 'RESERVADO', l: [{ eq: 'SKYPANEL S60-C', q: 1, o: 'PRÓPRIO', fn: '' }] });
+    resSave();
+  });
+  await page.evaluate(() => go('exp'));
+  await page.getByRole('button', { name: 'Nova expedição' }).click();
+  await page.locator('#exdl .row', { hasText: 'Job Itinerário' }).click();
+  await expect(page.locator('#v h1')).toHaveText('RM 99002');
+}
+const itin = page => page.locator('#v .card.itc');
+
+test('itinerário: botão de recolher esconde o conteúdo e a escolha fica gravada', async ({ page }) => {
+  await abrirExpedicao(page);
+  await expect(itin(page).locator('.itl')).toBeVisible();
+  await itin(page).getByRole('button', { name: 'Recolher' }).click();
+  await expect(itin(page).locator('.itl')).toBeHidden();
+  await expect(itin(page).getByRole('button', { name: 'Expandir' })).toHaveAttribute('aria-expanded', 'false');
+  await expect(itin(page).locator('.its')).toContainText('Nosso transporte');
+  await page.reload();
+  await page.evaluate(() => { cx = S.ex.find(e => e.rm == '99002').id; view = 'exd'; render(); });
+  await expect(itin(page).locator('.itl')).toBeHidden();
+  await itin(page).getByRole('button', { name: 'Expandir' }).click();
+  await expect(itin(page).locator('.itl')).toBeVisible();
+});
+
+test('itinerário: transporte do cliente dispensa o rastreamento detalhado', async ({ page }) => {
+  await abrirExpedicao(page);
+  const nosso = itin(page).getByRole('radio', { name: 'Nosso transporte' });
+  const cli = itin(page).getByRole('radio', { name: 'Transporte do cliente' });
+  await expect(nosso).toBeChecked();
+  await cli.check();
+  await expect(itin(page).locator('.itl')).toHaveCount(0);
+  await expect(itin(page).getByRole('button', { name: 'Marcar agora' })).toHaveCount(0);
+  await expect(itin(page)).toContainText('retira e devolve');
+  await expect(itin(page).getByLabel('Motorista')).toHaveCount(0);
+  await expect(itin(page).getByLabel('Quem retira', { exact: true })).toBeVisible();
+  const salvo = await page.evaluate(() => S.ex.find(e => e.rm == '99002').it.tr);
+  expect(salvo).toBe('cliente');
+  // Na lista de expedições aparece a etiqueta.
+  await page.evaluate(() => go('exp'));
+  await expect(page.locator('#v .row', { hasText: 'Job Itinerário' })).toContainText('Transporte do cliente');
+  // Voltar para nosso transporte traz os trechos de volta.
+  await page.locator('#v .row', { hasText: 'Job Itinerário' }).click();
+  await itin(page).getByRole('radio', { name: 'Nosso transporte' }).check();
+  await expect(itin(page).getByRole('button', { name: 'Marcar agora' })).toBeVisible();
+});
