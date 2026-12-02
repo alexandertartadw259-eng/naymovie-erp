@@ -1,0 +1,116 @@
+import { test, expect } from '@playwright/test';
+import { openAs } from './helpers.js';
+
+// Três conferências: separação → saída → (Alugado) → retorno → Encerrado. Pedido de 2026-12-02.
+
+const btn = (page, name) => page.locator('#v button', { hasText: name }).first();
+const fase = page => page.evaluate(() => S.ex.find(e => e.rm == '99003').phase);
+const card = page => page.locator('#v .card', { has: page.locator('h3', { hasText: 'Conferência' }) }).first();
+
+async function novaExpedicao(page) {
+  const errors = await openAs(page, 'admin');
+  await page.evaluate(() => {
+    resDlg();
+    Object.assign(RN, { rm: '99003', job: 'Job Conferências', c: '2027-04-10', d: '2027-04-12', s: 'RESERVADO', l: [{ eq: 'SKYPANEL S60-C', q: 2, o: 'PRÓPRIO', fn: '' }] });
+    resSave();
+    go('exp');
+  });
+  await page.getByRole('button', { name: 'Nova expedição' }).click();
+  await page.locator('#exdl .row', { hasText: 'Job Conferências' }).click();
+  await expect(page.locator('#v h1')).toHaveText('RM 99003');
+  await btn(page, 'Mostrar itens').click();
+  return errors;
+}
+
+async function obs(page, row, texto) {
+  await row.locator('.b-obs').first().click();
+  await page.locator('#lo').fill(texto);
+  await page.locator('#dlg button', { hasText: 'Salvar' }).click();
+}
+
+test('fluxo completo com observações acompanhando até o retorno e histórico na RM', async ({ page }) => {
+  const errors = await novaExpedicao(page);
+
+  // 1. Separação: conferência própria; só avança com tudo decidido.
+  await expect(card(page).locator('h3')).toContainText('Conferência de separação');
+  await btn(page, 'Confirmar separação').click();
+  expect(await fase(page)).toBe('SEPARACAO');
+  const principal = page.locator('#v .li:not(.sub)').first();
+  await obs(page, principal, 'arranhão na lateral');
+  await page.locator('#v .li.sub .b-canc').first().click();
+  await page.locator('#dlg button', { hasText: 'Cancelado pelo cliente' }).click();
+  await btn(page, 'Confirmar todos os pendentes').click();
+  await btn(page, 'Confirmar separação').click();
+  expect(await fase(page)).toBe('CONFERINDO_SAIDA');
+
+  // 2. Saída: começa pendente, mas o cancelado da separação já vem pronto e a observação aparece.
+  await expect(card(page).locator('h3')).toContainText('Conferência de saída');
+  await expect(page.locator('#v .li.sub.canc').first()).toBeVisible();
+  await expect(page.locator('#v .li:not(.sub)').first()).toContainText('Separação');
+  await expect(page.locator('#v .li:not(.sub)').first()).toContainText('arranhão na lateral');
+  const pend = await page.evaluate(() => countPend(EX(cx), 's'));
+  expect(pend).toBeGreaterThan(0);
+  await obs(page, page.locator('#v .li:not(.sub)').first(), 'cabo trocado');
+  await btn(page, 'Confirmar todos os pendentes').click();
+  await btn(page, 'Confirmar saída').click();
+  await page.locator('#pn').fill('Motorista Teste');
+  await page.locator('#pd').fill('RG 123');
+  await page.locator('#dlg button', { hasText: 'Confirmar' }).click();
+  expect(await fase(page)).toBe('EM_CAMPO');
+  await expect(page.locator('#v .chip.wr', { hasText: 'Alugado' }).first()).toBeVisible();
+
+  // 3. Retorno: as observações da separação e da saída continuam aparecendo.
+  await btn(page, 'Iniciar retorno').click();
+  await page.locator('#pn').fill('Produtor Teste');
+  await page.locator('#pd').fill('RG 456');
+  await page.locator('#dlg button', { hasText: 'Confirmar' }).click();
+  expect(await fase(page)).toBe('CONFERINDO_RETORNO');
+  await expect(card(page).locator('h3')).toContainText('Conferência de retorno');
+  const p0 = page.locator('#v .li:not(.sub)').first();
+  await expect(p0).toContainText('arranhão na lateral');
+  await expect(p0).toContainText('cabo trocado');
+  // O acessório que o cliente cancelou não saiu, então não é cobrado no retorno.
+  const cobrados = await page.evaluate(() => lines(EX(cx), 'r').map(l => l.idx));
+  const canceladoNaSep = await page.evaluate(() => { const t = EX(cx).items[0]; return Object.keys(t.ac || {}).find(j => (t.ac[j].p || {}).st == 'canc'); });
+  expect(cobrados).not.toContain(canceladoNaSep);
+  await btn(page, 'Confirmar todos os pendentes').click();
+  await btn(page, 'Finalizar retorno').click();
+  await page.locator('#dlg button', { hasText: 'Encerrar' }).click();
+  expect(await fase(page)).toBe('ENCERRADA');
+  await expect(page.locator('#v .chip.wr', { hasText: 'Encerrado' }).first()).toBeVisible();
+
+  // 4. Histórico da RM guarda as decisões de cada conferência.
+  const hist = page.locator('#v details', { hasText: 'Histórico da RM' });
+  await hist.locator('summary').first().click();
+  await expect(hist).toContainText('Separação');
+  await expect(hist).toContainText('arranhão na lateral');
+  await expect(hist).toContainText('Saída');
+  await expect(hist).toContainText('cabo trocado');
+  await expect(hist).toContainText('Cancelado pelo cliente');
+  expect(errors).toEqual([]);
+});
+
+test('desfazer um cancelamento apaga os avisos e a entrada automática na manutenção', async ({ page }) => {
+  const errors = await novaExpedicao(page);
+  const avisos = () => page.evaluate(() => M.filter(m => m.by == 'Sistema' && m.t.includes('RM 99003')).map(m => m.ch + ':' + m.t.split(':')[0]));
+  const mt = () => page.evaluate(() => S.mt.filter(m => m.rm == '99003').length);
+  const principal = () => page.locator('#v .li:not(.sub)').first();
+
+  await principal().locator('.b-canc').click();
+  await page.locator('#dlg button', { hasText: 'Faltante' }).click();
+  expect((await avisos()).sort()).toEqual(['Estoque:Faltante', 'Locação:Faltante']);
+
+  // Troca o motivo: os avisos do motivo anterior saem.
+  await principal().locator('.b-canc').click();
+  await page.locator('#dlg button', { hasText: 'Manutenção' }).click();
+  expect(await avisos()).toEqual(['Manutenção:Enviado à manutenção']);
+  expect(await mt()).toBe(1);
+
+  // Volta ao que estava confirmado: nenhum aviso nem entrada na manutenção.
+  await principal().locator('.b-conf').click();
+  expect(await avisos()).toEqual([]);
+  expect(await mt()).toBe(0);
+  const hist = await page.evaluate(() => EX(cx).log.map(l => l.t).join('\n'));
+  expect(hist).toContain('avisos desfeitos');
+  expect(errors).toEqual([]);
+});

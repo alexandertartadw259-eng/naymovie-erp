@@ -31,14 +31,15 @@ test('RM ida e volta com falta de acessório', async ({ page }) => {
 
   await btn(page, 'Mostrar itens').click();
   await btn(page, 'Confirmar todos os pendentes').click();
-  await btn(page, 'Avançar para Conferência de saída').click();
-  await btn(page, 'Avançar para Em campo').click();
+  await btn(page, 'Confirmar separação').click();
+  await btn(page, 'Confirmar todos os pendentes').click();
+  await btn(page, 'Confirmar saída').click();
   await page.locator('#pn').fill('Motorista Teste');
   await page.locator('#pd').fill('RG 123');
   await page.locator('#dlg button', { hasText: 'Confirmar' }).click();
   await expect(page.locator('.rmb')).toContainText('Na rua');
 
-  await btn(page, 'Avançar para Conferência de retorno').click();
+  await btn(page, 'Iniciar retorno').click();
   await page.locator('#pn').fill('Produtor Teste');
   await page.locator('#pd').fill('RG 456');
   await page.locator('#dlg button', { hasText: 'Confirmar' }).click();
@@ -51,7 +52,7 @@ test('RM ida e volta com falta de acessório', async ({ page }) => {
   await page.locator('#dlg button', { hasText: 'Registrar' }).click();
   await expect(page.locator('.rmb')).toContainText('Retorno parcial');
 
-  await btn(page, 'Avançar para Encerrada').click();
+  await btn(page, 'Finalizar retorno').click();
   await page.locator('#dlg button', { hasText: 'Encerrar' }).click();
   await expect(page.locator('.rmb')).toContainText('Devolvida com pendências');
 
