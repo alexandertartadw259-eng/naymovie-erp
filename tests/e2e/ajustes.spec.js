@@ -20,30 +20,43 @@ test('orçamento: lista de equipamentos abre por cima das observações', async 
   expect(errors).toEqual([]);
 });
 
-test('chat e ajuda: dá para tirar os botões da tela e usar os ícones do topo', async ({ page }) => {
-  const errors = await openAs(page, 'locacao');
-  await expect(page.locator('#fb')).toBeVisible();
-  await expect(page.locator('#hb')).toBeVisible();
-  await expect(page.locator('#tbChat')).toBeVisible();
-  await expect(page.locator('#tbHelp')).toBeVisible();
+const centered = async (page, sel) => {
+  const b = await page.locator(sel).boundingBox();
+  const v = page.viewportSize();
+  expect(Math.abs(b.x + b.width / 2 - v.width / 2)).toBeLessThan(3);
+  expect(Math.abs(b.y + b.height / 2 - v.height / 2)).toBeLessThan(3);
+  expect(b.x).toBeGreaterThanOrEqual(0);
+  expect(b.y).toBeGreaterThanOrEqual(0);
+};
 
-  await page.locator('#fb').click();
-  await page.locator('#fp').getByRole('button', { name: 'Tirar botões da tela' }).click();
+test('chat e ajuda: sem botões flutuantes; ícones do topo abrem janela no centro com fechar', async ({ page }) => {
+  const errors = await openAs(page, 'locacao');
   await expect(page.locator('#fb')).toBeHidden();
   await expect(page.locator('#hb')).toBeHidden();
 
-  // Continua acessível pelo topo, e a escolha fica gravada.
-  await page.reload();
-  await expect(page.locator('#fb')).toBeHidden();
   await page.locator('#tbChat').click();
   await expect(page.locator('#fp')).toBeVisible();
+  await page.waitForTimeout(300);
+  await centered(page, '#fp');
+  await page.getByRole('button', { name: 'Fechar chat' }).click();
+  await expect(page.locator('#fp')).toBeHidden();
+
   await page.locator('#tbHelp').click();
   await expect(page.locator('#hpp')).toBeVisible();
+  await page.waitForTimeout(300);
+  await centered(page, '#hpp');
   await expect(page.locator('#hq')).toBeFocused();
+  await page.locator('#hpp').getByRole('button', { name: 'Fechar ajuda' }).first().click();
+  await expect(page.locator('#hpp')).toBeHidden();
 
-  await page.locator('#hpp').getByRole('button', { name: 'Mostrar botões na tela' }).click();
-  await expect(page.locator('#fb')).toBeVisible();
-  await expect(page.locator('#hb')).toBeVisible();
+  // Esc também fecha o chat; abrir um fecha o outro.
+  await page.locator('#tbChat').click();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#fp')).toBeHidden();
+  await page.locator('#tbHelp').click();
+  await page.locator('#tbChat').click();
+  await expect(page.locator('#hpp')).toBeHidden();
+  await expect(page.locator('#fp')).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -88,4 +101,62 @@ test('chat: quem recebe a mensagem é avisado com som e na tela', async ({ conte
   await expect(rec.locator('#tbChat .tbn')).toBeHidden();
   await expect.poll(() => rec.evaluate(() => document.title)).not.toMatch(/^\(/);
   expect(errors).toEqual([]);
+});
+
+// Segunda aba no mesmo navegador, entrando com outro perfil.
+async function otherTab(context, login) {
+  const p = await context.newPage();
+  await p.goto('/');
+  await p.evaluate(() => localStorage.removeItem('nm-v2s'));
+  await p.reload();
+  await p.locator(`#lg button[data-u="${login}"]`).click();
+  await expect(p.locator('#lg')).toBeHidden();
+  return p;
+}
+const sendTo = async (p, setor, texto) => {
+  await p.evaluate(s => { window.PCH = s; window.fab(); window.fabT(1); }, setor);
+  await p.locator('#cmp').fill(texto);
+  await p.locator('#cmp').press('Enter');
+};
+
+test('chat: faixa de aviso centralizada e dentro da tela', async ({ page }) => {
+  await openAs(page, 'locacao');
+  await page.evaluate(() => window.ntfShow({ by: 'Fulano', f: 'Compras', t: 'Texto bem comprido para ocupar a faixa inteira do aviso de mensagem' }, 1));
+  await page.waitForTimeout(400);
+  const b = await page.locator('#ntf').boundingBox();
+  const w = page.viewportSize().width;
+  expect(b.x).toBeGreaterThanOrEqual(0);
+  expect(b.x + b.width).toBeLessThanOrEqual(w);
+  expect(Math.abs(b.x + b.width / 2 - w / 2)).toBeLessThan(3);
+});
+
+test('chat: contador vermelho com número branco', async ({ page }) => {
+  await openAs(page, 'locacao');
+  const c = await page.evaluate(() => { const t = document.querySelector('#tbChat .tbn'); t.hidden = false; t.textContent = '3'; return getComputedStyle(t).color; });
+  expect(c).toBe('rgb(255, 255, 255)');
+});
+
+test('chat: gestão também é avisada e o ícone do topo abre o Chat', async ({ context }) => {
+  const g = await context.newPage();
+  await openAs(g, 'gestao');
+  await expect(g.locator('#tbChat')).toBeVisible();
+  const l = await otherTab(context, 'locacao');
+  await sendTo(l, 'Gestão', 'Preciso de aprovação');
+  await expect(g.locator('#ntf')).toContainText('Preciso de aprovação');
+  await expect(g.locator('#tbChat .tbn')).toHaveText('1');
+  await g.locator('#ntf').click();
+  await expect(g.locator('#fp')).toBeVisible();
+  await expect(g.locator('#fp .ml')).toContainText('Preciso de aprovação');
+  await expect(g.locator('#tbChat .tbn')).toBeHidden();
+});
+
+test('chat: ao sair, o aviso e o contador do usuário anterior somem', async ({ context }) => {
+  const r = await context.newPage();
+  await openAs(r, 'locacao');
+  const s = await otherTab(context, 'compras');
+  await sendTo(s, 'Locação', 'oi');
+  await expect(r.locator('#ntf')).toBeVisible();
+  await r.evaluate(() => window.logout());
+  await expect(r.locator('#ntf')).toBeHidden();
+  expect(await r.evaluate(() => document.title)).not.toMatch(/^\(/);
 });

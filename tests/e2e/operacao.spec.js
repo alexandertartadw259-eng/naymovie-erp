@@ -70,7 +70,7 @@ test('Locação não inicia expedição', async ({ page }) => {
 test('chat: setor fora da conversa não vê a mensagem', async ({ page }) => {
   const MSG = 'mensagem-e2e-' + Date.now();
   await openAs(page, 'manutencao');
-  await page.locator('#fb').click();
+  await page.locator('#tbChat').click();
   await page.locator('#fp select').selectOption('Compras');
   await page.locator('#cmp').fill(MSG);
   await page.locator('#cmp').press('Enter');
@@ -81,7 +81,7 @@ test('chat: setor fora da conversa não vê a mensagem', async ({ page }) => {
   expect(visto).toBe(false);
 
   await trocarPara(page, 'compras');
-  await page.locator('#fb').click();
+  await page.locator('#tbChat').click();
   await page.locator('#fp select').selectOption('Manutenção');
   await expect(page.locator('#fp .ml')).toContainText(MSG);
 
