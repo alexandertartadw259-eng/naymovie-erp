@@ -71,7 +71,7 @@ test('chat: setor fora da conversa não vê a mensagem', async ({ page }) => {
   const MSG = 'mensagem-e2e-' + Date.now();
   await openAs(page, 'manutencao');
   await page.locator('#tbChat').click();
-  await page.locator('#fp select').selectOption('Compras');
+  await page.locator('#fp .cv', { hasText: 'Compras' }).click();
   await page.locator('#cmp').fill(MSG);
   await page.locator('#cmp').press('Enter');
   await expect(page.locator('#fp .ml')).toContainText(MSG);
@@ -82,7 +82,7 @@ test('chat: setor fora da conversa não vê a mensagem', async ({ page }) => {
 
   await trocarPara(page, 'compras');
   await page.locator('#tbChat').click();
-  await page.locator('#fp select').selectOption('Manutenção');
+  await page.locator('#fp .cv', { hasText: 'Manutenção' }).click();
   await expect(page.locator('#fp .ml')).toContainText(MSG);
 
   await trocarPara(page, 'admin');

@@ -160,3 +160,29 @@ test('chat: ao sair, o aviso e o contador do usuário anterior somem', async ({ 
   await expect(r.locator('#ntf')).toBeHidden();
   expect(await r.evaluate(() => document.title)).not.toMatch(/^\(/);
 });
+
+test('chat: marca de não lida fica no nome de quem enviou até abrir a conversa', async ({ context }) => {
+  const r = await context.newPage();
+  await openAs(r, 'locacao');
+  const s = await otherTab(context, 'compras');
+  await sendTo(s, 'Locação', 'primeira');
+  await sendTo(s, 'Locação', 'segunda');
+  await expect(r.locator('#tbChat .tbn')).toHaveText('2');
+
+  // Abre pelo ícone do topo (não pela faixa): a conversa com Compras aparece marcada.
+  await r.locator('#tbChat').click();
+  const compras = r.locator('#fp .cv', { hasText: 'Compras' });
+  const estoque = r.locator('#fp .cv', { hasText: 'Estoque' });
+  await expect(compras.locator('.cvn')).toHaveText('2');
+  await expect(compras).toHaveClass(/nw/);
+  await expect(estoque.locator('.cvn')).toHaveCount(0);
+
+  await compras.click();
+  await expect(r.locator('#fp .ml')).toContainText('segunda');
+  await expect(r.locator('#fp .cv', { hasText: 'Compras' }).locator('.cvn')).toHaveCount(0);
+  await expect(r.locator('#tbChat .tbn')).toBeHidden();
+
+  // Lida continua lida depois de recarregar.
+  await r.reload();
+  await expect(r.locator('#tbChat .tbn')).toBeHidden();
+});
