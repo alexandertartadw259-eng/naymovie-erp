@@ -114,3 +114,93 @@ test('desfazer um cancelamento apaga os avisos e a entrada automática na manute
   expect(hist).toContain('avisos desfeitos');
   expect(errors).toEqual([]);
 });
+
+// ---- correções da verificação (agente de testes) ----
+const qtd = async (page, row, n) => {
+  await row.locator('.b-qtd').first().click();
+  await page.locator('#lq').fill(String(n));
+  await page.locator('#dlg button', { hasText: 'Salvar' }).click();
+};
+
+test('quantidade mudada na separação: saída avança e o retorno espera a quantidade nova', async ({ page }) => {
+  const errors = await novaExpedicao(page);
+  const principal = page.locator('#v .li:not(.sub)').first();
+  await qtd(page, principal, 1);
+  const accName = await page.evaluate(() => kitOf(EX(cx).items[0].eq)[0][0]);
+  const accPrev = await page.evaluate(() => kitOf(EX(cx).items[0].eq)[0][1]); // por unidade
+  await qtd(page, page.locator('#v .li.sub').first(), 0);
+  await btn(page, 'Confirmar todos os pendentes').click();
+  await btn(page, 'Confirmar separação').click();
+  await btn(page, 'Confirmar todos os pendentes').click();
+  await btn(page, 'Confirmar saída').click();
+  await page.locator('#pn').fill('Motorista');
+  await page.locator('#pd').fill('RG 1');
+  await page.locator('#dlg button', { hasText: 'Confirmar' }).click();
+  expect(await fase(page)).toBe('EM_CAMPO');
+
+  await btn(page, 'Iniciar retorno').click();
+  await page.locator('#pn').fill('Produtor');
+  await page.locator('#pd').fill('RG 2');
+  await page.locator('#dlg button', { hasText: 'Confirmar' }).click();
+  // O acessório saiu com 0: o retorno espera 0 dele.
+  await expect(page.locator('#v .li.sub').first()).toContainText('0× ' + accName);
+  await btn(page, 'Confirmar todos os pendentes').click();
+  await btn(page, 'Registrar retorno').click();
+  await page.locator('#dlg button', { hasText: 'Registrar' }).click();
+  const miss = await page.evaluate(() => EX(cx).rets.at(-1).lines.filter(l => l.miss > 0).length);
+  expect(miss).toBe(0);
+  expect(await page.evaluate(() => S.bo.filter(b => b.rm == '99003').length)).toBe(0);
+  expect(accPrev).toBeGreaterThan(0);
+  expect(errors).toEqual([]);
+});
+
+test('item cancelado antes de sair não aparece para conferir no retorno', async ({ page }) => {
+  await novaExpedicao(page);
+  await page.evaluate(() => { const x = EX(cx); x.items.push(Object.assign({}, x.items[0], { id: 777, cf: {}, ac: {}, eq: 'SKYPANEL S60-C' })); save(); render(); });
+  const segundo = page.locator('#v .li:not(.sub)').nth(1);
+  await segundo.locator('.b-canc').click();
+  await page.locator('#dlg button', { hasText: 'Cancelado pelo cliente' }).click();
+  await btn(page, 'Confirmar todos os pendentes').click();
+  await btn(page, 'Confirmar separação').click();
+  await btn(page, 'Confirmar todos os pendentes').click();
+  await btn(page, 'Confirmar saída').click();
+  await page.locator('#pn').fill('M'); await page.locator('#pd').fill('1');
+  await page.locator('#dlg button', { hasText: 'Confirmar' }).click();
+  await btn(page, 'Iniciar retorno').click();
+  await page.locator('#pn').fill('P'); await page.locator('#pd').fill('2');
+  await page.locator('#dlg button', { hasText: 'Confirmar' }).click();
+  await expect(page.locator('#v .li:not(.sub)')).toHaveCount(1);
+});
+
+test('locação vê a conferência mas não decide as linhas', async ({ page }) => {
+  await novaExpedicao(page);
+  await page.evaluate(() => logout());
+  await page.locator('#lg button[data-u="locacao"]').click();
+  await page.evaluate(() => { cx = S.ex.find(e => e.rm == '99003').id; view = 'exd'; EXI[cx] = true; render(); });
+  await expect(page.locator('#v .li').first()).toBeVisible();
+  await expect(page.locator('#v .li .b-conf')).toHaveCount(0);
+  await page.evaluate(() => confPend());
+  expect(await page.evaluate(() => lines(EX(cx), 'p').filter(l => l.L).length)).toBe(0);
+});
+
+test('restaurar na saída apaga também os avisos do cancelamento feito na separação', async ({ page }) => {
+  await novaExpedicao(page);
+  const avisos = () => page.evaluate(() => M.filter(m => m.by == 'Sistema' && m.t.includes('RM 99003')).length);
+  await page.locator('#v .li:not(.sub)').first().locator('.b-canc').click();
+  await page.locator('#dlg button', { hasText: 'Cancelado pelo cliente' }).click();
+  expect(await avisos()).toBe(1);
+  await btn(page, 'Confirmar separação').click();
+  await page.locator('#v .li:not(.sub)').first().locator('.b-conf').click();
+  expect(await avisos()).toBe(0);
+});
+
+test('manutenção já em andamento mantém a entrada e o aviso ao desfazer', async ({ page }) => {
+  await novaExpedicao(page);
+  const p = () => page.locator('#v .li:not(.sub)').first();
+  await p().locator('.b-canc').click();
+  await page.locator('#dlg button', { hasText: 'Manutenção' }).click();
+  await page.evaluate(() => { S.mt.find(m => m.rm == '99003').st = 'Em reparo'; save(); });
+  await p().locator('.b-conf').click();
+  expect(await page.evaluate(() => S.mt.filter(m => m.rm == '99003').length)).toBe(1);
+  expect(await page.evaluate(() => M.filter(m => m.ch == 'Manutenção' && m.t.includes('RM 99003')).length)).toBe(1);
+});
