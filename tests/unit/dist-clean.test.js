@@ -31,3 +31,10 @@ test.skipIf(!pronto)('dist/ sem dados da planilha nem data.json (rode npm run bu
     expect(achados, f).toEqual([]);
   }
 });
+
+test.skipIf(!existsSync('dist/index.html'))('dist/ sem login de teste (perfis de desenvolvimento)', () => {
+  for (const f of files('dist')) {
+    const txt = readFileSync(f, 'utf8');
+    for (const p of ['Modo desenvolvimento', 'DEV_PROFILES', 'Admin Teste', 'devLogin(\'']) expect(txt.includes(p), f + ' contém ' + p).toBe(false);
+  }
+});
