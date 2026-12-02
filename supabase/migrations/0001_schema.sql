@@ -137,10 +137,11 @@ create table public.exp_linhas (
   id uuid primary key default gen_random_uuid(),
   exp_item_id uuid not null references public.exp_itens(id) on delete cascade,
   idx text not null,                         -- 'm' = item principal; '0','1'... = acessório do kit
-  fase text not null check (fase in ('s','r')),
+  fase text not null check (fase in ('p','s','r')),  -- p = separação, s = saída, r = retorno
   status text not null check (status in ('conf','qtd','canc','obs')),
   motivo text, qtd_prevista int, qtd int, obs text,
   pendente boolean not null default false,
+  veio_de text check (veio_de in ('p','s')),  -- decisão copiada de uma fase anterior
   retorno_id uuid references public.retornos(id) on delete set null,
   por uuid default auth.uid(), em timestamptz not null default now(),
   unique (exp_item_id, idx, fase)
@@ -187,6 +188,7 @@ create table public.manutencoes (
   status text not null default 'Entrada' check (status in ('Entrada','Em reparo','Aguardando peça','Concluído')),
   entrada date not null default current_date, inicio_reparo date, conclusao date,
   entregou text, recebeu text, liberou text, ocorrido text, servico text,
+  ref_linha text,                            -- linha de conferência que gerou a entrada (para desfazer)
   criado_em timestamptz not null default now(), criado_por uuid default auth.uid(),
   atualizado_em timestamptz not null default now()
 );
@@ -251,6 +253,7 @@ create table public.mensagens (
   autor_nome text,
   sistema boolean not null default false,
   chave_unica text unique,                   -- evita alertas duplicados (ex.: po-<id>-<dia>|<setor>)
+  ref_linha text,                            -- linha de conferência que gerou o aviso (para desfazer)
   em timestamptz not null default now()
 );
 create index on public.mensagens (em desc);

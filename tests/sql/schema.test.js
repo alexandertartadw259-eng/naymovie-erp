@@ -34,3 +34,15 @@ test('só uma expedição ativa por reserva', async () => {
 test('reservas aceitam datas vazias e invertidas (vindas da planilha)', async () => {
   await db.exec(`insert into reservas(job, status, carregamento, devolucao) values ('J', 'DEVOLVIDO', '2026-06-06', '2026-02-21'), ('K', 'PRÉ-RESERVA', null, null)`);
 });
+
+test('exp_linhas guarda a conferência de separação e de onde a decisão veio', async () => {
+  await db.query(`insert into exp_linhas(exp_item_id, idx, fase, status, motivo) values ('00000000-0000-0000-0000-0000000000a1', '0', 'p', 'canc', 'Cancelado pelo cliente')`);
+  await db.query(`insert into exp_linhas(exp_item_id, idx, fase, status, motivo, veio_de) values ('00000000-0000-0000-0000-0000000000a1', '0', 's', 'canc', 'Cancelado pelo cliente', 'p')`);
+  await fails(db.query(`insert into exp_linhas(exp_item_id, idx, fase, status, veio_de) values ('00000000-0000-0000-0000-0000000000a1', '1', 's', 'conf', 'x')`));
+});
+
+test('aviso do sistema pode apontar a linha que o gerou (para desfazer)', async () => {
+  const r = await db.query(`insert into mensagens(sistema, setor_destino, texto, ref_linha) values (true, 'Estoque', 'Faltante', 'exp|item|m|p') returning ref_linha`);
+  expect(r.rows[0].ref_linha).toBe('exp|item|m|p');
+  await db.query(`insert into manutencoes(equipamento, ref_linha) values ('X', 'exp|item|m|p')`);
+});
