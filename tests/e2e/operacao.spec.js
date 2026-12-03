@@ -106,3 +106,16 @@ test('alerta de compra atrasada pulsa até ser visualizado', async ({ page }) =>
   await page.locator('#dlg button', { hasText: 'Visualizado' }).first().click();
   await expect(page.locator('#poBan')).toHaveCount(0);
 });
+
+// Etapa 5: o alerta diário fica marcado só no aparelho; o pedido não muda (dois aparelhos não entram em conflito por causa do alerta).
+test('alerta de atraso sai uma vez por dia e não altera o pedido', async ({ page }) => {
+  await openAs(page, 'compras');
+  const n = await page.evaluate(() => {
+    const ts = Date.now() - 6 * 864e5;
+    S.po.unshift({ id: 'PO-e2e2', eq: 'SKYPANEL S60-C', piece: 'Fonte', qty: 1, urg: 'Normal', desc: '', st: 'Solicitado', mot: '', val: '', by: 'x', hist: [{ ts, st: 'Solicitado', by: 'x' }] });
+    go('av'); go('dash'); go('av');
+    return { msgs: M.filter(m => m.t.startsWith('ATRASO DE COMPRA') && m.t.includes('PO-e2e2') || (m.t.startsWith('ATRASO DE COMPRA') && m.t.includes('Fonte'))).length, alD: S.po[0].alD };
+  });
+  expect(n).toEqual({ msgs: 3, alD: undefined });
+});
+

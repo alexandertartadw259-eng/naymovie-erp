@@ -19,16 +19,19 @@ export function msgDe(l) {
 }
 
 export function criarChat({ client, aviso = () => {}, retryMs = 15000 }) {
-  let L = [], cb = null, canal = null, conectou = false, timer = null, parado = false;
+  let L = [], cb = null, canal = null, conectou = false, timer = null, parado = false, sessao = 0;   // sessao: leituras de antes de parar() são ignoradas
   const fila = [];                                   // avisos do sistema que falharam por rede: tenta de novo depois
 
   const avisar = () => { L.sort((a, b) => a.ts - b.ts); if (cb) cb(L.slice()); };
   const juntar = m => { if (!L.some(x => x._id === m._id)) L.push(m); };
 
   async function ler() {
+    const s = sessao;
     const { data, error } = await client.from('mensagens').select('*').order('em', { ascending: false }).limit(LIMITE);
     if (error) throw error;
+    if (s !== sessao) return false;
     L = data.map(msgDe).reverse();
+    return true;
   }
 
   async function carregar() {
@@ -47,7 +50,7 @@ export function criarChat({ client, aviso = () => {}, retryMs = 15000 }) {
       })
       .subscribe(s => {
         if (s !== 'SUBSCRIBED') return;
-        if (conectou) ler().then(avisar, () => {});  // voltou a conexão: busca o que chegou enquanto estava fora
+        if (conectou) ler().then(ok => { if (ok) avisar(); }, () => {});  // voltou a conexão: busca o que chegou enquanto estava fora
         conectou = true;
       });
   }
@@ -84,7 +87,7 @@ export function criarChat({ client, aviso = () => {}, retryMs = 15000 }) {
   }
 
   function parar() {
-    parado = true; clearTimeout(timer); timer = null;
+    parado = true; sessao++; clearTimeout(timer); timer = null;
     if (canal && client.removeChannel) client.removeChannel(canal);
     canal = null; conectou = false; L = []; fila.length = 0;
   }

@@ -104,3 +104,13 @@ test('apagarAvisos chama a rpc e tira da lista os avisos da linha, menos os do s
   expect(mudou.at(-1).map(m => m.t)).toEqual(['t2', 't3', 't4']);
   expect(fake.db.mensagens.map(m => m.texto)).toEqual(['t2', 't3', 't4']);
 });
+
+test('depois de parar (sair do sistema), uma leitura atrasada não devolve as mensagens antigas', async () => {
+  await abrir([linha(1)]);
+  const antes = mudou.length;
+  fake.atrasoLeitura = 50;
+  fake.reconectar();                                // começa a reler…
+  chat.parar();                                     // …e a pessoa sai antes de terminar
+  await vi.advanceTimersByTimeAsync(100);
+  expect(mudou.length).toBe(antes);
+});
