@@ -251,3 +251,14 @@ body.col aside{scrollbar-width:none}body.col aside::-webkit-scrollbar{display:no
 .ith{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.ith h3{margin:0}.its{flex:1;min-width:160px;color:var(--mut);font-size:13px;font-weight:600}
 .itr{display:flex;gap:18px;flex-wrap:wrap;margin:12px 0 6px}.itr label{display:flex;gap:8px;align-items:center;color:var(--ink);font-weight:600;cursor:pointer;margin:0}.itr input{width:18px;height:18px;margin:0}
 .ltr{font-size:12.5px;color:var(--mut);padding:2px 0 0;line-height:1.4}.ltr b{color:var(--ink);font-weight:700}
+/* Janela do item na Disponibilidade */
+.avres{display:flex;flex-direction:column;gap:2px;margin-top:12px;padding:12px 14px;border-radius:12px}
+.avres b{font-size:17px}.avres span{font-size:13px;opacity:.85}
+.avres.ok{background:var(--oks);color:var(--ok)}.avres.bad{background:var(--bads);color:var(--bad)}
+.avconta{max-width:320px}.avc{display:flex;justify-content:space-between;padding:3px 0;font-size:14px}
+.avc b{font-variant-numeric:tabular-nums}.avc.tot{border-top:1px solid var(--ln);margin-top:3px;padding-top:6px;font-weight:700}
+.avl{display:grid;grid-template-columns:minmax(0,1fr) 56px 140px 130px;gap:8px;align-items:baseline;padding:6px 0;border-top:1px solid var(--ln);font-size:14px}
+.avl:first-child{border-top:0}.avm{font-weight:600;overflow-wrap:anywhere}.avq{text-align:right;font-variant-numeric:tabular-nums}
+.avd,.avs{color:var(--mut);font-size:13px}
+.avpre{margin-top:8px}.avh{font-size:12px;font-weight:700;color:var(--mut);margin:4px 0}
+@media (max-width:600px){.avl{grid-template-columns:1fr auto}.avd{grid-column:1}.avs{text-align:right}}

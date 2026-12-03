@@ -70,3 +70,15 @@ export function where(n) {
   const base = w.join(' · ') || 'Sem estoque cadastrado', p = preInfo(n);
   return p ? base + ' · Pré-reserva: ' + p.first.job + ' (' + fd(p.first.c) + ')' + (p.n > 1 ? ' +' + (p.n - 1) : '') : base;
 }
+
+// "Hoje" estruturado: uma linha por situação (reservado/na rua, manutenção, indisponível, estoque, próxima pré-reserva).
+export function hojeLista(n) {
+  const u = use(n, td(), td()), L = [];
+  u.hard.forEach(r => L.push({ k: r.s == 'EXPEDIÇÃO' ? 'Na rua' : 'Reservado', q: r.q, job: r.job || '', rm: r.rm || '', ate: r.d || r.c }));
+  if (u.man) L.push({ k: 'Em manutenção', q: u.man });
+  if (u.ind) L.push({ k: 'Indisponível', q: u.ind });
+  if (u.free > 0) L.push({ k: 'No estoque', q: u.free });
+  const p = preInfo(n);
+  if (p) L.push({ k: 'Próxima pré-reserva', q: p.first.q, job: p.first.job || '', rm: p.first.rm || '', de: p.first.c, mais: p.n - 1 });
+  return L;
+}
