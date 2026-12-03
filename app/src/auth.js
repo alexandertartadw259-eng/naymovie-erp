@@ -50,6 +50,7 @@ export function createSupabaseAuth({ client, url, key, fetch = globalThis.fetch.
 
   return {
     modo: 'supabase',
+    client,                                       // usado pelo store de dados (etapa 4)
     async iniciar() {
       const { data } = await client.auth.getSession();
       if (!data || !data.session) return null;

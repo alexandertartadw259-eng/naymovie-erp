@@ -3,7 +3,7 @@
 import { montarCache, extrairLinhas } from './adaptadores.js';
 import { planoReservas } from './reservas.js';
 
-export const CHAVES_LOCAIS = ['ex', 'exc', 'bo', 'fk', 'po', 'arch', 'pend', 'lastBackup', 'chk'];
+export { CHAVES_LOCAIS } from './chaves.js';
 export const CONFLITO = 'Alguém alterou isto ao mesmo tempo. Os dados foram atualizados — confira.';
 const SEM_PERMISSAO = 'Você não tem permissão para alterar isto.';
 const TXT = { ok: 'Sincronizado', salvando: 'Salvando…', falha: 'Falha ao salvar — tentando de novo', carregando: 'Carregando dados…' };
@@ -122,7 +122,7 @@ export function criarStore({ client, aviso = () => {}, status = () => {}, espera
     for (const [id, r] of atual) { const j = JSON.stringify(r); if (!antes.has(id)) novos.push([id, r, j]); else if (antes.get(id) !== j) mudados.push([id, r, j]); }
     const fora = [...antes.keys()].filter(id => !atual.has(id));
     if (novos.length) {
-      const { data, error } = await client.from(tabela).insert(novos.map(n => n[1])).select('id, atualizado_em');
+      const { data, error } = await client.from(tabela).insert(novos.map(n => n[1])).select(snap.versoes[tabela] ? 'id, atualizado_em' : 'id');
       if (error) throw classificar(error, tabela);
       for (const [id, , j] of novos) { antes.set(id, j); marcar(tabela, id); }
       if (snap.versoes[tabela]) for (const r of data || []) snap.versoes[tabela].set(r.id, r.atualizado_em);
@@ -290,7 +290,7 @@ export function criarStore({ client, aviso = () => {}, status = () => {}, espera
     const visto = meus.get(t + ':' + id);
     if (visto && Date.now() - visto < 10000) {
       const v = snap?.versoes[t];
-      if (!v || !p.new || !p.new.atualizado_em || v.get(id) === p.new.atualizado_em) return;   // eco da própria gravação
+      if (!v || !p.new || !p.new.atualizado_em || Date.parse(v.get(id)) === Date.parse(p.new.atualizado_em)) return;   // eco da própria gravação (formatos de data diferem entre REST e Realtime)
     }
     sujas.add(t);
     if (t === 'reserva_itens') sujas.add('reservas');

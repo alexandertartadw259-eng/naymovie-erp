@@ -15,7 +15,7 @@ export function criarFake(tabelas = {}) {
     const st = { op: 'select', filtros: [], ordem: null, de: 0, ate: Infinity, lim: Infinity, retorna: false, dados: null };
     const exec = () => {
       fake.log.push({ tabela, op: st.op, dados: st.dados, filtros: st.filtros });
-      const err = fake.falhar && fake.falhar({ tabela, op: st.op, dados: st.dados });
+      const err = st.erroCol || (fake.falhar && fake.falhar({ tabela, op: st.op, dados: st.dados }));
       if (err) return { data: null, error: err };
       const rows = db[tabela];
       const casa = r => st.filtros.every(([t, c, v]) => t === 'eq' ? r[c] === v : t === 'neq' ? r[c] !== v : v.includes(r[c]));
@@ -41,7 +41,12 @@ export function criarFake(tabelas = {}) {
       return { data: out.map(r => ({ ...r })), error: null };
     };
     const b = {
-      select() { if (st.op !== 'select') st.retorna = true; return b; },
+      select(cols = '*') {
+        if (st.op !== 'select') st.retorna = true;
+        // como o PostgREST: pedir coluna que a tabela não tem é erro
+        if (/atualizado_em/.test(cols) && !VERSIONADAS.includes(tabela)) st.erroCol = { message: `column ${tabela}.atualizado_em does not exist`, code: '42703' };
+        return b;
+      },
       insert(d) { st.op = 'insert'; st.dados = d; return b; },
       update(d) { st.op = 'update'; st.dados = d; return b; },
       delete() { st.op = 'delete'; return b; },

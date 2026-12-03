@@ -9,7 +9,7 @@ export const CO0 = {
 export const st = {
   DATA: null, EQ: [], RES: [], PPL: [],
   S: null, U: null, USERS: [], M: [], P: [], EI: {},
-  view: 'dash', cx: null, SQ: {},
+  view: 'dash', cx: null, SQ: {}, store: null,
 };
 
 export function loadCatalog(DATA) {
@@ -30,4 +30,23 @@ export function fix(S) {
 
 export function seedState() {
   return fix({ ex: [], mt: st.DATA.mt, ev: [{ ts: Date.now(), eq: 'Sistema', txt: 'Dados importados da planilha', by: 'Sistema' }], ts: 0 });
+}
+
+// Catálogo vazio para o modo Supabase: os dados chegam depois do login (aplicarCache).
+export function catalogoVazio() {
+  return { eq: [], ppl: [], ex: [], mt: [], res: [], bo: [], ind: [], spec: {}, chk: {}, kit: {}, canc: [], unm: {} };
+}
+
+// Põe o cache vindo do Supabase no estado das telas. As telas guardam `const DATA = st.DATA, EQ = st.EQ, RES = st.RES`
+// e `PPL = DATA.ppl`, então tudo é trocado no lugar. Chaves de S que o cache não traz (expedição, BO, compras…) ficam.
+export function aplicarCache(C) {
+  const { DATA, EQ, RES } = st;
+  EQ.splice(0, EQ.length, ...C.DATA.eq);
+  EQ.forEach(e => { if (!e.t || e.t == 'nan') e.t = 'Sem tipo'; });
+  for (const k in C.DATA) if (k !== 'eq' && k !== 'ppl') DATA[k] = C.DATA[k];
+  DATA.eq = EQ;
+  RES.splice(0, RES.length);
+  if (!st.S) st.S = {};
+  Object.assign(st.S, C.S);
+  return st.S;
 }

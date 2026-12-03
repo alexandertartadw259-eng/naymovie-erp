@@ -201,6 +201,22 @@ test('reserva nova vai pela RPC e o item recebe a reserva', async () => {
   expect(fake.db.reservas).toHaveLength(2);
 });
 
+test('indisponível e demanda novos são inseridos (tabelas sem atualizado_em)', async () => {
+  const C = await abrir();
+  C.S.ind.unshift({ eq: 'Refletor X', q: 1, motivo: 'Guardado', local: 'Almox', ent: '2026-12-03' });
+  C.S.dem.push({ ts: Date.now(), eq: 'Refletor X', q: 2, mot: 'Sem disponibilidade', job: 'Filme' });
+  store.salvar(C.S, C.DATA.eq);
+  await vi.advanceTimersByTimeAsync(700);
+  expect(avisos).toEqual([]);
+  expect(store.pendente()).toBe(false);
+  expect(fake.db.indisponiveis).toHaveLength(1);
+  expect(fake.db.demanda_perdida).toHaveLength(1);
+  C.S.ind[0].local = 'Depósito';
+  store.salvar(C.S, C.DATA.eq);
+  await vi.advanceTimersByTimeAsync(700);
+  expect(fake.db.indisponiveis[0].local).toBe('Depósito');
+});
+
 test('kit alterado vai por salvar_kit', async () => {
   const C = await abrir();
   C.S.kitx['Refletor X'] = [['Cabo', 1]];
