@@ -30,7 +30,7 @@ test('aplicarCache mantém as mesmas referências de DATA, EQ e RES', () => {
   expect(st.S.res).toHaveLength(1);
 });
 
-test('aplicarCache não apaga chaves locais (ex, bo, po)', () => {
+test('aplicarCache não apaga chaves locais (ex, bo) nem o que o cache não trouxe', () => {
   loadCatalog(catalogoVazio());
   st.S = { ex: [{ id: 'x' }], bo: [{ id: 'b' }], po: [{ id: 'p' }], res: [{ velho: 1 }] };
   const S = st.S;
@@ -45,4 +45,13 @@ test('aplicarCache não apaga chaves locais (ex, bo, po)', () => {
 
 test('catalogoVazio tem todas as chaves que as telas leem', () => {
   expect(Object.keys(catalogoVazio()).sort()).toEqual(['bo', 'canc', 'chk', 'eq', 'ex', 'ind', 'kit', 'mt', 'ppl', 'res', 'spec', 'unm']);
+});
+
+test('etapa 5: compras do cache substituem as compras antigas guardadas no aparelho', () => {
+  loadCatalog(catalogoVazio());
+  st.S = { ex: [], po: [{ id: 'PO-velho' }] };
+  const C = cache();
+  C.S.po = [{ _id: 'u1', id: 'PO-1', st: 'Solicitado', hist: [{ ts: 1, st: 'Solicitado', by: '' }] }];
+  aplicarCache(C);
+  expect(st.S.po.map(p => p.id)).toEqual(['PO-1']);
 });

@@ -9,7 +9,7 @@ export const CO0 = {
 export const st = {
   DATA: null, EQ: [], RES: [], PPL: [],
   S: null, U: null, USERS: [], M: [], P: [], EI: {},
-  view: 'dash', cx: null, SQ: {}, store: null,
+  view: 'dash', cx: null, SQ: {}, store: null, chat: null,
 };
 
 export function loadCatalog(DATA) {

@@ -29,6 +29,8 @@ async function boot() {
       aviso: m => globalThis.say?.(m),
       status: t => globalThis.setSync?.(t),
     });
+    const { criarChat } = await import('./store/chat.js');
+    st.chat = criarChat({ client: st.auth.client, aviso: m => globalThis.say?.(m) });
   } else {
     try {
       loadCatalog(await loadDevData());
