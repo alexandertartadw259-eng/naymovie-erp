@@ -83,7 +83,7 @@ test('colunas extra/bo_ref/dados existem', async () => {
   const r = await db.query(`select table_name || '.' || column_name c from information_schema.columns where table_schema = 'public'
     and column_name in ('extra','bo_ref','dados') order by 1`);
   expect(r.rows.map(x => x.c)).toEqual(['demanda_perdida.extra', 'equipamentos.extra', 'eventos.dados', 'indisponiveis.extra',
-    'manutencoes.bo_ref', 'manutencoes.extra', 'orcamentos.dados', 'reserva_itens.extra', 'unidades.extra']);
+    'manutencoes.bo_ref', 'manutencoes.extra', 'orcamentos.dados', 'pedidos_compra.extra', 'reserva_itens.extra', 'unidades.extra']);
 });
 
 test('tabelas novas estão na publicação supabase_realtime', async () => {
