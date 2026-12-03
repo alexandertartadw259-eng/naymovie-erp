@@ -6,10 +6,10 @@ const VERSIONADAS = ['equipamentos', 'unidades', 'reservas', 'manutencoes', 'orc
 export function criarFake(tabelas = {}) {
   const db = {};
   for (const k of ['equipamentos', 'kit_itens', 'kits_sem_vinculo', 'unidades', 'reservas', 'reserva_itens', 'manutencoes', 'indisponiveis',
-    'orcamentos', 'empresa', 'eventos', 'demanda_perdida', 'pedidos_compra']) db[k] = (tabelas[k] || []).map(r => ({ ...r }));
+    'orcamentos', 'empresa', 'eventos', 'demanda_perdida', 'pedidos_compra', 'mensagens']) db[k] = (tabelas[k] || []).map(r => ({ ...r }));
   let relogio = Date.UTC(2026, 11, 3, 12), evId = 1000;
   const carimbo = () => new Date(++relogio).toISOString();
-  const fake = { db, log: [], falhar: null, semLinhas: null, atrasoLeitura: 0, canais: [], arquivos: {} };
+  const fake = { db, nome: 'Ana', log: [], falhar: null, semLinhas: null, atrasoLeitura: 0, canais: [], arquivos: {} };
 
   function query(tabela) {
     const st = { op: 'select', filtros: [], ordem: null, de: 0, ate: Infinity, lim: Infinity, retorna: false, dados: null };
@@ -19,6 +19,15 @@ export function criarFake(tabelas = {}) {
       if (err) return { data: null, error: err };
       const rows = db[tabela];
       const casa = r => st.filtros.every(([t, c, v]) => t === 'eq' ? r[c] === v : t === 'neq' ? r[c] !== v : v.includes(r[c]));
+      if (st.op === 'insert' && tabela === 'mensagens') {
+        const novos = [];
+        for (const r of [].concat(st.dados)) {
+          if (r.chave_unica && rows.some(x => x.chave_unica === r.chave_unica)) return { data: null, error: { message: 'duplicate key value violates unique constraint', code: '23505' } };
+          novos.push({ par: null, rm: null, chave_unica: null, ref_linha: null, ...r, id: 'm' + (++evId), em: carimbo(), autor_nome: r.sistema ? 'Sistema' : fake.nome });
+        }
+        rows.push(...novos);
+        return { data: st.retorna ? novos.map(r => ({ ...r })) : null, error: null };
+      }
       if (st.op === 'insert') {
         const novos = [].concat(st.dados).map(r => ({ ...r, ...(tabela === 'eventos' ? { id: ++evId, em: r.em || carimbo() } : {}),
           ...(VERSIONADAS.includes(tabela) ? { atualizado_em: carimbo(), criado_em: carimbo() } : {}) }));
@@ -93,6 +102,11 @@ export function criarFake(tabelas = {}) {
         db.reservas = db.reservas.filter(x => !fora.includes(x.id));
         const data = db.reservas.filter(x => tocar.has(x.id)).map(x => { x.atualizado_em = carimbo(); return { id: x.id, atualizado_em: x.atualizado_em }; });
         return { data, error: null };
+      }
+      if (nome === 'apagar_avisos') {
+        const antes = db.mensagens.length;
+        db.mensagens = db.mensagens.filter(m => !(m.sistema && m.ref_linha === args.ref && (args.manter_setor == null || m.setor_destino !== args.manter_setor)));
+        return { data: antes - db.mensagens.length, error: null };
       }
       return { data: null, error: { message: 'rpc desconhecida' } };
     },
