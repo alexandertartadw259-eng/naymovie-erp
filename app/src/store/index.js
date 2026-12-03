@@ -18,10 +18,16 @@ const PLANAS = ['equipamentos', 'unidades', 'manutencoes', 'indisponiveis', 'orc
 const PAGINA = 1000;
 const IMG_SEG = 86400;
 
-// Recusa do servidor (não adianta tentar de novo): conflito de versão, sem permissão ou dado inválido.
+// Recusa do servidor (não adianta tentar de novo): conflito de versão, sem permissão, dado inválido
+// ou estoque (outra pessoa reservou antes: texto, equipamento e quanto havia livre vêm do banco).
 class Recusa extends Error { constructor(tipo, chaves = []) { super(tipo); this.tipo = tipo; this.chaves = chaves; } }
 function classificar(error, chaves) {
   const code = String(error.code || ''), msg = String(error.message || '');
+  if (/^estoque: /.test(msg)) {
+    const r = new Recusa('estoque', chaves);
+    r.texto = msg.slice(9); r.eq = error.details || ''; r.livre = Math.max(0, parseInt(error.hint, 10) || 0);
+    return r;
+  }
   if (/conflito/.test(msg)) return new Recusa('conflito', chaves);
   if (code === '42501' || error.status === 401 || error.status === 403 || /permission|row-level security/i.test(msg)) return new Recusa('permissao', chaves);
   if (/^(22|23)/.test(code)) return new Recusa('invalido', chaves);
@@ -247,7 +253,7 @@ export function criarStore({ client, aviso = () => {}, status = () => {}, espera
   }
 
   async function ciclo() {
-    if (!ultimo || !snap) return;
+    if (!ultimo || !snap) return [];
     status(TXT.salvando);
     let recusas;
     try { recusas = await enviarTudo(); }
@@ -256,19 +262,20 @@ export function criarStore({ client, aviso = () => {}, status = () => {}, espera
       status(TXT.falha);
       clearTimeout(retry);
       retry = setTimeout(() => { retry = null; enfileirar(ciclo); }, retryMs);
-      return;
+      return [];
     }
     falhou = false;
     clearTimeout(retry); retry = null;
     if (recusas.length) {
       const r = recusas[0];
-      aviso(r.tipo === 'conflito' ? CONFLITO : r.tipo === 'permissao' ? SEM_PERMISSAO : INVALIDO);
+      aviso(r.tipo === 'estoque' ? r.texto : r.tipo === 'conflito' ? CONFLITO : r.tipo === 'permissao' ? SEM_PERMISSAO : INVALIDO);
       for (const x of recusas) x.chaves.forEach(c => recusados.add(c));
       // as telas recebem o dado do servidor pelo aplicar() (quando não houver janela aberta)
       TABELAS.forEach(t => sujas.add(t));
       if (mudouCb) mudouCb(aplicar);
     }
     status(TXT.ok);
+    return recusas;
   }
 
   function agendar(ms) {
@@ -282,9 +289,12 @@ export function criarStore({ client, aviso = () => {}, status = () => {}, espera
     agendar(esperaMs);
   }
 
+  // Envia o pendente agora e espera. Devolve as recusas do envio (vazio se não havia nada ou se faltou rede).
   async function descarregar() {
-    if (timer || retry) { clearTimeout(timer); clearTimeout(retry); timer = retry = null; enfileirar(ciclo); }
+    let p = null;
+    if (timer || retry) { clearTimeout(timer); clearTimeout(retry); timer = retry = null; p = enfileirar(ciclo); }
     await fila;
+    return p ? (await p.catch(() => [])) || [] : [];
   }
 
   const pendente = () => !!(timer || retry || falhou || ocupado > 0);

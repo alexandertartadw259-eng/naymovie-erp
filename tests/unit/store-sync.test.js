@@ -401,3 +401,34 @@ test('avançar etapa sem permissão avisa e a tela volta para a etapa do servido
   const C2 = await store.atualizar();
   expect(C2.S.po[0].st).toBe('Aguardando aprovação');
 });
+
+test('estoque recusado pelo banco: avisa o texto do banco e descarregar() devolve a recusa', async () => {
+  const C = await abrir();
+  fake.falhar = ({ rpc }) => (rpc === 'aplicar_reservas'
+    ? { message: 'estoque: Só há 2 de Refletor X no período', code: 'P0001', details: 'Refletor X', hint: '2' } : null);
+  C.S.res[0].q = 9;
+  store.salvar(C.S, C.DATA.eq);
+  const rec = await store.descarregar();
+  expect(avisos).toEqual(['Só há 2 de Refletor X no período']);
+  expect(rec).toEqual([expect.objectContaining({ tipo: 'estoque', eq: 'Refletor X', livre: 2, texto: 'Só há 2 de Refletor X no período' })]);
+});
+
+test('depois da recusa de estoque, a releitura libera um novo envio', async () => {
+  const C = await abrir();
+  fake.falhar = ({ rpc }) => (rpc === 'aplicar_reservas' ? { message: 'estoque: Só há 2 de Refletor X no período', code: 'P0001', details: 'Refletor X', hint: '2' } : null);
+  C.S.res[0].q = 9;
+  store.salvar(C.S, C.DATA.eq);
+  await store.descarregar();
+  fake.falhar = null;
+  const D = await store.atualizar(['reservas', 'reserva_itens']);
+  expect(D.S.res[0].q).toBe(1);
+  D.S.res[0].q = 2;
+  store.salvar(D.S, D.DATA.eq);
+  expect(await store.descarregar()).toEqual([]);
+  expect(fake.db.reserva_itens[0].qtd).toBe(2);
+});
+
+test('descarregar() sem nada pendente devolve lista vazia', async () => {
+  await abrir();
+  expect(await store.descarregar()).toEqual([]);
+});
