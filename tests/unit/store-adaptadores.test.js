@@ -1,0 +1,152 @@
+// Etapa 4: conversão entre o estado das telas (formato do protótipo) e as linhas das tabelas.
+import { test, expect } from 'vitest';
+import { montarCache, extrairLinhas, reservaDe, itemLinha } from '../../app/src/store/adaptadores.js';
+
+const clone = x => JSON.parse(JSON.stringify(x));
+const T0 = Date.UTC(2026, 11, 1, 12);
+const E1 = '00000000-0000-4000-8000-000000000001', E2 = '00000000-0000-4000-8000-000000000002';
+const R1 = '00000000-0000-4000-8000-0000000000a1', I1 = '00000000-0000-4000-8000-0000000000b1', I2 = '00000000-0000-4000-8000-0000000000b2';
+
+// Estado com os formatos exatos que as telas criam (app/src/legacy/app.js).
+function estado() {
+  const EQ = [{ _id: E1, n: 'Refletor X', p: '8282', t: 'Luz', q: 3 }, { _id: E2, n: 'Cabo', p: '', t: 'Acessório', q: 10, extraCampo: 1 }];
+  const S = {
+    spec: { 'Refletor X': { v: '220', w: '600' } },
+    mode: { 'Refletor X': 'u' },
+    units: { 'Refletor X': [{ id: 'NMABC', sn: 'SN1', st: 'ok', ts: T0, hist: [{ ts: T0 + 2, txt: 'Série atualizada', by: 'Ana' }, { ts: T0 + 1, txt: 'Criada', by: 'Ana' }] },
+      { id: 'NMDEF', sn: '', st: 'quar', ts: T0, hist: [] }] },
+    kitx: { 'Refletor X': [['Cabo AC', 1], ['Bolsa', 2]] },
+    kmap: { 'KIT PLANILHA': 'Refletor X' },
+    res: [
+      { _id: I1, _rid: R1, s: 'RESERVADO', rm: '6604', job: 'Filme', v: 'Ana', eq: 'Refletor X', q: 2, c: '2026-12-10', d: '2026-12-12', o: 'PRÓPRIO', fn: '' },
+      { _id: I2, _rid: R1, s: 'RESERVADO', rm: '6604', job: 'Filme', v: 'Ana', eq: 'Cabo', q: 1, c: '2026-12-10', d: '2026-12-12', o: 'TERCEIRO', fn: 'Loja' },
+    ],
+    rx: [],
+    mt: [
+      { id: 1700000000001, eq: 'Refletor X', qty: 1, obs: 'x', st: 'Entrada', ent: '2026-12-01', rm: '' },                                   // mtAdd l.217
+      { id: 1700000000002, eq: 'Refletor X', qty: 1, obs: 'quebrou', st: 'Entrada', ent: '2026-12-01', rm: '6604', bo: 'BO-ab12', unit: 'NMABC' }, // openBO l.413
+      { id: 1700000000003, eq: 'Cabo', qty: 2, obs: '', st: 'Concluído', ent: '2026-12-01', rm: '', by_in: 'João', rec: 'Rui',                   // l.692 + mtApply
+        hist: [{ ts: T0 + 5, st: 'Concluído', by: 'Rui' }, { ts: T0, st: 'Entrada', by: 'Ana' }], d_rep: '2026-12-02', d_fim: '2026-12-03', lib: 'Rui', serv: 'Troca', lnk: 'x|0|m|r' },
+    ],
+    ind: [{ eq: 'Cabo', q: 1, motivo: 'Guardado', local: 'Almox', ent: '2026-11-01' }],                                                    // indAdd l.220
+    orc: [{ id: 'RM-abc', num: 6604, rev: 'A', cli: 'Cliente', cliTel: '', job: 'Filme', ini: '2026-12-10', fim: '2026-12-12', car: '', uti: '', dev: '',
+      apres: '', obs: '', acc: true, items: [{ q: 1, d: 'Refletor X' }], ts: T0, by: 'Ana' }],                                               // orcBlank l.764
+    co: { nome: 'Estúdios NMI Ltda', end: 'Rua A', cnpj: '1', ie: '', cidade: 'Rio', rodape: 'Rodapé' },
+    ev: [{ ts: T0 + 9, eq: 'Refletor X', txt: 'Ficha técnica atualizada', by: 'Ana' }],
+    dem: [{ ts: T0, eq: 'Cabo', q: 2, mot: 'Sem disponibilidade', job: 'Filme', a: '2026-12-10', b: '2026-12-12' }],                        // demAdd l.477
+  };
+  return { S, EQ };
+}
+
+// Simula o servidor: transforma o resultado de extrairLinhas em tabelas, dando ids aos eventos novos.
+function linhasDe(L, { unm = { 'KIT PLANILHA': [['Peça', 1]] } } = {}) {
+  let evId = 1;
+  const eventos = L.eventos.map(({ linha, obj }) => { const id = evId++; obj._id = id; return { id, em: new Date(obj.ts).toISOString(), ...linha }; });
+  const R = new Map();
+  const itens = L.reservaItens.map(it => { R.set(it._rid, { id: it._rid, ...reservaDe(it) }); return { ...itemLinha(it), reserva_id: it._rid }; });
+  const nomeDe = id => [...L.equipamentos.values()].find(e => e.id === id).nome;
+  return {
+    equipamentos: [...L.equipamentos.values()],
+    kit_itens: [...L.kits].flatMap(([eid, pecas]) => pecas.map(([peca, qtd], ordem) => ({ equipamento_id: eid, peca, qtd, ordem }))).reverse(),
+    kits_sem_vinculo: Object.entries(unm).map(([nome, pecas]) => ({ nome, pecas, vinculado_a: L.vinculos.get(nome) ?? null })),
+    unidades: [...L.unidades.values()],
+    reservas: [...R.values()], reserva_itens: itens,
+    manutencoes: [...L.manutencoes.values()], indisponiveis: [...L.indisponiveis.values()], orcamentos: [...L.orcamentos.values()],
+    empresa: [L.empresa], eventos, demanda_perdida: [...L.demanda_perdida.values()].map(d => ({ em: new Date(T0).toISOString(), ...d })),
+    _nomeDe: nomeDe,
+  };
+}
+
+test('ida e volta de cada coleção', () => {
+  const { S, EQ } = estado();
+  const L = extrairLinhas(S, EQ);
+  const C = montarCache(linhasDe(L));
+  // ids gerados para objetos novos ficam nos próprios objetos (o original já foi mutado)
+  expect(C.DATA.eq).toEqual(EQ);
+  for (const k of ['spec', 'mode', 'units', 'kitx', 'kmap', 'res', 'mt', 'ind', 'orc', 'co', 'ev', 'dem']) expect(C.S[k], k).toEqual(S[k]);
+  expect(C.S.rx).toEqual([]);
+  expect(C.DATA.unm).toEqual({ 'KIT PLANILHA': [['Peça', 1]] });
+  expect(C.DATA.res).toEqual([]);
+});
+
+test('extrairLinhas dá _id a objetos novos e as linhas usam esse id', () => {
+  const { S, EQ } = estado();
+  const L = extrairLinhas(S, EQ);
+  expect(S.mt[0]._id).toMatch(/^[0-9a-f-]{36}$/);
+  expect(L.manutencoes.get(S.mt[0]._id)).toMatchObject({ id: S.mt[0]._id, equipamento: 'Refletor X', status: 'Entrada', extra: { id: 1700000000001 } });
+  expect(L.manutencoes.get(S.mt[1]._id)).toMatchObject({ bo_ref: 'BO-ab12', unidade_id: 'NMABC' });
+  expect(L.orcamentos.get(S.orc[0]._id)).toMatchObject({ numero: 6604, revisao: 'A', listar_acessorios: true, dados: { id: 'RM-abc', cli: 'Cliente' } });
+  expect(L.unidades.get('NMABC')).toMatchObject({ equipamento_id: E1, serie: 'SN1', estado: 'ok' });
+  expect(L.kits.get(E1)).toEqual([['Cabo AC', 1], ['Bolsa', 2]]);
+  expect(L.vinculos.get('KIT PLANILHA')).toBe(E1);
+  expect(L.empresa).toMatchObject({ id: 1, endereco: 'Rua A' });
+});
+
+test('eventos já gravados não voltam como novos', () => {
+  const { S, EQ } = estado();
+  const L1 = extrairLinhas(S, EQ);
+  expect(L1.eventos.length).toBe(1 + 2 + 2); // geral + hist da unidade + hist da manutenção
+  linhasDe(L1);                              // o "servidor" deu _id a todos
+  S.ev.unshift({ ts: T0 + 10, eq: 'Cabo', txt: 'Novo', by: 'Ana' });
+  const L2 = extrairLinhas(S, EQ);
+  expect(L2.eventos.map(e => e.linha.texto)).toEqual(['Novo']);
+  expect(L1.eventos.find(e => e.linha.tipo === 'manutencao')).toMatchObject({ linha: { ref_id: S.mt[2]._id, dados: { st: 'Concluído', by: 'Rui' } } });
+});
+
+test('planilha com campos vazios volta como string vazia', () => {
+  const C = montarCache({
+    equipamentos: [{ id: E1, nome: 'Refletor X', patrimonio: null, tipo: 'Luz', qtd: 1, modo: 'q', spec: {}, imagem: null, extra: {} }],
+    kit_itens: [], kits_sem_vinculo: [], unidades: [],
+    reservas: [{ id: R1, rm: null, job: '(sem job)', vendedor: null, carregamento: null, devolucao: null, status: 'RESERVADO', motivo_cancel: null }],
+    reserva_itens: [{ id: I1, reserva_id: R1, equipamento: 'Refletor X', qtd: 1, origem: 'PRÓPRIO', fornecedor: null, extra: {} }],
+    manutencoes: [{ id: I2, equipamento: 'Refletor X', qtd: 1, status: 'Entrada', entrada: '2026-11-13', rm: null, ocorrido: null, extra: {} }],
+    indisponiveis: [{ id: I2, equipamento: 'Refletor X', qtd: 1, motivo: null, local: null, desde: '2026-06-01', extra: {} }],
+    orcamentos: [{ id: I1, numero: null, revisao: 'A', dados: {}, itens: [], listar_acessorios: false }],
+    empresa: [{ id: 1, nome: 'NMI', endereco: null, cnpj: null, ie: null, cidade: null, rodape: null }],
+    eventos: [], demanda_perdida: [],
+  });
+  expect(C.DATA.eq[0].p).toBe('');
+  expect(C.S.res[0]).toEqual({ _id: I1, _rid: R1, s: 'RESERVADO', rm: '', job: '(sem job)', v: '', eq: 'Refletor X', q: 1, c: '', d: '', o: 'PRÓPRIO', fn: '' });
+  expect(C.S.mt[0]).toMatchObject({ rm: '', obs: '' });
+  expect(C.S.ind[0]).toMatchObject({ motivo: '', local: '' });
+  expect(C.S.orc[0].num).toBe('');
+  expect(C.S.co).toEqual({ nome: 'NMI', end: '', cnpj: '', ie: '', cidade: '', rodape: '' });
+});
+
+test('objeto duplicado com o mesmo _id ganha id novo', () => {
+  const { S, EQ } = estado();
+  extrairLinhas(S, EQ);
+  const orig = S.orc[0]._id;
+  S.orc.unshift(clone(S.orc[0]));           // orcRev / orcDup copiam com JSON
+  const L = extrairLinhas(S, EQ);
+  expect(S.orc[1]._id).toBe(orig);           // o primeiro visto (mais antigo na lista) mantém
+  expect(S.orc[0]._id).not.toBe(orig);
+  expect(L.orcamentos.size).toBe(2);
+});
+
+test('S.mode só guarda u, kits ordenados por ordem, hist da unidade limitado a 30', () => {
+  const ev = Array.from({ length: 35 }, (_, i) => ({ id: i + 1, tipo: 'unidade', ref_id: 'NM1', texto: 't', em: new Date(T0 + i).toISOString(), dados: { ts: T0 + i, txt: 't' + i, by: 'A' } }));
+  const C = montarCache({
+    equipamentos: [{ id: E1, nome: 'A', tipo: 'Luz', qtd: 1, modo: 'q', spec: {}, extra: {} }, { id: E2, nome: 'B', tipo: 'Luz', qtd: 1, modo: 'u', spec: {}, extra: {} }],
+    kit_itens: [{ equipamento_id: E1, peca: 'Z', qtd: 1, ordem: 1 }, { equipamento_id: E1, peca: 'Y', qtd: 2, ordem: 0 }],
+    kits_sem_vinculo: [], unidades: [{ id: 'NM1', equipamento_id: E2, serie: null, estado: 'ok', desde: new Date(T0).toISOString(), extra: {} }],
+    reservas: [], reserva_itens: [], manutencoes: [], indisponiveis: [], orcamentos: [], empresa: [], eventos: ev, demanda_perdida: [],
+  });
+  expect(C.S.mode).toEqual({ B: 'u' });
+  expect(C.S.kitx).toEqual({ A: [['Y', 2], ['Z', 1]] });
+  expect(C.S.units.B[0].hist.length).toBe(30);
+  expect(C.S.units.B[0].hist[0].txt).toBe('t34');
+  expect(C.S.units.B[0].sn).toBe('');
+});
+
+test('histórico antigo da planilha vira DATA.bo e imagens viram EI_PATHS', () => {
+  const C = montarCache({
+    equipamentos: [{ id: E1, nome: 'A', tipo: 'Luz', qtd: 1, modo: 'q', spec: {}, imagem: 'eq/x.jpg', extra: {} }],
+    kit_itens: [], kits_sem_vinculo: [], unidades: [], reservas: [], reserva_itens: [], manutencoes: [], indisponiveis: [], orcamentos: [], empresa: [],
+    eventos: [{ id: 1, tipo: 'manutencao_historico', equipamento: 'A', texto: 'Manutenção · Defeito · saída 2026-09-10', em: '2025-06-06T00:00:00+00:00' }],
+    demanda_perdida: [],
+  });
+  expect(C.DATA.bo).toEqual([{ eq: 'A', ent: '2025-06-06', obsE: 'Defeito · saída 2026-09-10' }]);
+  expect(C.EI_PATHS).toEqual({ A: 'eq/x.jpg' });
+  expect(C.S.ev).toEqual([]);
+});
