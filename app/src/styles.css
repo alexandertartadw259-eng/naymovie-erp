@@ -284,3 +284,6 @@ body.col aside{scrollbar-width:none}body.col aside::-webkit-scrollbar{display:no
 .accl .li.sub{margin-left:0}
 @media (max-width:600px){.li>.lb{grid-column:1/-1;grid-row:auto;justify-content:flex-end;margin-top:4px}}
 @media (pointer:coarse){.lb button{min-height:44px;width:44px;height:44px}}
+/* vendas simultâneas: item travado no formulário da reserva */
+.rtrav{margin-top:6px;padding:8px 10px;border-radius:10px;background:var(--bads);color:var(--bad);font-size:13px;font-weight:600;border:1px solid color-mix(in srgb,var(--bad) 35%,transparent)}
+#rfSave.trv{opacity:.55}
