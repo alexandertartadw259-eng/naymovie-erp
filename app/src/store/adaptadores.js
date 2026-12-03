@@ -20,7 +20,7 @@ export function montarCache(T) {
   const tab = n => T[n] || [];
   const nomeEq = new Map(tab('equipamentos').map(e => [e.id, e.nome]));
   const DATA = { eq: [], spec: {}, kit: {}, unm: {}, bo: [], ppl: [], chk: {}, res: [], ind: [], mt: [], canc: [], ex: [] };
-  const S = { res: [], rx: [], ind: [], mt: [], orc: [], spec: {}, mode: {}, units: {}, kitx: {}, kmap: {}, co: {}, ev: [], dem: [] };
+  const S = { res: [], rx: [], ind: [], mt: [], orc: [], spec: {}, mode: {}, units: {}, kitx: {}, kmap: {}, co: {}, ev: [], dem: [], po: [] };
   const EI_PATHS = {};
 
   for (const e of [...tab('equipamentos')].sort((a, b) => a.nome.localeCompare(b.nome, 'pt'))) {
@@ -44,7 +44,7 @@ export function montarCache(T) {
   const hist = new Map();
   for (const e of evs) {
     if (e.tipo === 'geral') { if (S.ev.length < 400) S.ev.push({ _id: e.id, ts: ms(e.em), eq: e.equipamento, txt: e.texto, by: e.autor_nome }); }
-    else if (e.tipo === 'unidade' || e.tipo === 'manutencao') {
+    else if (e.tipo === 'unidade' || e.tipo === 'manutencao' || e.tipo === 'compra') {
       const k = e.tipo + '|' + e.ref_id;
       if (!hist.has(k)) hist.set(k, []);
       hist.get(k).push({ ...(e.dados || { ts: ms(e.em), txt: e.texto, by: e.autor_nome }), _id: e.id });
@@ -82,6 +82,14 @@ export function montarCache(T) {
 
   for (const o of recentes(tab('orcamentos'))) S.orc.push({ ...(o.dados || {}), _id: o.id, num: o.numero == null ? '' : o.numero, rev: o.revisao, items: o.itens, acc: !!o.listar_acessorios });
 
+  for (const p of recentes(tab('pedidos_compra'))) {
+    const o = { ...(p.extra || {}), _id: p.id, id: p.codigo, eq: p.equipamento, piece: p.peca, qty: p.qtd, urg: p.urgencia || 'Normal', desc: s0(p.descricao),
+      st: p.etapa, mot: s0(p.motivo_espera), val: s0(p.valor) };
+    poe(o, 'seen', p.visto); poe(o, 'parecer', p.parecer); poe(o, 'alD', p.alerta_dia && dia(p.alerta_dia));
+    o.hist = hist.get('compra|' + p.id) || [{ ts: ms(p.etapa_desde) || ms(p.criado_em) || Date.now(), st: p.etapa, by: '' }];
+    S.po.push(o);
+  }
+
   const c = tab('empresa')[0];
   if (c) S.co = { nome: s0(c.nome), end: s0(c.endereco), cnpj: s0(c.cnpj), ie: s0(c.ie), cidade: s0(c.cidade), rodape: s0(c.rodape) };
 
@@ -113,13 +121,14 @@ export function itemLinha(it) {
   return { id: it._id, equipamento: it.eq, qtd: it.q, origem: it.o || 'PRÓPRIO', fornecedor: nul(it.fn), extra: sem(it, CAMPOS_RES) };
 }
 
+const CAMPOS_PO = ['id', 'eq', 'piece', 'qty', 'urg', 'desc', 'st', 'mot', 'val', 'seen', 'parecer', 'alD', 'hist'];
 const CAMPOS_MT = ['eq', 'qty', 'st', 'ent', 'rm', 'obs', 'unit', 'bo', 'lnk', 'd_rep', 'd_fim', 'by_in', 'rec', 'lib', 'serv', 'hist'];
 
 export function extrairLinhas(S, EQ) {
   const vistos = new Set();
   ids(EQ, vistos);
   const idEq = new Map(EQ.map(e => [e.n, e._id]));
-  const L = { equipamentos: new Map(), unidades: new Map(), manutencoes: new Map(), indisponiveis: new Map(), orcamentos: new Map(),
+  const L = { equipamentos: new Map(), unidades: new Map(), manutencoes: new Map(), indisponiveis: new Map(), orcamentos: new Map(), pedidos_compra: new Map(),
     demanda_perdida: new Map(), empresa: null, kits: new Map(), vinculos: new Map(), eventos: [], reservaItens: [] };
   const novo = (obj, linha) => { if (!obj._id) L.eventos.push({ linha, obj }); };
 
@@ -157,6 +166,13 @@ export function extrairLinhas(S, EQ) {
   ids(S.orc || [], vistos);
   for (const o of S.orc || []) L.orcamentos.set(o._id, { id: o._id, numero: o.num === '' || o.num == null ? null : +o.num || null, revisao: o.rev || 'A',
     itens: o.items || [], listar_acessorios: !!o.acc, dados: sem(o, ['num', 'rev', 'items', 'acc']) });
+
+  ids(S.po || [], vistos);
+  for (const p of S.po || []) {
+    L.pedidos_compra.set(p._id, { id: p._id, codigo: p.id, equipamento: p.eq, peca: p.piece, qtd: p.qty, urgencia: p.urg || 'Normal', descricao: nul(p.desc),
+      etapa: p.st, motivo_espera: nul(p.mot), valor: nul(p.val), visto: nul(p.seen), parecer: nul(p.parecer), alerta_dia: dt(p.alD), extra: sem(p, CAMPOS_PO) });
+    for (const h of [...(p.hist || [])].reverse()) novo(h, { tipo: 'compra', ref_id: p._id, equipamento: p.eq, texto: 'Compra: ' + (h.st || ''), dados: sem(h, []) });
+  }
 
   if (S.co) L.empresa = { id: 1, nome: S.co.nome || '', endereco: S.co.end ?? null, cnpj: S.co.cnpj ?? null, ie: S.co.ie ?? null, cidade: S.co.cidade ?? null, rodape: S.co.rodape ?? null };
 

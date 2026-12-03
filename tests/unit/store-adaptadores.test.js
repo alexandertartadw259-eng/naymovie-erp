@@ -175,3 +175,29 @@ test('equipamentos em ordem alfabética', () => {
   const C = montarCache(vazioT({ equipamentos: [eq('3', 'Zoom'), eq('1', 'Árvore'), eq('2', 'Banco')] }));
   expect(C.DATA.eq.map(e => e.n)).toEqual(['Árvore', 'Banco', 'Zoom']);
 });
+
+// ---------- etapa 5: compras ----------
+test('pedido de compra vai e volta igual; histórico vai para eventos', () => {
+  const { S, EQ } = estado();
+  S.po = [
+    { id: 'PO-a1', eq: 'Refletor X', piece: 'Fonte', qty: 2, urg: 'Alta', desc: 'queimou', st: 'Em análise', mot: 'Em cotação', val: '150', by: 'Ana',
+      hist: [{ ts: T0 + 5, st: 'Em análise', by: 'Rui', mot: 'Em cotação' }, { ts: T0, st: 'Solicitado', by: 'Ana' }],
+      seen: 'Em análise:bad', seenBy: 'Rui', seenTs: T0 + 9, parecer: 'ok', alD: '2026-12-02', al: 'x' },                                      // poGo l.462 + poMark
+    { id: 'PO-a2', eq: 'Cabo', piece: 'Plug', qty: 1, urg: 'Normal', desc: '', st: 'Solicitado', mot: '', val: '', by: 'Ana', hist: [{ ts: T0, st: 'Solicitado', by: 'Ana' }] },
+  ];
+  const L = extrairLinhas(S, EQ);
+  expect(L.pedidos_compra.get(S.po[0]._id)).toEqual({ id: S.po[0]._id, codigo: 'PO-a1', equipamento: 'Refletor X', peca: 'Fonte', qtd: 2, urgencia: 'Alta',
+    descricao: 'queimou', etapa: 'Em análise', motivo_espera: 'Em cotação', valor: '150', visto: 'Em análise:bad', parecer: 'ok', alerta_dia: '2026-12-02',
+    extra: { by: 'Ana', seenBy: 'Rui', seenTs: T0 + 9, al: 'x' } });
+  expect(L.eventos.filter(e => e.linha.tipo === 'compra').map(e => e.linha.ref_id)).toEqual([S.po[0]._id, S.po[0]._id, S.po[1]._id]);
+  const T = linhasDe(L);
+  T.pedidos_compra = [...L.pedidos_compra.values()].map((p, i) => ({ ...p, criado_em: new Date(T0 - i).toISOString(), etapa_desde: new Date(T0).toISOString() }));
+  expect(montarCache(T).S.po).toEqual(S.po);
+});
+
+test('pedido sem histórico usa etapa_desde como início da etapa', () => {
+  const C = montarCache(vazioT({ pedidos_compra: [{ id: 'u1', codigo: 'PO-z', equipamento: 'A', peca: 'P', qtd: 1, urgencia: 'Normal', descricao: null,
+    etapa: 'Solicitado', etapa_desde: '2026-12-01T10:00:00.000Z', motivo_espera: null, valor: null, visto: null, parecer: null, alerta_dia: null, extra: {} }] }));
+  expect(C.S.po).toEqual([{ _id: 'u1', id: 'PO-z', eq: 'A', piece: 'P', qty: 1, urg: 'Normal', desc: '', st: 'Solicitado', mot: '', val: '',
+    hist: [{ ts: Date.parse('2026-12-01T10:00:00.000Z'), st: 'Solicitado', by: '' }] }]);
+});

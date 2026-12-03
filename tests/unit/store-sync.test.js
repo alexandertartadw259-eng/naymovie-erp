@@ -273,7 +273,7 @@ test('atualizar envia o pendente antes de reler', async () => {
 });
 
 test('CHAVES_LOCAIS lista o que ainda fica no aparelho', () => {
-  expect(CHAVES_LOCAIS).toEqual(['ex', 'exc', 'bo', 'fk', 'po', 'arch', 'pend', 'lastBackup', 'chk']);
+  expect(CHAVES_LOCAIS).toEqual(['ex', 'exc', 'bo', 'fk', 'arch', 'pend', 'lastBackup', 'chk']);   // compras saiu na etapa 5
 });
 
 // ---------- correções da revisão final ----------
@@ -371,4 +371,33 @@ test('ressincronizar (aba voltou a ficar visível) pede para reler tudo', async 
   expect(mudou).toHaveBeenCalledTimes(1);
   const C = await mudou.mock.calls[0][0]();
   expect(C.S.mt).toHaveLength(1);
+});
+
+// ---------- etapa 5: compras ----------
+const P1 = '00000000-0000-4000-8000-0000000000e1';
+const pedido = () => ({ id: P1, codigo: 'PO-1', equipamento: 'Refletor X', peca: 'Fonte', qtd: 1, urgencia: 'Normal', descricao: null, etapa: 'Aguardando aprovação',
+  etapa_desde: V, motivo_espera: null, valor: null, visto: null, parecer: null, alerta_dia: null, extra: { by: 'Ana' }, atualizado_em: V, criado_em: V });
+
+test('novo pedido grava em pedidos_compra e o histórico em eventos', async () => {
+  const C = await abrir();
+  C.S.po.unshift({ id: 'PO-n', eq: 'Refletor X', piece: 'Lâmpada', qty: 2, urg: 'Alta', desc: '', st: 'Solicitado', mot: '', val: '', by: 'Ana', hist: [{ ts: 5, st: 'Solicitado', by: 'Ana' }] });
+  store.salvar(C.S, C.DATA.eq);
+  await vi.advanceTimersByTimeAsync(700);
+  const ins = escritas().filter(l => l.op === 'insert');
+  expect(ins.find(l => l.tabela === 'pedidos_compra').dados[0]).toMatchObject({ codigo: 'PO-n', peca: 'Lâmpada', qtd: 2, urgencia: 'Alta', etapa: 'Solicitado' });
+  expect(ins.find(l => l.tabela === 'eventos').dados[0]).toMatchObject({ tipo: 'compra', texto: 'Compra: Solicitado' });
+  expect(avisos).toEqual([]);
+});
+
+test('avançar etapa sem permissão avisa e a tela volta para a etapa do servidor', async () => {
+  const C = await abrir({ ...base(), pedidos_compra: [pedido()] });
+  expect(C.S.po[0].st).toBe('Aguardando aprovação');
+  fake.falhar = ({ tabela, op }) => (tabela === 'pedidos_compra' && op === 'update' ? { message: 'Mudança de etapa não permitida', code: '42501' } : null);
+  C.S.po[0].st = 'Aprovado';
+  store.salvar(C.S, C.DATA.eq);
+  await vi.advanceTimersByTimeAsync(700);
+  expect(avisos).toEqual(['Você não tem permissão para alterar isto.']);
+  fake.falhar = null;
+  const C2 = await store.atualizar();
+  expect(C2.S.po[0].st).toBe('Aguardando aprovação');
 });

@@ -1,12 +1,12 @@
 // Cliente Supabase falso, em memória, só com o que o store usa. Registra cada chamada em `log`.
 // Falhas: `fake.falhar = ({tabela, op}) => erro|null` (erro = {message, code}).
 // RLS que filtra em silêncio: `fake.semLinhas = ({tabela, op}) => true` faz o update não achar nenhuma linha.
-const VERSIONADAS = ['equipamentos', 'unidades', 'reservas', 'manutencoes', 'orcamentos', 'empresa'];
+const VERSIONADAS = ['equipamentos', 'unidades', 'reservas', 'manutencoes', 'orcamentos', 'empresa', 'pedidos_compra'];
 
 export function criarFake(tabelas = {}) {
   const db = {};
   for (const k of ['equipamentos', 'kit_itens', 'kits_sem_vinculo', 'unidades', 'reservas', 'reserva_itens', 'manutencoes', 'indisponiveis',
-    'orcamentos', 'empresa', 'eventos', 'demanda_perdida']) db[k] = (tabelas[k] || []).map(r => ({ ...r }));
+    'orcamentos', 'empresa', 'eventos', 'demanda_perdida', 'pedidos_compra']) db[k] = (tabelas[k] || []).map(r => ({ ...r }));
   let relogio = Date.UTC(2026, 11, 3, 12), evId = 1000;
   const carimbo = () => new Date(++relogio).toISOString();
   const fake = { db, log: [], falhar: null, semLinhas: null, atrasoLeitura: 0, canais: [], arquivos: {} };
