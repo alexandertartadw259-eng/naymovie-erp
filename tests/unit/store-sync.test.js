@@ -4,7 +4,7 @@ import { criarStore, CHAVES_LOCAIS, CONFLITO } from '../../app/src/store/index.j
 import { criarFake } from '../fixtures/fake-supabase.js';
 
 const E1 = '00000000-0000-4000-8000-000000000001', R1 = '00000000-0000-4000-8000-0000000000a1';
-const M1 = '00000000-0000-4000-8000-0000000000c1', O1 = '00000000-0000-4000-8000-0000000000d1';
+const M2 = '00000000-0000-4000-8000-0000000000c2', M1 = '00000000-0000-4000-8000-0000000000c1', O1 = '00000000-0000-4000-8000-0000000000d1';
 const V = '2026-12-01T10:00:00.000Z';
 
 function base() {
@@ -274,4 +274,101 @@ test('atualizar envia o pendente antes de reler', async () => {
 
 test('CHAVES_LOCAIS lista o que ainda fica no aparelho', () => {
   expect(CHAVES_LOCAIS).toEqual(['ex', 'exc', 'bo', 'fk', 'po', 'arch', 'pend', 'lastBackup', 'chk']);
+});
+
+// ---------- correções da revisão final ----------
+test('mudança que falhou por rede não se perde quando os dados são recarregados', async () => {
+  const C = await abrir();
+  fake.falhar = () => ({ message: 'TypeError: Failed to fetch', code: '' });
+  C.S.mt[0].qty = 4;
+  store.salvar(C.S, C.DATA.eq);
+  await vi.advanceTimersByTimeAsync(700);
+  fake.falhar = null;
+  const novo = await store.atualizar([]);
+  expect(fake.db.manutencoes[0].qtd).toBe(4);
+  expect(novo.S.mt[0].qty).toBe(4);
+  expect(store.pendente()).toBe(false);
+});
+
+test('sem conexão, atualizar recusa em vez de trocar os dados, e a mudança segue pendente', async () => {
+  const C = await abrir();
+  fake.falhar = ({ op }) => (op === 'select' ? null : { message: 'TypeError: Failed to fetch', code: '' });
+  C.S.mt[0].qty = 4;
+  store.salvar(C.S, C.DATA.eq);
+  await vi.advanceTimersByTimeAsync(700);
+  await expect(store.atualizar([])).rejects.toThrow();
+  expect(store.pendente()).toBe(true);
+  fake.falhar = null;
+  await vi.advanceTimersByTimeAsync(15000);
+  expect(fake.db.manutencoes[0].qtd).toBe(4);
+});
+
+test('salvar durante a releitura não se perde nem gera conflito falso', async () => {
+  const C = await abrir();
+  fake.atrasoLeitura = 50;
+  let novo = null;
+  store.atualizar(['reservas', 'reserva_itens']).then(c => { novo = c; });
+  await vi.advanceTimersByTimeAsync(20);
+  C.S.mt[0].qty = 8;
+  store.salvar(C.S, C.DATA.eq);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(novo).not.toBe(null);
+  expect(fake.db.manutencoes[0].qtd).toBe(8);
+  expect(novo.S.mt[0].qty).toBe(8);
+  novo.S.mt[0].qty = 9;
+  store.salvar(novo.S, novo.DATA.eq);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(avisos).toEqual([]);
+  expect(fake.db.manutencoes[0].qtd).toBe(9);
+});
+
+test('conflito numa linha não perde as outras e a linha recusada não é reenviada', async () => {
+  const t = base();
+  t.manutencoes.push({ id: M2, equipamento: 'Refletor X', qtd: 1, status: 'Entrada', entrada: '2026-12-01', rm: '', ocorrido: 'b', extra: { id: 6 }, atualizado_em: V });
+  const C = await abrir(t);
+  const mudou = vi.fn();
+  store.aoMudar(mudou);
+  fake.db.manutencoes.find(m => m.id === M1).atualizado_em = '2026-12-02T00:00:00.000Z';   // outro aparelho gravou M1
+  const a = C.S.mt.find(m => m._id === M1), b = C.S.mt.find(m => m._id === M2);
+  a.qty = 5; b.qty = 6;
+  store.salvar(C.S, C.DATA.eq);
+  await vi.advanceTimersByTimeAsync(700);
+  expect(avisos).toEqual([CONFLITO]);
+  expect(fake.db.manutencoes.find(m => m.id === M2).qtd).toBe(6);
+  fake.log.length = 0;
+  b.obs = 'z';
+  store.salvar(C.S, C.DATA.eq);
+  await vi.advanceTimersByTimeAsync(700);
+  const w = escritas();
+  expect(w.some(x => x.tabela === 'manutencoes' && x.filtros[0][2] === M1)).toBe(false);
+  expect(fake.db.manutencoes.find(m => m.id === M2).ocorrido).toBe('z');
+  expect(fake.db.manutencoes.find(m => m.id === M1).qtd).toBe(1);
+  const novo = await mudou.mock.calls[0][0]();
+  expect(novo.S.mt.find(m => m._id === M1).qty).toBe(1);
+  expect(novo.S.mt.find(m => m._id === M2)).toMatchObject({ qty: 6, obs: 'z' });
+  // depois de aplicar, M1 volta a poder ser editada normalmente
+  novo.S.mt.find(m => m._id === M1).qty = 3;
+  store.salvar(novo.S, novo.DATA.eq);
+  await vi.advanceTimersByTimeAsync(700);
+  expect(fake.db.manutencoes.find(m => m.id === M1).qtd).toBe(3);
+});
+
+test('ao reconectar o tempo real, pede para reler tudo', async () => {
+  await abrir();
+  const mudou = vi.fn();
+  store.aoMudar(mudou);
+  fake.reconectar();
+  await vi.advanceTimersByTimeAsync(900);
+  expect(mudou).toHaveBeenCalledTimes(1);
+});
+
+test('ressincronizar (aba voltou a ficar visível) pede para reler tudo', async () => {
+  await abrir();
+  const mudou = vi.fn();
+  store.aoMudar(mudou);
+  store.ressincronizar();
+  await vi.advanceTimersByTimeAsync(900);
+  expect(mudou).toHaveBeenCalledTimes(1);
+  const C = await mudou.mock.calls[0][0]();
+  expect(C.S.mt).toHaveLength(1);
 });

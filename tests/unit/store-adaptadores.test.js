@@ -9,7 +9,7 @@ const R1 = '00000000-0000-4000-8000-0000000000a1', I1 = '00000000-0000-4000-8000
 
 // Estado com os formatos exatos que as telas criam (app/src/legacy/app.js).
 function estado() {
-  const EQ = [{ _id: E1, n: 'Refletor X', p: '8282', t: 'Luz', q: 3 }, { _id: E2, n: 'Cabo', p: '', t: 'Acessório', q: 10, extraCampo: 1 }];
+  const EQ = [{ _id: E2, n: 'Cabo', p: '', t: 'Acessório', q: 10, extraCampo: 1 }, { _id: E1, n: 'Refletor X', p: '8282', t: 'Luz', q: 3 }];   // carregados em ordem alfabética
   const S = {
     spec: { 'Refletor X': { v: '220', w: '600' } },
     mode: { 'Refletor X': 'u' },
@@ -149,4 +149,29 @@ test('histórico antigo da planilha vira DATA.bo e imagens viram EI_PATHS', () =
   expect(C.DATA.bo).toEqual([{ eq: 'A', ent: '2025-06-06', obsE: 'Defeito · saída 2026-09-10' }]);
   expect(C.EI_PATHS).toEqual({ A: 'eq/x.jpg' });
   expect(C.S.ev).toEqual([]);
+});
+
+const vazioT = over => ({ equipamentos: [], kit_itens: [], kits_sem_vinculo: [], unidades: [], reservas: [], reserva_itens: [], manutencoes: [],
+  indisponiveis: [], orcamentos: [], empresa: [], eventos: [], demanda_perdida: [], ...over });
+
+test('manutenção da planilha (sem id do protótipo) ganha id numérico estável e único', () => {
+  const linhas = [{ id: 'a0b1c2d3-0000-4000-8000-000000000001', equipamento: 'A', qtd: 1, status: 'Entrada', entrada: '2026-11-13', extra: {} },
+    { id: 'a0b1c2d3-0000-4000-8000-000000000002', equipamento: 'B', qtd: 1, status: 'Entrada', entrada: '2026-11-13', extra: {} }];
+  const C1 = montarCache(vazioT({ manutencoes: linhas })), C2 = montarCache(vazioT({ manutencoes: linhas }));
+  const ids1 = C1.S.mt.map(m => m.id), ids2 = C2.S.mt.map(m => m.id);
+  expect(ids1.every(n => Number.isSafeInteger(n) && n > 0)).toBe(true);
+  expect(new Set(ids1).size).toBe(2);
+  expect(ids1).toEqual(ids2);
+  expect(C1.S.mt.find(m => m.id == ids1[1]).eq).toBe(linhas.find(l => l.equipamento === C1.S.mt.find(m => m.id == ids1[1]).eq).equipamento);
+});
+
+test('cancelamento da planilha conta na data do cancelamento, não na data da carga', () => {
+  const C = montarCache(vazioT({ demanda_perdida: [{ id: 'd1', equipamento: 'A', qtd: 1, motivo: 'Cancelamento (planilha)', inicio: '2024-03-05', em: '2026-12-02T12:00:00Z', extra: {} }] }));
+  expect(C.S.dem[0].ts).toBe(Date.parse('2024-03-05T12:00:00'));
+});
+
+test('equipamentos em ordem alfabética', () => {
+  const eq = (id, nome) => ({ id, nome, tipo: 'Luz', qtd: 1, modo: 'q', spec: {}, extra: {} });
+  const C = montarCache(vazioT({ equipamentos: [eq('3', 'Zoom'), eq('1', 'Árvore'), eq('2', 'Banco')] }));
+  expect(C.DATA.eq.map(e => e.n)).toEqual(['Árvore', 'Banco', 'Zoom']);
 });

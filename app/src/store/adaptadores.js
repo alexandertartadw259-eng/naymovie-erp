@@ -23,7 +23,7 @@ export function montarCache(T) {
   const S = { res: [], rx: [], ind: [], mt: [], orc: [], spec: {}, mode: {}, units: {}, kitx: {}, kmap: {}, co: {}, ev: [], dem: [] };
   const EI_PATHS = {};
 
-  for (const e of tab('equipamentos')) {
+  for (const e of [...tab('equipamentos')].sort((a, b) => a.nome.localeCompare(b.nome, 'pt'))) {
     DATA.eq.push({ ...(e.extra || {}), _id: e.id, n: e.nome, p: s0(e.patrimonio), t: e.tipo, q: e.qtd });
     if (e.spec && Object.keys(e.spec).length) S.spec[e.nome] = e.spec;
     if (e.modo === 'u') S.mode[e.nome] = 'u';
@@ -69,7 +69,8 @@ export function montarCache(T) {
   }
 
   for (const m of recentes(tab('manutencoes'))) {
-    const o = { ...(m.extra || {}), _id: m.id, eq: m.equipamento, qty: m.qtd, st: m.status, ent: dia(m.entrada), rm: s0(m.rm), obs: s0(m.ocorrido) };
+    // registros da planilha não têm o id numérico do protótipo (as telas usam onclick="mtEdit(id)"): deriva um fixo do uuid
+    const o = { id: parseInt(String(m.id).replace(/-/g, '').slice(-12), 16), ...(m.extra || {}), _id: m.id, eq: m.equipamento, qty: m.qtd, st: m.status, ent: dia(m.entrada), rm: s0(m.rm), obs: s0(m.ocorrido) };
     poe(o, 'unit', m.unidade_id); poe(o, 'bo', m.bo_ref); poe(o, 'lnk', m.ref_linha);
     poe(o, 'd_rep', m.inicio_reparo && dia(m.inicio_reparo)); poe(o, 'd_fim', m.conclusao && dia(m.conclusao));
     poe(o, 'by_in', m.entregou); poe(o, 'rec', m.recebeu); poe(o, 'lib', m.liberou); poe(o, 'serv', m.servico);
@@ -85,7 +86,9 @@ export function montarCache(T) {
   if (c) S.co = { nome: s0(c.nome), end: s0(c.endereco), cnpj: s0(c.cnpj), ie: s0(c.ie), cidade: s0(c.cidade), rodape: s0(c.rodape) };
 
   for (const d of [...tab('demanda_perdida')].sort((a, b) => (ms(a.em) || 0) - (ms(b.em) || 0))) {
-    const o = { ...(d.extra || {}), _id: d.id, ts: ms(d.em), eq: d.equipamento, q: d.qtd };
+    // cancelamentos da planilha valem pela data em que aconteceram, não pela data da carga
+    const ts = d.motivo === 'Cancelamento (planilha)' && d.inicio ? Date.parse(dia(d.inicio) + 'T12:00:00') : ms(d.em);
+    const o = { ...(d.extra || {}), _id: d.id, ts, eq: d.equipamento, q: d.qtd };
     poe(o, 'mot', d.motivo); poe(o, 'job', d.job); poe(o, 'a', d.inicio && dia(d.inicio)); poe(o, 'b', d.fim && dia(d.fim));
     S.dem.push(o);
   }

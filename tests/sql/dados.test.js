@@ -92,3 +92,8 @@ test('tabelas novas estão na publicação supabase_realtime', async () => {
   for (const n of ['equipamentos', 'kit_itens', 'kits_sem_vinculo', 'unidades', 'indisponiveis', 'orcamentos', 'empresa', 'demanda_perdida', 'eventos', 'reservas', 'reserva_itens', 'manutencoes'])
     expect(t).toContain(n);
 });
+
+test('0006 pode ser colado e rodado duas vezes sem erro', async () => {
+  const { readFileSync } = await import('node:fs');
+  await db.exec(readFileSync('supabase/migrations/0006_dados.sql', 'utf8'));
+});

@@ -9,7 +9,7 @@ export function criarFake(tabelas = {}) {
     'orcamentos', 'empresa', 'eventos', 'demanda_perdida']) db[k] = (tabelas[k] || []).map(r => ({ ...r }));
   let relogio = Date.UTC(2026, 11, 3, 12), evId = 1000;
   const carimbo = () => new Date(++relogio).toISOString();
-  const fake = { db, log: [], falhar: null, semLinhas: null, canais: [], arquivos: {} };
+  const fake = { db, log: [], falhar: null, semLinhas: null, atrasoLeitura: 0, canais: [], arquivos: {} };
 
   function query(tabela) {
     const st = { op: 'select', filtros: [], ordem: null, de: 0, ate: Infinity, lim: Infinity, retorna: false, dados: null };
@@ -56,7 +56,10 @@ export function criarFake(tabelas = {}) {
       order(c, o = {}) { st.ordem = [c, o.ascending !== false]; return b; },
       range(de, ate) { st.de = de; st.ate = ate; return b; },
       limit(n) { st.lim = n; return b; },
-      then(ok, ko) { return Promise.resolve().then(exec).then(ok, ko); },
+      then(ok, ko) {
+        const espera = st.op === 'select' && fake.atrasoLeitura ? new Promise(r => setTimeout(r, fake.atrasoLeitura)) : Promise.resolve();
+        return espera.then(exec).then(ok, ko);
+      },
     };
     return b;
   }
@@ -94,11 +97,12 @@ export function criarFake(tabelas = {}) {
       return { data: null, error: { message: 'rpc desconhecida' } };
     },
     channel(nome) {
-      const c = { nome, ouvintes: [], on(tipo, filtro, cb) { c.ouvintes.push({ filtro, cb }); return c; }, subscribe() { c.ativo = true; return c; } };
+      const c = { nome, ouvintes: [], on(tipo, filtro, cb) { c.ouvintes.push({ filtro, cb }); return c; }, subscribe(cb) { c.ativo = true; c.aoStatus = cb; if (cb) cb('SUBSCRIBED'); return c; } };
       fake.canais.push(c);
       return c;
     },
     removeChannel(c) { c.ativo = false; },
+    reconectar() { for (const c of fake.canais) if (c.ativo && c.aoStatus) { c.aoStatus('CHANNEL_ERROR'); c.aoStatus('SUBSCRIBED'); } },
     emitir(tabela, payload) {
       for (const c of fake.canais) if (c.ativo) for (const o of c.ouvintes) if (!o.filtro.table || o.filtro.table === tabela) o.cb({ table: tabela, ...payload });
     },

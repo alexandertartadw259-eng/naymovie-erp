@@ -89,6 +89,13 @@ revoke execute on function public.aplicar_reservas(jsonb), public.salvar_kit(uui
 grant execute on function public.aplicar_reservas(jsonb), public.salvar_kit(uuid, jsonb) to authenticated;
 
 -- ---------- tempo real das tabelas das telas da etapa 4 ----------
-alter publication supabase_realtime add table
-  public.equipamentos, public.kit_itens, public.kits_sem_vinculo, public.unidades, public.indisponiveis,
-  public.orcamentos, public.empresa, public.demanda_perdida, public.eventos;
+-- (só as que ainda não estão: o arquivo pode ser rodado de novo sem erro)
+do $$
+declare t text;
+begin
+  foreach t in array array['equipamentos','kit_itens','kits_sem_vinculo','unidades','indisponiveis','orcamentos','empresa','demanda_perdida','eventos'] loop
+    if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
+      execute format('alter publication supabase_realtime add table public.%I', t);
+    end if;
+  end loop;
+end $$;
