@@ -124,5 +124,6 @@ test('storage: anônimo não lê arquivos, perfil ativo lê', async () => {
 
 test('realtime: tabelas publicadas', async () => {
   const r = await db.query(`select tablename from pg_publication_tables where pubname = 'supabase_realtime' order by tablename`);
-  expect(r.rows.map(x => x.tablename)).toEqual(['bos', 'exp_itens', 'exp_linhas', 'expedicoes', 'manutencoes', 'mensagens', 'pedidos_compra', 'reserva_itens', 'reservas']);
+  expect(r.rows.map(x => x.tablename)).toEqual(['bos', 'demanda_perdida', 'empresa', 'equipamentos', 'eventos', 'exp_itens', 'exp_linhas', 'expedicoes',
+    'indisponiveis', 'kit_itens', 'kits_sem_vinculo', 'manutencoes', 'mensagens', 'orcamentos', 'pedidos_compra', 'reserva_itens', 'reservas', 'unidades']);
 });
