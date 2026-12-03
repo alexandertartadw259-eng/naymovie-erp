@@ -1,0 +1,261 @@
+// Etapa 4: motor de sincronização (carregar, enviar só o que mudou, conflito, falha de rede, tempo real).
+import { test, expect, beforeEach, afterEach, vi } from 'vitest';
+import { criarStore, CHAVES_LOCAIS, CONFLITO } from '../../app/src/store/index.js';
+import { criarFake } from '../fixtures/fake-supabase.js';
+
+const E1 = '00000000-0000-4000-8000-000000000001', R1 = '00000000-0000-4000-8000-0000000000a1';
+const M1 = '00000000-0000-4000-8000-0000000000c1', O1 = '00000000-0000-4000-8000-0000000000d1';
+const V = '2026-12-01T10:00:00.000Z';
+
+function base() {
+  return {
+    equipamentos: [{ id: E1, nome: 'Refletor X', patrimonio: '1', tipo: 'Luz', qtd: 3, modo: 'q', spec: {}, imagem: 'eq/' + E1 + '.jpg', extra: {}, atualizado_em: V }],
+    reservas: [{ id: R1, rm: '1', job: 'Filme', vendedor: 'Ana', carregamento: '2026-12-10', devolucao: '2026-12-12', status: 'RESERVADO', motivo_cancel: null, atualizado_em: V }],
+    reserva_itens: [{ id: 'i1', reserva_id: R1, equipamento: 'Refletor X', qtd: 1, origem: 'PRÓPRIO', fornecedor: null, extra: {} }],
+    manutencoes: [{ id: M1, equipamento: 'Refletor X', qtd: 1, status: 'Entrada', entrada: '2026-12-01', rm: '', ocorrido: 'x', extra: { id: 5 }, atualizado_em: V }],
+    orcamentos: [{ id: O1, numero: 7, revisao: 'A', itens: [], listar_acessorios: false, dados: { id: 'RM-a', ts: 1 }, atualizado_em: V }],
+    empresa: [{ id: 1, nome: 'NMI', endereco: 'Rua', cnpj: '', ie: '', cidade: 'Rio', rodape: '', atualizado_em: V }],
+    eventos: [{ id: 1, tipo: 'geral', equipamento: 'Refletor X', texto: 'antigo', autor_nome: 'Ana', em: V }],
+  };
+}
+
+let fake, store, avisos, status;
+async function abrir(t = base()) {
+  fake = criarFake(t);
+  avisos = []; status = [];
+  store = criarStore({ client: fake, aviso: m => avisos.push(m), status: s => status.push(s) });
+  const C = await store.carregar();
+  fake.log.length = 0;
+  return C;
+}
+const escritas = () => fake.log.filter(l => l.rpc || (l.op && l.op !== 'select'));
+
+beforeEach(() => { vi.useFakeTimers(); });
+afterEach(() => { store?.parar(); vi.useRealTimers(); });
+
+test('carregar lê todas as páginas', async () => {
+  const t = base();
+  t.reserva_itens = Array.from({ length: 2350 }, (_, i) => ({ id: 'i' + String(i).padStart(5, '0'), reserva_id: R1, equipamento: 'Refletor X', qtd: 1, origem: 'PRÓPRIO', extra: {} }));
+  const C = await abrir(t);
+  expect(C.S.res.length).toBe(2350);
+});
+
+test('carregar devolve URLs assinadas das imagens e liga o tempo real', async () => {
+  const C = await abrir();
+  expect(C.EI).toEqual({ 'Refletor X': 'https://x/eq/' + E1 + '.jpg?t' });
+  expect(fake.canais.some(c => c.ativo)).toBe(true);
+  expect(status.at(-1)).toBe('Sincronizado');
+});
+
+test('salvar sem mudanças não chama o servidor', async () => {
+  const C = await abrir();
+  store.salvar(C.S, C.DATA.eq);
+  await vi.advanceTimersByTimeAsync(700);
+  expect(escritas()).toEqual([]);
+  expect(store.pendente()).toBe(false);
+});
+
+test('mudar a quantidade de uma manutenção envia 1 update só daquela linha com eq(atualizado_em, base)', async () => {
+  const C = await abrir();
+  C.S.mt[0].qty = 2;
+  store.salvar(C.S, C.DATA.eq);
+  await vi.advanceTimersByTimeAsync(700);
+  const w = escritas();
+  expect(w).toHaveLength(1);
+  expect(w[0]).toMatchObject({ tabela: 'manutencoes', op: 'update', dados: expect.objectContaining({ qtd: 2 }) });
+  expect(w[0].filtros).toEqual([['eq', 'id', M1], ['eq', 'atualizado_em', V]]);
+  // segunda edição usa a versão nova
+  C.S.mt[0].qty = 3;
+  store.salvar(C.S, C.DATA.eq);
+  await vi.advanceTimersByTimeAsync(700);
+  expect(escritas()[1].filtros[1][2]).not.toBe(V);
+  expect(avisos).toEqual([]);
+});
+
+test('vários salvar seguidos dentro de 600 ms viram um envio só', async () => {
+  const C = await abrir();
+  C.S.mt[0].qty = 2; store.salvar(C.S, C.DATA.eq);
+  await vi.advanceTimersByTimeAsync(200);
+  C.S.mt[0].obs = 'y'; store.salvar(C.S, C.DATA.eq);
+  await vi.advanceTimersByTimeAsync(200);
+  C.S.orc[0].cli = 'Z'; store.salvar(C.S, C.DATA.eq);
+  await vi.advanceTimersByTimeAsync(700);
+  expect(escritas().map(w => w.tabela)).toEqual(['manutencoes', 'orcamentos']);
+});
+
+test('orçamento duplicado vira insert, original intacto', async () => {
+  const C = await abrir();
+  C.S.orc.unshift(JSON.parse(JSON.stringify(C.S.orc[0])));
+  C.S.orc[0].rev = 'B';
+  store.salvar(C.S, C.DATA.eq);
+  await vi.advanceTimersByTimeAsync(700);
+  const w = escritas();
+  expect(w).toHaveLength(1);
+  expect(w[0]).toMatchObject({ tabela: 'orcamentos', op: 'insert' });
+  expect([].concat(w[0].dados)[0]).toMatchObject({ revisao: 'B' });
+  expect([].concat(w[0].dados)[0].id).not.toBe(O1);
+  expect(fake.db.orcamentos.find(o => o.id === O1).revisao).toBe('A');
+});
+
+test('update sem linha devolvida → recarrega e avisa com o texto de conflito', async () => {
+  const C = await abrir();
+  fake.db.manutencoes[0].atualizado_em = '2026-12-02T00:00:00.000Z';   // outro aparelho gravou antes
+  fake.db.manutencoes[0].ocorrido = 'do outro';
+  const mudou = vi.fn();
+  store.aoMudar(mudou);
+  C.S.mt[0].qty = 9;
+  store.salvar(C.S, C.DATA.eq);
+  await vi.advanceTimersByTimeAsync(700);
+  expect(avisos).toEqual([CONFLITO]);
+  expect(CONFLITO).toBe('Alguém alterou isto ao mesmo tempo. Os dados foram atualizados — confira.');
+  expect(mudou).toHaveBeenCalledTimes(1);
+  const novo = await mudou.mock.calls[0][0]();
+  expect(novo.S.mt[0]).toMatchObject({ qty: 1, obs: 'do outro' });
+  // depois de aplicar, não reenvia a mudança perdida
+  fake.log.length = 0;
+  store.salvar(novo.S, novo.DATA.eq);
+  await vi.advanceTimersByTimeAsync(700);
+  expect(escritas()).toEqual([]);
+});
+
+test('conflito na RPC de reservas também recarrega e avisa', async () => {
+  const C = await abrir();
+  fake.falhar = ({ rpc }) => (rpc === 'aplicar_reservas' ? { message: 'conflito', code: 'P0001' } : null);
+  C.S.res[0].q = 2;
+  store.salvar(C.S, C.DATA.eq);
+  await vi.advanceTimersByTimeAsync(700);
+  expect(avisos).toEqual([CONFLITO]);
+});
+
+test('falha de rede mantém pendente, status de falha, e a próxima tentativa envia a mesma mudança', async () => {
+  const C = await abrir();
+  fake.falhar = () => ({ message: 'TypeError: Failed to fetch', code: '' });
+  C.S.mt[0].qty = 4;
+  store.salvar(C.S, C.DATA.eq);
+  await vi.advanceTimersByTimeAsync(700);
+  expect(status.at(-1)).toBe('Falha ao salvar — tentando de novo');
+  expect(store.pendente()).toBe(true);
+  expect(fake.db.manutencoes[0].qtd).toBe(1);
+  fake.falhar = null;
+  await vi.advanceTimersByTimeAsync(15000);
+  expect(fake.db.manutencoes[0].qtd).toBe(4);
+  expect(store.pendente()).toBe(false);
+  expect(status.at(-1)).toBe('Sincronizado');
+});
+
+test('erro de permissão avisa e recarrega, sem tentar de novo para sempre', async () => {
+  const C = await abrir();
+  fake.falhar = ({ tabela }) => (tabela === 'empresa' ? { message: 'permission denied', code: '42501' } : null);
+  C.S.co.nome = 'Outro';
+  store.salvar(C.S, C.DATA.eq);
+  await vi.advanceTimersByTimeAsync(700);
+  expect(avisos).toEqual(['Você não tem permissão para alterar isto.']);
+  expect(store.pendente()).toBe(false);
+});
+
+test('empresa sem linha devolvida no update (RLS: não admin) conta como sem permissão', async () => {
+  const C = await abrir();
+  fake.semLinhas = ({ tabela }) => tabela === 'empresa';
+  C.S.co.nome = 'Outro';
+  store.salvar(C.S, C.DATA.eq);
+  await vi.advanceTimersByTimeAsync(700);
+  expect(avisos).toEqual(['Você não tem permissão para alterar isto.']);
+  expect(store.pendente()).toBe(false);
+});
+
+test('dado inválido recusado pelo banco avisa e descarta a mudança', async () => {
+  const C = await abrir();
+  fake.falhar = ({ tabela }) => (tabela === 'manutencoes' ? { message: 'new row violates check constraint', code: '23514' } : null);
+  C.S.mt[0].qty = 0;
+  store.salvar(C.S, C.DATA.eq);
+  await vi.advanceTimersByTimeAsync(700);
+  expect(avisos[0]).toMatch(/^Não foi possível salvar/);
+  expect(store.pendente()).toBe(false);
+});
+
+test('evento geral novo vira insert em eventos; carregados não são reenviados', async () => {
+  const C = await abrir();
+  C.S.ev.unshift({ ts: Date.now(), eq: 'Refletor X', txt: 'Ficha técnica atualizada', by: 'Ana' });
+  store.salvar(C.S, C.DATA.eq);
+  await vi.advanceTimersByTimeAsync(700);
+  const w = escritas();
+  expect(w).toHaveLength(1);
+  expect(w[0]).toMatchObject({ tabela: 'eventos', op: 'insert' });
+  expect([].concat(w[0].dados).map(d => d.texto)).toEqual(['Ficha técnica atualizada']);
+  expect(C.S.ev[0]._id).toBeTruthy();
+  fake.log.length = 0;
+  store.salvar(C.S, C.DATA.eq);
+  await vi.advanceTimersByTimeAsync(700);
+  expect(escritas()).toEqual([]);
+});
+
+test('reserva nova vai pela RPC e o item recebe a reserva', async () => {
+  const C = await abrir();
+  C.S.res.push({ s: 'RESERVADO', rm: '2', job: 'Novela', v: 'Ana', eq: 'Refletor X', q: 1, c: '2026-12-20', d: '2026-12-21' });
+  store.salvar(C.S, C.DATA.eq);
+  await vi.advanceTimersByTimeAsync(700);
+  const w = escritas();
+  expect(w).toHaveLength(1);
+  expect(w[0].rpc).toBe('aplicar_reservas');
+  expect(C.S.res[1]._rid).toBe(w[0].args.plano.reservas[0].id);
+  expect(fake.db.reservas).toHaveLength(2);
+});
+
+test('kit alterado vai por salvar_kit', async () => {
+  const C = await abrir();
+  C.S.kitx['Refletor X'] = [['Cabo', 1]];
+  store.salvar(C.S, C.DATA.eq);
+  await vi.advanceTimersByTimeAsync(700);
+  expect(escritas()).toEqual([expect.objectContaining({ rpc: 'salvar_kit', args: { eq: E1, pecas: [['Cabo', 1]] } })]);
+});
+
+test('evento Realtime chama aoMudar uma vez (debounce) e aplicar devolve o cache novo', async () => {
+  await abrir();
+  const mudou = vi.fn();
+  store.aoMudar(mudou);
+  fake.db.orcamentos[0].revisao = 'C';
+  fake.emitir('orcamentos', { eventType: 'UPDATE', new: { id: O1, atualizado_em: 'outro' } });
+  fake.emitir('orcamentos', { eventType: 'UPDATE', new: { id: O1, atualizado_em: 'outro2' } });
+  await vi.advanceTimersByTimeAsync(900);
+  expect(mudou).toHaveBeenCalledTimes(1);
+  const C = await mudou.mock.calls[0][0]();
+  expect(C.S.orc[0].rev).toBe('C');
+});
+
+test('eco do tempo real da própria gravação não dispara aoMudar', async () => {
+  const C = await abrir();
+  const mudou = vi.fn();
+  store.aoMudar(mudou);
+  C.S.mt[0].qty = 2;
+  store.salvar(C.S, C.DATA.eq);
+  await vi.advanceTimersByTimeAsync(700);
+  const row = fake.db.manutencoes[0];
+  fake.emitir('manutencoes', { eventType: 'UPDATE', new: { id: M1, atualizado_em: row.atualizado_em } });
+  await vi.advanceTimersByTimeAsync(900);
+  expect(mudou).not.toHaveBeenCalled();
+});
+
+test('enviarImagem grava no Storage e na coluna imagem, sem conflito na próxima edição', async () => {
+  const C = await abrir();
+  const url = await store.enviarImagem('Refletor X', new Blob(['x']));
+  expect(url).toBe('https://x/eq/' + E1 + '.jpg?t');
+  expect(fake.log.some(l => l.upload === 'equipamentos/eq/' + E1 + '.jpg')).toBe(true);
+  C.DATA.eq[0].q = 5;
+  store.salvar(C.S, C.DATA.eq);
+  await vi.advanceTimersByTimeAsync(700);
+  expect(fake.db.equipamentos[0].qtd).toBe(5);
+  expect(avisos).toEqual([]);
+});
+
+test('atualizar envia o pendente antes de reler', async () => {
+  const C = await abrir();
+  C.S.mt[0].qty = 7;
+  store.salvar(C.S, C.DATA.eq);
+  const novo = await store.atualizar(['reservas', 'reserva_itens']);
+  expect(fake.db.manutencoes[0].qtd).toBe(7);
+  expect(novo.S.mt[0].qty).toBe(7);
+});
+
+test('CHAVES_LOCAIS lista o que ainda fica no aparelho', () => {
+  expect(CHAVES_LOCAIS).toEqual(['ex', 'exc', 'bo', 'fk', 'po', 'arch', 'pend', 'lastBackup', 'chk']);
+});
