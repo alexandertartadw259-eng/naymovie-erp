@@ -27,3 +27,18 @@ test('reserva abre prévia completa e o botão Editar reserva abre o formulário
   await expect(d.getByRole('button', { name: 'Salvar alterações' })).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('prévia da reserva tem Gerar RM, que cria a RM com os dados da reserva', async ({ page }) => {
+  const errors = await openAs(page, 'admin');
+  await page.evaluate(async () => {
+    resDlg();
+    Object.assign(RN, { rm: '9912', job: 'Prévia RM', c: '2027-03-01', d: '2027-03-04', s: 'RESERVADO', l: [{ eq: 'SKYPANEL S60-C', q: 2, o: 'PRÓPRIO', fn: '' }] });
+    await resSave();
+  });
+  await go(page, 'res');
+  await page.locator('#v .row.c', { hasText: 'Prévia RM' }).first().click();
+  await page.locator('#dlg').getByRole('button', { name: 'Gerar RM' }).click();
+  const o = await page.evaluate(() => { const o = S.orc[0]; return { num: o.num, job: o.job, ini: o.ini, fim: o.fim, items: o.items } });
+  expect(o).toEqual({ num: 9912, job: 'Prévia RM', ini: '2027-03-01', fim: '2027-03-04', items: [{ q: 2, d: 'SKYPANEL S60-C' }] });
+  expect(errors).toEqual([]);
+});
