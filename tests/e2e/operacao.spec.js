@@ -45,8 +45,10 @@ test('RM ida e volta com falta de acessório', async ({ page }) => {
   await page.locator('#dlg button', { hasText: 'Confirmar' }).click();
   await expect(page.locator('.rmb')).toContainText('Retorno iniciado');
 
-  await page.locator('.li.sub .b-canc').first().click();
+  await page.locator('#v .acb').first().click();                 // acessórios ficam num pop-up
+  await page.locator('#dlg .li.sub .b-canc').first().click();
   await page.locator('#dlg button', { hasText: 'Faltante' }).click();
+  await page.locator('#dlg .accp button', { hasText: 'Fechar' }).click();
   await btn(page, 'Confirmar todos os pendentes').click();
   await btn(page, 'Registrar retorno').click();
   await page.locator('#dlg button', { hasText: 'Registrar' }).click();

@@ -22,6 +22,10 @@ async function novaExpedicao(page) {
   return errors;
 }
 
+// Acessórios ficam num pop-up: abre pelo botão "Acessórios N/M" e fecha pelo "Fechar".
+const abrirAcc = page => page.locator('#v .acb').first().click();
+const fecharAcc = page => page.locator('#dlg .accp button', { hasText: 'Fechar' }).click();
+
 async function obs(page, row, texto) {
   await row.locator('.b-obs').first().click();
   await page.locator('#lo').fill(texto);
@@ -37,15 +41,19 @@ test('fluxo completo com observações acompanhando até o retorno e histórico 
   expect(await fase(page)).toBe('SEPARACAO');
   const principal = page.locator('#v .li:not(.sub)').first();
   await obs(page, principal, 'arranhão na lateral');
-  await page.locator('#v .li.sub .b-canc').first().click();
+  await abrirAcc(page);
+  await page.locator('#dlg .li.sub .b-canc').first().click();
   await page.locator('#dlg button', { hasText: 'Cancelado pelo cliente' }).click();
+  await fecharAcc(page);
   await btn(page, 'Confirmar todos os pendentes').click();
   await btn(page, 'Confirmar separação').click();
   expect(await fase(page)).toBe('CONFERINDO_SAIDA');
 
   // 2. Saída: começa pendente, mas o cancelado da separação já vem pronto e a observação aparece.
   await expect(card(page).locator('h3')).toContainText('Conferência de saída');
-  await expect(page.locator('#v .li.sub.canc').first()).toBeVisible();
+  await abrirAcc(page);
+  await expect(page.locator('#dlg .li.sub.canc').first()).toBeVisible();
+  await fecharAcc(page);
   await expect(page.locator('#v .li:not(.sub)').first()).toContainText('Separação');
   await expect(page.locator('#v .li:not(.sub)').first()).toContainText('arranhão na lateral');
   const pend = await page.evaluate(() => countPend(EX(cx), 's'));
@@ -128,7 +136,9 @@ test('quantidade mudada na separação: saída avança e o retorno espera a quan
   await qtd(page, principal, 1);
   const accName = await page.evaluate(() => kitOf(EX(cx).items[0].eq)[0][0]);
   const accPrev = await page.evaluate(() => kitOf(EX(cx).items[0].eq)[0][1]); // por unidade
-  await qtd(page, page.locator('#v .li.sub').first(), 0);
+  await abrirAcc(page);
+  await qtd(page, page.locator('#dlg .li.sub').first(), 0);
+  await fecharAcc(page);
   await btn(page, 'Confirmar todos os pendentes').click();
   await btn(page, 'Confirmar separação').click();
   await btn(page, 'Confirmar todos os pendentes').click();
@@ -143,7 +153,9 @@ test('quantidade mudada na separação: saída avança e o retorno espera a quan
   await page.locator('#pd').fill('RG 2');
   await page.locator('#dlg button', { hasText: 'Confirmar' }).click();
   // O acessório saiu com 0: o retorno espera 0 dele.
-  await expect(page.locator('#v .li.sub').first()).toContainText('0× ' + accName);
+  await abrirAcc(page);
+  await expect(page.locator('#dlg .li.sub').first()).toContainText('0× ' + accName);
+  await fecharAcc(page);
   await btn(page, 'Confirmar todos os pendentes').click();
   await btn(page, 'Registrar retorno').click();
   await page.locator('#dlg button', { hasText: 'Registrar' }).click();

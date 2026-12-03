@@ -259,14 +259,21 @@ async function abrirExpedicao(page) {
 }
 const itin = page => page.locator('#v .card.itc');
 
-test('itinerário: botão de recolher esconde o conteúdo e a escolha fica gravada', async ({ page }) => {
+test('itinerário: começa recolhido; expandir e recolher ficam gravados', async ({ page }) => {
   await abrirExpedicao(page);
+  await expect(itin(page).locator('.itl')).toHaveCount(0);          // fechado por padrão (2026-12-03)
+  await itin(page).getByRole('button', { name: 'Expandir' }).click();
+  await expect(itin(page).locator('.itl')).toBeVisible();
+  await page.reload();
+  await page.waitForFunction(() => { try { return !!(S && S.ex && S.ex.length); } catch (e) { return false; } });
+  await page.evaluate(() => { cx = S.ex.find(e => e.rm == '99002').id; view = 'exd'; render(); });
   await expect(itin(page).locator('.itl')).toBeVisible();
   await itin(page).getByRole('button', { name: 'Recolher' }).click();
   await expect(itin(page).locator('.itl')).toBeHidden();
   await expect(itin(page).getByRole('button', { name: 'Expandir' })).toHaveAttribute('aria-expanded', 'false');
   await expect(itin(page).locator('.its')).toContainText('Nosso transporte');
   await page.reload();
+  await page.waitForFunction(() => { try { return !!(S && S.ex && S.ex.length); } catch (e) { return false; } });
   await page.evaluate(() => { cx = S.ex.find(e => e.rm == '99002').id; view = 'exd'; render(); });
   await expect(itin(page).locator('.itl')).toBeHidden();
   await itin(page).getByRole('button', { name: 'Expandir' }).click();
@@ -275,6 +282,7 @@ test('itinerário: botão de recolher esconde o conteúdo e a escolha fica grava
 
 test('itinerário: transporte do cliente dispensa o rastreamento detalhado', async ({ page }) => {
   await abrirExpedicao(page);
+  await itin(page).getByRole('button', { name: 'Expandir' }).click();
   const nosso = itin(page).getByRole('radio', { name: 'Nosso transporte' });
   const cli = itin(page).getByRole('radio', { name: 'Transporte do cliente' });
   await expect(nosso).toBeChecked();
