@@ -38,6 +38,8 @@ test('janela do item organiza resposta, conta, uso no período e hoje', async ({
   await expect(d.locator('.avuso .avl', { hasText: 'Teste PRÉ-RESERVA' })).toHaveCount(0);
 
   await expect(d.locator('.avhoje .avl', { hasText: 'No estoque' })).toHaveCount(1);
-  await expect(d.getByRole('button', { name: 'Reservar 1 para Fulano' })).toBeVisible();
+  await d.getByRole('button', { name: 'Pré-reservar 1 para Fulano' }).click();
+  await expect(d).toBeHidden();
+  expect(await page.evaluate(() => S.res.filter(r => r.job == 'Fulano').map(r => r.s + ' ' + r.q))).toEqual(['PRÉ-RESERVA 1']);
   expect(errors).toEqual([]);
 });

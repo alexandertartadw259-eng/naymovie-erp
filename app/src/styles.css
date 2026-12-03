@@ -262,3 +262,9 @@ body.col aside{scrollbar-width:none}body.col aside::-webkit-scrollbar{display:no
 .avd,.avs{color:var(--mut);font-size:13px}
 .avpre{margin-top:8px}.avh{font-size:12px;font-weight:700;color:var(--mut);margin:4px 0}
 @media (max-width:600px){.avl{grid-template-columns:1fr auto}.avd{grid-column:1}.avs{text-align:right}}
+/* Prévia da reserva */
+.rvg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:12px}
+.rvg div{background:var(--bg);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:2px}
+.rvg span{font-size:12px;color:var(--mut)}.rvg b{font-size:15px}
+.rvk{padding:0 0 6px 12px}.rvk summary{cursor:pointer}
+@media (max-width:600px){.rvg{grid-template-columns:1fr 1fr}}
