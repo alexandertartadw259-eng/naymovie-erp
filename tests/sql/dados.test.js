@@ -13,7 +13,7 @@ beforeAll(async () => {
   db = await newDb();
   loc = await mkUser(db, { setor: 'Locação', login: 'loc' });
   bloq = await mkUser(db, { setor: 'Locação', login: 'bloq', ativo: false });
-  eqId = (await db.query(`insert into equipamentos(nome, qtd) values ('Refletor X', 3) returning id`)).rows[0].id;
+  eqId = (await db.query(`insert into equipamentos(nome, qtd) values ('Refletor X', 1000) returning id`)).rows[0].id;
 });
 
 async function criar() {
