@@ -287,3 +287,18 @@ body.col aside{scrollbar-width:none}body.col aside::-webkit-scrollbar{display:no
 /* vendas simultâneas: item travado no formulário da reserva */
 .rtrav{margin-top:6px;padding:8px 10px;border-radius:10px;background:var(--bads);color:var(--bad);font-size:13px;font-weight:600;border:1px solid color-mix(in srgb,var(--bad) 35%,transparent)}
 #rfSave.trv{opacity:.55}
+/* vendas simultâneas: quem está online e alerta de mesmo equipamento */
+.tbon{display:flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:var(--oks);color:var(--ok);font-size:12px;font-weight:600;max-width:340px;white-space:nowrap;overflow:hidden}
+.tbon .onl{overflow:hidden;text-overflow:ellipsis}.tbon .onn{display:none}
+.ondot{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 25%,transparent)}
+@media (max-width:760px){.tbon .onl{display:none}.tbon .onn{display:inline;color:var(--ok)}}
+#presAl{position:fixed;right:16px;bottom:16px;z-index:60;display:flex;flex-direction:column;gap:8px;max-width:min(380px,calc(100vw - 32px));pointer-events:none}
+.pal{pointer-events:auto;display:flex;align-items:flex-start;gap:10px;padding:10px 10px 10px 12px;border-radius:14px;background:var(--wrs);color:var(--wr);border:1px solid color-mix(in srgb,var(--wr) 40%,transparent);box-shadow:var(--sh2);font-size:13px;animation:palIn .25s ease-out}
+.pal.bad{background:var(--bads);color:var(--bad);border-color:color-mix(in srgb,var(--bad) 40%,transparent)}
+.pal .pt{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}.pal .pt span{color:var(--ink);opacity:.85}
+.pal .ib{flex:none;width:28px;height:28px;color:inherit}
+.pdot{width:10px;height:10px;margin-top:4px;border-radius:50%;background:currentColor;flex:none;animation:palPulse 1.4s ease-in-out infinite}
+@keyframes palPulse{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,currentColor 55%,transparent)}50%{box-shadow:0 0 0 7px transparent}}
+@keyframes palIn{from{transform:translateY(8px);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.pdot,.pal{animation:none}}
+.pres-row{margin-top:4px;font-size:12px;font-weight:600;color:var(--wr)}
