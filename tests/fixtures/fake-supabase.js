@@ -29,6 +29,11 @@ export function criarFake(tabelas = {}) {
         rows.push(...novos);
         return { data: st.retorna ? novos.map(r => ({ ...r })) : null, error: null };
       }
+      if (st.op === 'insert' && tabela === 'fotos') {
+        const novos = [].concat(st.dados).map(r => ({ ...r, id: 'f' + (++evId), em: carimbo(), por_nome: fake.nome }));
+        rows.push(...novos);
+        return { data: st.retorna ? novos.map(r => ({ ...r })) : null, error: null };
+      }
       if (st.op === 'insert') {
         const novos = [].concat(st.dados).map(r => ({ ...r, ...(tabela === 'eventos' ? { id: ++evId, em: r.em || carimbo() } : {}),
           ...(VERSIONADAS.includes(tabela) ? { atualizado_em: carimbo(), criado_em: carimbo() } : {}) }));
@@ -124,7 +129,13 @@ export function criarFake(tabelas = {}) {
     storage: {
       from(bucket) {
         return {
-          async upload(path, blob) { fake.log.push({ upload: bucket + '/' + path }); fake.arquivos[bucket + '/' + path] = blob; return { data: { path }, error: null }; },
+          async upload(path, blob) {
+            fake.log.push({ upload: bucket + '/' + path });
+            const err = fake.falhar && fake.falhar({ upload: bucket + '/' + path });
+            if (err) return { data: null, error: err };
+            fake.arquivos[bucket + '/' + path] = blob; return { data: { path }, error: null };
+          },
+          async remove(paths) { fake.log.push({ remove: bucket, paths }); for (const p of paths) delete fake.arquivos[bucket + '/' + p]; return { data: [], error: null }; },
           async createSignedUrl(path) { return { data: { signedUrl: 'https://x/' + path + '?t' }, error: null }; },
           async createSignedUrls(paths) { return { data: paths.map(path => ({ path, signedUrl: 'https://x/' + path + '?t', error: null })), error: null }; },
         };
