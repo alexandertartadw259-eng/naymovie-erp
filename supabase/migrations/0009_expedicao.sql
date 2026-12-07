@@ -56,23 +56,16 @@ drop trigger if exists checklist_marcas_carimbo on public.checklist_marcas;
 create trigger checklist_marcas_carimbo before insert or update on public.checklist_marcas
   for each row execute function public.tg_carimbo();
 
--- ---------- expedição: a fase anda uma de cada vez ----------
+-- ---------- expedição: a fase só anda para frente ----------
+-- Pode pular fases num envio só (aparelho que ficou sem internet e avançou mais de uma vez); voltar, nunca.
+-- Duas pessoas avançando ao mesmo tempo é barrado pela versão (atualizado_em), no aparelho.
 create or replace function public.tg_exp_fase() returns trigger
   language plpgsql as $$
-declare ok boolean;
+declare ordem text[] := array['SEPARACAO','CONFERINDO_SAIDA','EM_CAMPO','CONFERINDO_RETORNO','ENCERRADA'];
 begin
-  if auth.uid() is null then return new; end if;     -- carga/servidor
-  if tg_op = 'INSERT' then
-    ok := new.fase in ('SEPARACAO', 'EM_CAMPO');
-    if not ok then
-      raise exception 'Mudança de fase não permitida: (nova) → %', new.fase using errcode = '42501';
-    end if;
-    return new;
-  end if;
+  if auth.uid() is null or tg_op = 'INSERT' then return new; end if;   -- carga/servidor, ou expedição nova
   if new.fase is not distinct from old.fase then return new; end if;
-  ok := (old.fase, new.fase) in (('SEPARACAO', 'CONFERINDO_SAIDA'), ('CONFERINDO_SAIDA', 'EM_CAMPO'),
-                                 ('EM_CAMPO', 'CONFERINDO_RETORNO'), ('CONFERINDO_RETORNO', 'ENCERRADA'));
-  if not ok then
+  if array_position(ordem, new.fase) < array_position(ordem, old.fase) then
     raise exception 'Mudança de fase não permitida: % → %', old.fase, new.fase using errcode = '42501';
   end if;
   return new;

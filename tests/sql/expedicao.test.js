@@ -42,7 +42,7 @@ test('Locação não grava expedição, item, linha nem retorno', async () => {
   await fails(asUser(db, loc, tx => q(tx, `insert into retornos(expedicao_id) values ($1)`, [id])));
 });
 
-test('fase anda uma de cada vez', async () => {
+test('fase só anda para frente (pode pular fases num envio só, como depois de ficar sem internet)', async () => {
   const id = await novaExp('EXP-F');
   for (const f of ['CONFERINDO_SAIDA', 'EM_CAMPO', 'CONFERINDO_RETORNO', 'ENCERRADA']) {
     await commitAs(db, exp, tx => q(tx, `update expedicoes set fase = $2 where id = $1`, [id, f]));
@@ -50,9 +50,10 @@ test('fase anda uma de cada vez', async () => {
   expect((await um(db.query(`select fase from expedicoes where id = $1`, [id]))).fase).toBe('ENCERRADA');
   expect(await fails(asUser(db, exp, tx => q(tx, `update expedicoes set fase = 'EM_CAMPO' where id = $1`, [id])))).toMatch(/fase não permitida/);
   const id2 = await novaExp('EXP-F2');
-  expect(await fails(asUser(db, exp, tx => q(tx, `update expedicoes set fase = 'EM_CAMPO' where id = $1`, [id2])))).toMatch(/fase não permitida/);
-  expect(await fails(asUser(db, exp, tx => q(tx, `insert into expedicoes(codigo, rm, job, fase) values ('EXP-F3','1','J','CONFERINDO_SAIDA')`)))).toMatch(/fase não permitida/);
-  await asUser(db, exp, tx => q(tx, `insert into expedicoes(codigo, rm, job, fase) values ('EXP-F4','1','J','EM_CAMPO')`));
+  await asUser(db, exp, tx => q(tx, `update expedicoes set fase = 'EM_CAMPO' where id = $1`, [id2]));            // pulou a conferência de saída
+  await commitAs(db, exp, tx => q(tx, `update expedicoes set fase = 'CONFERINDO_SAIDA' where id = $1`, [id2]));
+  expect(await fails(asUser(db, exp, tx => q(tx, `update expedicoes set fase = 'SEPARACAO' where id = $1`, [id2])))).toMatch(/fase não permitida/);
+  await asUser(db, exp, tx => q(tx, `insert into expedicoes(codigo, rm, job, fase) values ('EXP-F3','1','J','CONFERINDO_RETORNO')`));  // criada e avançada sem internet
   await asUser(db, exp, tx => q(tx, `update expedicoes set job = 'outro' where id = $1`, [id]));   // sem mudar fase: livre
 });
 
