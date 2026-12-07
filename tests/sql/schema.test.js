@@ -1,7 +1,7 @@
 import { test, expect, beforeAll } from 'vitest';
 import { newDb, fails } from './harness.js';
 
-const TABELAS = ['arquivamentos', 'bos', 'demanda_perdida', 'empresa', 'equipamentos', 'eventos', 'exp_itens', 'exp_linhas', 'expedicoes',
+const TABELAS = ['arquivamentos', 'bos', 'checklist_marcas', 'demanda_perdida', 'empresa', 'equipamentos', 'eventos', 'exp_itens', 'exp_linhas', 'expedicoes',
   'faltas_conhecidas', 'fotos', 'indisponiveis', 'kit_itens', 'kits_sem_vinculo', 'manutencoes', 'mensagens', 'orcamentos', 'pedidos_compra',
   'perfis', 'reserva_itens', 'reservas', 'retornos', 'unidades'];
 
