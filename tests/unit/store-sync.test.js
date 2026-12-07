@@ -273,7 +273,7 @@ test('atualizar envia o pendente antes de reler', async () => {
 });
 
 test('CHAVES_LOCAIS lista o que ainda fica no aparelho', () => {
-  expect(CHAVES_LOCAIS).toEqual(['ex', 'exc', 'bo', 'fk', 'arch', 'pend', 'lastBackup', 'chk']);   // compras saiu na etapa 5
+  expect(CHAVES_LOCAIS).toEqual(['pend']);   // etapa 6: só o backup gerado e ainda não confirmado
 });
 
 // ---------- correções da revisão final ----------
@@ -431,4 +431,100 @@ test('depois da recusa de estoque, a releitura libera um novo envio', async () =
 test('descarregar() sem nada pendente devolve lista vazia', async () => {
   await abrir();
   expect(await store.descarregar()).toEqual([]);
+});
+
+// ---------- etapa 6: expedição ----------
+const X1 = '00000000-0000-4000-8000-0000000000e1', IT1 = '00000000-0000-4000-8000-0000000000f1', IT2 = '00000000-0000-4000-8000-0000000000f2';
+function comExpedicao() {
+  return { ...base(),
+    expedicoes: [{ id: X1, codigo: 'EXP-1', rm: '1', job: 'Filme', cliente: 'Ana', saida_prevista: '2026-12-10', retorno_previsto: '2026-12-12', fase: 'SEPARACAO',
+      itinerario: {}, extra: {}, criado_em: V, atualizado_em: V }],
+    exp_itens: [
+      { id: IT1, expedicao_id: X1, codigo: '101', equipamento: 'Refletor X', qtd: 1, unidade_id: null, estado_saida: null, estado_retorno: null, obs_saida: null, obs_retorno: null, retorno_feito: false, bo_feito: false, ordem: 0, extra: {} },
+      { id: IT2, expedicao_id: X1, codigo: '102', equipamento: 'Cabo', qtd: 2, unidade_id: null, estado_saida: null, estado_retorno: null, obs_saida: null, obs_retorno: null, retorno_feito: false, bo_feito: false, ordem: 1, extra: {} },
+    ],
+    exp_linhas: [],
+  };
+}
+
+test('nova expedição grava expedição, itens e linhas, nessa ordem', async () => {
+  const C = await abrir();
+  C.S.ex.unshift({ id: 'EXP-2', rm: '2', job: 'B', cli: '', sp: '2026-12-10', rp: '2026-12-11', phase: 'SEPARACAO', log: [{ ts: 1, by: 'Rui', t: 'Expedição iniciada' }], rets: [],
+    items: [{ id: 201, eq: 'Refletor X', qty: 1, es: '', er: '', os_o: '', or_o: '', cf: { p: { st: 'conf', by: 'Rui', ts: 2 } } }] });
+  store.salvar(C.S, C.DATA.eq);
+  await vi.advanceTimersByTimeAsync(700);
+  const ins = escritas().filter(l => l.op === 'insert').map(l => l.tabela);
+  expect(ins).toEqual(['expedicoes', 'exp_itens', 'exp_linhas', 'eventos']);
+  expect(fake.db.exp_linhas[0]).toMatchObject({ idx: 'm', fase: 'p', status: 'conf' });
+  expect(avisos).toEqual([]);
+});
+
+test('duas pessoas conferem linhas diferentes da mesma RM: nenhuma recusa', async () => {
+  const C1 = await abrir(comExpedicao());
+  const s1 = store, a1 = avisos;
+  const s2 = criarStore({ client: fake, aviso: m => a1.push(m) });
+  const C2 = await s2.carregar();
+  C1.S.ex[0].items[0].cf = { p: { st: 'conf', by: 'Rui', ts: 1 } };
+  C2.S.ex[0].items[1].cf = { p: { st: 'qtd', q0: 2, q: 1, by: 'Lia', ts: 2 } };
+  s1.salvar(C1.S, C1.DATA.eq); s2.salvar(C2.S, C2.DATA.eq);
+  await vi.advanceTimersByTimeAsync(700);
+  await s1.descarregar(); await s2.descarregar();
+  s2.parar();
+  expect(a1).toEqual([]);
+  expect(fake.db.exp_linhas.map(l => [l.exp_item_id, l.status]).sort()).toEqual([[IT1, 'conf'], [IT2, 'qtd']]);
+});
+
+test('trocar a decisão de uma linha faz update, não insert; desmarcar apaga', async () => {
+  const C = await abrir(comExpedicao());
+  const t = C.S.ex[0].items[0];
+  t.cf = { p: { st: 'conf', by: 'Rui', ts: 1 } };
+  store.salvar(C.S, C.DATA.eq);
+  await vi.advanceTimersByTimeAsync(700);
+  fake.log.length = 0;
+  t.cf = { p: { st: 'qtd', q0: 1, q: 0, by: 'Rui', ts: 3 } };
+  store.salvar(C.S, C.DATA.eq);
+  await vi.advanceTimersByTimeAsync(700);
+  expect(escritas().map(l => [l.tabela, l.op])).toEqual([['exp_linhas', 'update']]);
+  expect(fake.db.exp_linhas).toHaveLength(1);
+  expect(fake.db.exp_linhas[0].status).toBe('qtd');
+  fake.log.length = 0;
+  delete t.cf.p;
+  store.salvar(C.S, C.DATA.eq);
+  await vi.advanceTimersByTimeAsync(700);
+  expect(escritas().map(l => [l.tabela, l.op])).toEqual([['exp_linhas', 'delete']]);
+  expect(fake.db.exp_linhas).toHaveLength(0);
+});
+
+test('avançar a fase com versão velha avisa CONFLITO e a tela recebe a fase do servidor', async () => {
+  const C = await abrir(comExpedicao());
+  const mudou = vi.fn();
+  store.aoMudar(mudou);
+  Object.assign(fake.db.expedicoes[0], { fase: 'CONFERINDO_SAIDA', atualizado_em: '2026-12-02T00:00:00.000Z' });   // outro aparelho avançou
+  C.S.ex[0].phase = 'CONFERINDO_SAIDA';
+  C.S.ex[0].log.push({ ts: 9, by: 'Rui', t: 'Fase avançada' });
+  store.salvar(C.S, C.DATA.eq);
+  await vi.advanceTimersByTimeAsync(700);
+  expect(avisos).toEqual([CONFLITO]);
+  const novo = await mudou.mock.calls[0][0]();
+  expect(novo.S.ex[0].phase).toBe('CONFERINDO_SAIDA');
+});
+
+test('arquivar (tirar a expedição de S.ex) apaga a expedição', async () => {
+  const C = await abrir(comExpedicao());
+  C.S.ex = [];
+  store.salvar(C.S, C.DATA.eq);
+  await vi.advanceTimersByTimeAsync(700);
+  expect(escritas().find(l => l.tabela === 'expedicoes')).toMatchObject({ op: 'delete', filtros: [['in', 'id', [X1]]] });
+  expect(fake.db.expedicoes).toEqual([]);
+});
+
+test('BO e checklist novos são gravados; BO tem versão', async () => {
+  const C = await abrir(comExpedicao());
+  C.S.bo.unshift({ id: 'BO-1', eq: 'Cabo', unit: '', rm: '1', qty: 1, desc: 'quebrou', st: 'Aberto', ts: 5, by: 'Rui', dev: false, exid: 'EXP-1', hist: [{ ts: 5, st: 'Aberto', by: 'Rui' }] });
+  C.S.chk['Diário2026-12-07'] = { 0: true };
+  store.salvar(C.S, C.DATA.eq);
+  await vi.advanceTimersByTimeAsync(700);
+  expect(fake.db.bos[0]).toMatchObject({ codigo: 'BO-1', expedicao_id: X1, atualizado_em: expect.any(String) });
+  expect(fake.db.checklist_marcas).toEqual([{ id: 'Diário2026-12-07|0', chave: 'Diário2026-12-07', idx: 0, feito: true }]);
+  expect(avisos).toEqual([]);
 });

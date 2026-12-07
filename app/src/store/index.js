@@ -12,9 +12,12 @@ const INVALIDO = 'Não foi possível salvar: dado inválido. As informações fo
 const TXT = { ok: 'Sincronizado', salvando: 'Salvando…', falha: 'Falha ao salvar — tentando de novo', carregando: 'Carregando dados…' };
 
 const TABELAS = ['equipamentos', 'kit_itens', 'kits_sem_vinculo', 'unidades', 'reservas', 'reserva_itens', 'manutencoes', 'indisponiveis',
-  'orcamentos', 'empresa', 'eventos', 'demanda_perdida', 'pedidos_compra'];
-const VERSIONADAS = ['equipamentos', 'unidades', 'manutencoes', 'orcamentos', 'empresa', 'reservas', 'pedidos_compra'];
-const PLANAS = ['equipamentos', 'unidades', 'manutencoes', 'indisponiveis', 'orcamentos', 'demanda_perdida', 'pedidos_compra'];
+  'orcamentos', 'empresa', 'eventos', 'demanda_perdida', 'pedidos_compra',
+  'expedicoes', 'exp_itens', 'exp_linhas', 'retornos', 'bos', 'faltas_conhecidas', 'arquivamentos', 'checklist_marcas'];
+const EXP = ['expedicoes', 'exp_itens', 'exp_linhas', 'retornos', 'bos'];          // pais antes dos filhos (chaves estrangeiras)
+const EXP_FIM = ['faltas_conhecidas', 'arquivamentos', 'checklist_marcas'];
+const VERSIONADAS = ['equipamentos', 'unidades', 'manutencoes', 'orcamentos', 'empresa', 'reservas', 'pedidos_compra', 'expedicoes', 'bos'];
+const PLANAS = ['equipamentos', 'unidades', 'manutencoes', 'indisponiveis', 'orcamentos', 'demanda_perdida', 'pedidos_compra', ...EXP, ...EXP_FIM];
 const PAGINA = 1000;
 const IMG_SEG = 86400;
 
@@ -244,10 +247,12 @@ export function criarStore({ client, aviso = () => {}, status = () => {}, espera
     await enviarPlana('unidades', L.unidades, R);
     await enviarKits(L, R);
     await enviarReservas(S, R);
+    for (const t of EXP) await enviarPlana(t, L[t], R);
     for (const t of ['manutencoes', 'indisponiveis', 'orcamentos']) await enviarPlana(t, L[t], R);
     await enviarEmpresa(L, R);
     await enviarPlana('demanda_perdida', L.demanda_perdida, R);
-  await enviarPlana('pedidos_compra', L.pedidos_compra, R);
+    await enviarPlana('pedidos_compra', L.pedidos_compra, R);
+    for (const t of EXP_FIM) await enviarPlana(t, L[t], R);
     await enviarEventos(L, R);
     return R;
   }
