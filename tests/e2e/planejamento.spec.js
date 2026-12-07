@@ -53,6 +53,41 @@ test('PDF da RM baixa com o nome do documento', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+// Texto que o PDF desenha: abre os blocos comprimidos e lê os textos em hexadecimal (fonte padrão = Latin-1).
+async function textoPdf(path) {
+  const { readFileSync } = await import('node:fs'), { inflateSync } = await import('node:zlib');
+  const buf = readFileSync(path), raw = buf.toString('latin1'), out = [];
+  for (const m of raw.matchAll(/stream\r?\n/g)) {
+    const ini = m.index + m[0].length, fim = raw.indexOf('endstream', ini);
+    let s; try { s = inflateSync(buf.subarray(ini, fim)).toString('latin1'); } catch { continue; }
+    for (const h of s.matchAll(/<([0-9A-Fa-f]+)> Tj/g)) out.push(Buffer.from(h[1], 'hex').toString('latin1'));
+  }
+  return out;
+}
+
+test('PDF da RM traz o resumo das análises depois das observações', async ({ page }) => {
+  const errors = await openAs(page, 'admin');
+  await page.evaluate(() => {
+    S.ex.unshift({ id: 'EXP-T', rm: '124', job: 'J', phase: 'CONFERINDO_SAIDA', log: [], rets: [],
+      items: [{ id: 1, eq: 'SKYPANEL S60-C', qty: 2, cf: { p: { st: 'canc', m: 'Faltante', by: 'Ana', ts: Date.now() } } }] });
+    S.bo.unshift({ id: 'BO-T', eq: 'SKYPANEL S60-C', rm: '124', desc: 'lente riscada', st: 'Aberto', ts: Date.now(), hist: [] });
+    orcNew(); orcSet('num', '124'); orcSet('cli', 'Cliente Teste'); orcSet('obs', 'Entregar na portaria'); orcItem(0, 'd', 'SKYPANEL S60-C');
+  });
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Baixar PDF' }).click()]);
+  const txt = await textoPdf(await dl.path());
+  const i = txt.indexOf('Observações:');
+  expect(i).toBeGreaterThan(-1);
+  const depois = txt.slice(i);
+  expect(depois.indexOf('Entregar na portaria')).toBeLessThan(depois.indexOf('ANÁLISES DO SISTEMA'));
+  expect(depois).toContain('Fase atual: Conferência de saída');
+  expect(depois.some(l => l.startsWith('CONFERÊNCIA DE SEPARAÇÃO: concluída · 1 de 1 linhas analisadas · por Ana'))).toBe(true);
+  expect(depois).toContain('  - Cancelado: SKYPANEL S60-C (Faltante)');
+  expect(depois).toContain('CONFERÊNCIA DE RETORNO: não iniciada');
+  expect(depois).toContain('OCORRÊNCIAS (BO): 1 (1 aberta)');
+  expect(depois).toContain('  - SKYPANEL S60-C: lente riscada · Aberto');
+  expect(errors).toEqual([]);
+});
+
 test('busca de equipamentos tolera erro de digitação', async ({ page }) => {
   await openAs(page, 'admin');
   await go(page, 'eq');
