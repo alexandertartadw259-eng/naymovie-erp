@@ -1,6 +1,8 @@
 // Conversão entre o estado das telas (formato do protótipo: S, EQ, DATA) e as linhas das tabelas do Supabase.
 // Funções puras: nada aqui fala com a rede. Campos do protótipo sem coluna própria vão para `extra`/`dados` e voltam iguais.
 
+import { montarExp, extrairExp } from './adaptadores-exp.js';
+
 const uuid = () => globalThis.crypto.randomUUID();
 const iso = ms => new Date(ms).toISOString();
 const ms = t => (t == null ? undefined : Date.parse(t));
@@ -44,7 +46,7 @@ export function montarCache(T) {
   const hist = new Map();
   for (const e of evs) {
     if (e.tipo === 'geral') { if (S.ev.length < 400) S.ev.push({ _id: e.id, ts: ms(e.em), eq: e.equipamento, txt: e.texto, by: e.autor_nome }); }
-    else if (e.tipo === 'unidade' || e.tipo === 'manutencao' || e.tipo === 'compra') {
+    else if (['unidade', 'manutencao', 'compra', 'bo', 'expedicao', 'exp_cancelada'].includes(e.tipo)) {
       const k = e.tipo + '|' + e.ref_id;
       if (!hist.has(k)) hist.set(k, []);
       hist.get(k).push({ ...(e.dados || { ts: ms(e.em), txt: e.texto, by: e.autor_nome }), _id: e.id });
@@ -101,6 +103,7 @@ export function montarCache(T) {
     S.dem.push(o);
   }
 
+  Object.assign(S, montarExp(T, hist));
   return { DATA, S, EI_PATHS };
 }
 
@@ -179,6 +182,8 @@ export function extrairLinhas(S, EQ) {
   ids(S.dem || [], vistos);
   for (const d of S.dem || []) L.demanda_perdida.set(d._id, { id: d._id, equipamento: d.eq, qtd: d.q || 1, motivo: nul(d.mot), job: nul(d.job),
     inicio: dt(d.a), fim: dt(d.b), extra: sem(d, ['ts', 'eq', 'q', 'mot', 'job', 'a', 'b']) });
+
+  extrairExp(S, L, novo, lista => ids(lista, vistos));
 
   for (const e of S.ev || []) novo(e, { tipo: 'geral', equipamento: e.eq ?? null, texto: e.txt || '', autor_nome: e.by ?? null });
 
