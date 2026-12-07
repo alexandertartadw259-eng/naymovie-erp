@@ -74,7 +74,15 @@ test('where("ex","==",id).get() devolve as fotos daquela RM, buscando no servido
   await abrir([linha(1), linha(2, { ref_id: 'EXP-2' }), linha(3)]);
   const s = await fotos.where('ex', '==', 'EXP-1').get();
   expect(s.docs.map(d => d.id).sort()).toEqual(['f1', 'f3']);
-  expect(s.docs[0].data()).toMatchObject({ ex: 'EXP-1', d: expect.stringMatching(/^https:/) });
+  // o backup trimestral grava estas fotos num arquivo e depois as apaga: a imagem vai junto, não só o link (que expira)
+  expect(s.docs[0].data()).toMatchObject({ ex: 'EXP-1', d: expect.stringMatching(/^data:image\/jpeg;base64,/) });
+  expect(fake.log.filter(l => l.download).length).toBe(2);
+});
+
+test('foto que não baixa no backup: avisa e a busca falha (o arquivamento não segue sem a imagem)', async () => {
+  await abrir([linha(1)]);
+  fake.falhar = ({ download }) => (download ? { message: 'Failed to fetch' } : null);
+  await expect(fotos.where('ex', '==', 'EXP-1').get()).rejects.toBeTruthy();
 });
 
 test('doc(id).delete() apaga a linha e o arquivo do Storage', async () => {

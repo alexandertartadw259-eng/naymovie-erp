@@ -31,6 +31,8 @@ async function boot() {
     });
     const { criarChat } = await import('./store/chat.js');
     st.chat = criarChat({ client: st.auth.client, aviso: m => globalThis.say?.(m) });
+    const { criarFotos } = await import('./store/fotos.js');
+    st.fotos = criarFotos({ client: st.auth.client, aviso: m => globalThis.say?.(m) });
   } else {
     try {
       loadCatalog(await loadDevData());

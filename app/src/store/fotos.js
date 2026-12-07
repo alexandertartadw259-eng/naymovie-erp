@@ -82,12 +82,29 @@ export function criarFotos({ client, aviso = () => {}, seg = 604800 }) {
     }
   }
 
+  async function dataUrl(caminho) {
+    const { data, error } = await bucket().download(caminho);
+    if (error) throw error;
+    const b = new Uint8Array(await data.arrayBuffer());
+    let bin = '';
+    for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode(...b.subarray(i, i + 0x8000));
+    return 'data:image/jpeg;base64,' + btoa(bin);
+  }
+
+  // Usado pelo backup trimestral, que grava as fotos num arquivo e depois as apaga: devolve a imagem dentro de `d`
+  // (não o link, que expira). Se alguma não baixar, falha inteira.
   function where(campo, _op, valor) {
     return {
       async get() {
         const { data, error } = await client.from('fotos').select('*').eq('ref_id', String(valor));
         if (error) throw error;
-        return { docs: (await assinar(data)).map(f => ({ id: f._id, data: () => f })) };
+        const docs = [];
+        for (const r of data) {
+          caminhos.set(r.id, r.caminho);
+          const f = fotoDe(r, await dataUrl(r.caminho));
+          docs.push({ id: f._id, data: () => f });
+        }
+        return { docs };
       },
     };
   }

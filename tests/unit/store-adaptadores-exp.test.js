@@ -143,3 +143,10 @@ test('expedição sem log, rets e itinerário ganha listas vazias e sem it', () 
   const C = montarCache(servidor(L));
   expect(C.S.ex[0]).toEqual({ ...x, _id: expect.any(String), log: [], rets: [] });
 });
+
+test('no modo Supabase as listas de checklist do protótipo vêm no DATA.chk', () => {
+  const C = montarCache({});
+  expect(Object.keys(C.DATA.chk)).toEqual(['Diário', 'Semanal', 'Mensal']);
+  expect(C.DATA.chk['Diário'][0]).toBe('Abrir planilha');
+  expect(C.DATA.chk['Mensal']).toHaveLength(8);
+});

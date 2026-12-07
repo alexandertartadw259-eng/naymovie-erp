@@ -2,6 +2,7 @@
 // Funções puras: nada aqui fala com a rede. Campos do protótipo sem coluna própria vão para `extra`/`dados` e voltam iguais.
 
 import { montarExp, extrairExp } from './adaptadores-exp.js';
+import { CHECKLISTS } from '../domain/checklists.js';
 
 const uuid = () => globalThis.crypto.randomUUID();
 const iso = ms => new Date(ms).toISOString();
@@ -21,7 +22,7 @@ function poe(o, k, v) { if (v !== null && v !== undefined) o[k] = v; }
 export function montarCache(T) {
   const tab = n => T[n] || [];
   const nomeEq = new Map(tab('equipamentos').map(e => [e.id, e.nome]));
-  const DATA = { eq: [], spec: {}, kit: {}, unm: {}, bo: [], ppl: [], chk: {}, res: [], ind: [], mt: [], canc: [], ex: [] };
+  const DATA = { eq: [], spec: {}, kit: {}, unm: {}, bo: [], ppl: [], chk: structuredClone(CHECKLISTS), res: [], ind: [], mt: [], canc: [], ex: [] };
   const S = { res: [], rx: [], ind: [], mt: [], orc: [], spec: {}, mode: {}, units: {}, kitx: {}, kmap: {}, co: {}, ev: [], dem: [], po: [] };
   const EI_PATHS = {};
 

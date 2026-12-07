@@ -135,6 +135,12 @@ export function criarFake(tabelas = {}) {
             if (err) return { data: null, error: err };
             fake.arquivos[bucket + '/' + path] = blob; return { data: { path }, error: null };
           },
+          async download(path) {
+            fake.log.push({ download: bucket + '/' + path });
+            const err = fake.falhar && fake.falhar({ download: bucket + '/' + path });
+            if (err) return { data: null, error: err };
+            return { data: fake.arquivos[bucket + '/' + path] || new Blob([new Uint8Array([255, 216, 255])], { type: 'image/jpeg' }), error: null };
+          },
           async remove(paths) { fake.log.push({ remove: bucket, paths }); for (const p of paths) delete fake.arquivos[bucket + '/' + p]; return { data: [], error: null }; },
           async createSignedUrl(path) { return { data: { signedUrl: 'https://x/' + path + '?t' }, error: null }; },
           async createSignedUrls(paths) { return { data: paths.map(path => ({ path, signedUrl: 'https://x/' + path + '?t', error: null })), error: null }; },

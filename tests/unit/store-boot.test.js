@@ -55,3 +55,16 @@ test('etapa 5: compras do cache substituem as compras antigas guardadas no apare
   aplicarCache(C);
   expect(st.S.po.map(p => p.id)).toEqual(['PO-1']);
 });
+
+test('etapa 6: expedição, BO, faltas, arquivamentos e checklists do servidor substituem os do aparelho; o backup pendente fica', async () => {
+  const { montarCache } = await import('../../app/src/store/adaptadores.js');
+  loadCatalog(catalogoVazio());
+  st.S = { ex: [{ id: 'EXP-velha' }], exc: [{ rm: 'x' }], bo: [{ id: 'BO-velho' }], fk: [{ id: 'FK-velha' }], arch: [{ id: 'A' }], chk: { k: { 0: true } },
+    lastBackup: 5, pend: { ids: ['EXP-velha'], ts: 1 } };
+  const C = montarCache({ expedicoes: [{ id: 'u1', codigo: 'EXP-1', rm: '1', job: 'J', fase: 'SEPARACAO', itinerario: {}, extra: {} }] });
+  aplicarCache({ ...C, EI: {} });
+  expect(st.S.ex.map(x => x.id)).toEqual(['EXP-1']);
+  expect(st.S).toMatchObject({ exc: [], bo: [], fk: [], arch: [], chk: {}, pend: { ids: ['EXP-velha'], ts: 1 } });
+  expect(st.S.lastBackup).toBeUndefined();
+  expect(Object.keys(st.DATA.chk)).toEqual(['Diário', 'Semanal', 'Mensal']);
+});
