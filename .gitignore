@@ -6,3 +6,5 @@ scripts/import/out/
 test-results/
 playwright-report/
 .superpowers/
+
+planilha/
