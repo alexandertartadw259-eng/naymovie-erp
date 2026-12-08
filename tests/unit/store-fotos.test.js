@@ -110,3 +110,28 @@ test('ao reconectar, recarrega (foto perdida aparece)', async () => {
   await vi.advanceTimersByTimeAsync(0);
   expect(mudou.at(-1).map(f => f._id)).toEqual(['f2', 'f1']);
 });
+
+// ---------- triagem de BO: anexos de frente (foto ou PDF) ----------
+const PDF = 'data:application/pdf;base64,JVBERi0xLjQK';
+
+test('anexo PDF de frente: sobe como .pdf, tipo application/pdf, contexto bf', async () => {
+  await abrir();
+  await fotos.add({ ex: 'F1', item: null, kind: 'bf', d: PDF, by: 'Ana', ts: 1, nome: 'nota.pdf' });
+  const up = fake.log.find(l => l.upload);
+  expect(up.upload).toMatch(/^fotos\/bf\/F1\/[0-9a-f-]{36}\.pdf$/);
+  expect(fake.arquivos[up.upload].type).toBe('application/pdf');
+  expect(fake.db.fotos[0]).toMatchObject({ contexto: 'bf', ref_id: 'F1', tipo: 'bf' });
+});
+
+test('backup de um PDF devolve data:application/pdf', async () => {
+  await abrir();
+  await fotos.add({ ex: 'F2', item: null, kind: 'bf', d: PDF, by: 'Ana', ts: 1 });
+  const { docs } = await fotos.where('ex', '==', 'F2').get();
+  expect(docs[0].data().d).toMatch(/^data:application\/pdf;base64,/);
+});
+
+test('foto de frente (JPEG) continua .jpg', async () => {
+  await abrir();
+  await fotos.add({ ex: 'F3', item: null, kind: 'bf', d: JPEG, by: 'Ana', ts: 1 });
+  expect(fake.log.find(l => l.upload).upload).toMatch(/^fotos\/bf\/F3\/[0-9a-f-]{36}\.jpg$/);
+});

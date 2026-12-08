@@ -110,3 +110,19 @@ test('erro de senha do servidor chega em português', async () => {
   const a = mk(); await a.entrar('maria', 'certa1');
   await expect(a.trocarSenha(null, 'nova1234', 'maria')).rejects.toThrow('A senha é curta demais');
 });
+
+test('pessoas(): perfis ativos com nome e setor, pela função do banco', async () => {
+  const rpc = client.rpc;
+  client.rpc = async nome => (nome === 'pessoas_ativas' ? { data: [{ id: 'u3', nome: 'Rui', setor: 'Compras' }], error: null } : rpc(nome));
+  expect(await mk().pessoas()).toEqual([{ id: 'u3', nome: 'Rui', setor: 'Compras' }]);
+  client.rpc = async () => ({ data: null, error: { message: 'x' } });
+  expect(await mk().pessoas()).toEqual([]);
+});
+
+test('pessoas() no modo de teste: perfis ativos da lista local', async () => {
+  const { createDevAuth } = await import('../../app/src/auth-dev.js');
+  const mem = new Map(), store = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: k => mem.delete(k) };
+  const L = await createDevAuth(store).pessoas();
+  expect(L).toContainEqual({ id: 'dev-compras', nome: 'Compras Teste', setor: 'Compras' });
+  expect(L.every(p => p.id && p.nome && p.setor)).toBe(true);
+});

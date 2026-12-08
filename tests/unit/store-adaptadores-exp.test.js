@@ -5,7 +5,7 @@ import { uuidDe } from '../../app/src/store/adaptadores-exp.js';
 
 const clone = x => JSON.parse(JSON.stringify(x));
 const T0 = Date.UTC(2026, 11, 7, 12);
-const TABS = ['expedicoes', 'exp_itens', 'exp_linhas', 'retornos', 'bos', 'faltas_conhecidas', 'arquivamentos', 'checklist_marcas'];
+const TABS = ['expedicoes', 'exp_itens', 'exp_linhas', 'retornos', 'bos', 'bo_frentes', 'faltas_conhecidas', 'arquivamentos', 'checklist_marcas'];
 
 // Formatos exatos que as telas criam (app/src/legacy/app.js: exFromRes/mk, putL, retRegister, remBO, fkAdd, exCancGo, bkConfirm, chkSet).
 function estado() {
@@ -149,4 +149,61 @@ test('no modo Supabase as listas de checklist do protótipo vêm no DATA.chk', (
   expect(Object.keys(C.DATA.chk)).toEqual(['Diário', 'Semanal', 'Mensal']);
   expect(C.DATA.chk['Diário'][0]).toBe('Abrir planilha');
   expect(C.DATA.chk['Mensal']).toHaveLength(8);
+});
+
+// ---------- triagem de BO: frentes, parecer, liberação ----------
+function comFrentes() {
+  const { S, EQ } = estado();
+  const b = S.bo[0];
+  delete b.rem;
+  Object.assign(b, { parecer: 'Acionar garantia', lib: T0 + 50, libBy: 'Gestor',
+    fr: [
+      { _id: '11111111-1111-4111-8111-111111111111', tipo: 'Manutenção', setor: 'Manutenção', st: 'Aberta', mt: '22222222-2222-4222-8222-222222222222', ts: T0 + 12,
+        hist: [{ ts: T0 + 13, by: 'Lia', t: 'Chegou na bancada' }, { ts: T0 + 12, by: 'Gestor', t: 'Frente criada' }] },
+      { _id: '33333333-3333-4333-8333-333333333333', tipo: 'Cobrar do cliente', setor: 'Financeiro', pessoa: 'p-1', st: 'Em andamento', valor: 150.5, ts: T0 + 14, hist: [] },
+    ] });
+  S.mt = [{ id: 1, _id: '22222222-2222-4222-8222-222222222222', eq: 'Refletor X', qty: 1, st: 'Entrada', ent: '2026-12-08', rm: '6604', obs: 'x', bo: b.id }];
+  return { S, EQ };
+}
+
+test('frentes do BO vão para bo_frentes, com histórico em eventos, e voltam iguais', () => {
+  const { S, EQ } = comFrentes();
+  const L = extrairLinhas(S, EQ);
+  const b = S.bo[0];
+  expect(L.bo_frentes.size).toBe(2);
+  expect(L.bo_frentes.get(b.fr[0]._id)).toMatchObject({ bo_id: b._id, tipo: 'Manutenção', setor: 'Manutenção', status: 'Aberta',
+    manutencao_id: S.mt[0]._id, pedido_id: null, pessoa: null, titulo: null, valor: null, extra: { ts: T0 + 12 } });
+  expect(L.bo_frentes.get(b.fr[1]._id)).toMatchObject({ pessoa: 'p-1', valor: 150.5, status: 'Em andamento' });
+  expect(L.eventos.filter(e => e.linha.tipo === 'bo_frente').map(e => e.linha.texto)).toEqual(['Frente: Frente criada', 'Frente: Chegou na bancada']);
+  expect(L.bos.get(b._id)).toMatchObject({ parecer: 'Acionar garantia', liberado_em: new Date(T0 + 50).toISOString(), extra: { libBy: 'Gestor' } });
+  const C = montarCache(servidor(L));
+  expect(C.S.bo).toEqual(S.bo);
+});
+
+test('BO sem frentes nem parecer não ganha campos novos', () => {
+  const { S, EQ } = estado();
+  const C = montarCache(servidor(extrairLinhas(S, EQ)));
+  expect(C.S.bo[0]).not.toHaveProperty('fr');
+  expect(C.S.bo[0]).not.toHaveProperty('lib');
+  expect(C.S.bo[0]).not.toHaveProperty('parecer');
+});
+
+test('BO fechado traz motivo e data de fechamento; quem fechou e liberou não é enviado', () => {
+  const { S, EQ } = estado();
+  Object.assign(S.bo[0], { st: 'Fechado', motivo: 'Item apareceu' });
+  const L = extrairLinhas(S, EQ);
+  const r = L.bos.get(S.bo[0]._id);
+  expect(r).toMatchObject({ status: 'Fechado', motivo_fechamento: 'Item apareceu' });
+  for (const k of ['fechado_por', 'fechado_em', 'liberado_por']) expect(r).not.toHaveProperty(k);
+  const T = servidor(L);
+  T.bos[0].fechado_em = new Date(T0 + 60).toISOString();
+  expect(montarCache(T).S.bo[0]).toMatchObject({ motivo: 'Item apareceu', fechado: T0 + 60 });
+});
+
+test('manutenção de BO grava bo_id do BO pelo código', () => {
+  const { S, EQ } = comFrentes();
+  const L = extrairLinhas(S, EQ);
+  expect(L.manutencoes.get(S.mt[0]._id)).toMatchObject({ bo_ref: S.bo[0].id, bo_id: S.bo[0]._id });
+  S.mt[0].bo = 'BO-inexistente';
+  expect(extrairLinhas(S, EQ).manutencoes.get(S.mt[0]._id).bo_id).toBeNull();
 });

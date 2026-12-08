@@ -47,7 +47,7 @@ export function montarCache(T) {
   const hist = new Map();
   for (const e of evs) {
     if (e.tipo === 'geral') { if (S.ev.length < 400) S.ev.push({ _id: e.id, ts: ms(e.em), eq: e.equipamento, txt: e.texto, by: e.autor_nome }); }
-    else if (['unidade', 'manutencao', 'compra', 'bo', 'expedicao', 'exp_cancelada'].includes(e.tipo)) {
+    else if (['unidade', 'manutencao', 'compra', 'bo', 'bo_frente', 'expedicao', 'exp_cancelada'].includes(e.tipo)) {
       const k = e.tipo + '|' + e.ref_id;
       if (!hist.has(k)) hist.set(k, []);
       hist.get(k).push({ ...(e.dados || { ts: ms(e.em), txt: e.texto, by: e.autor_nome }), _id: e.id });

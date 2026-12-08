@@ -205,3 +205,15 @@ test('bo_frentes no tempo real', async () => {
 test('migração roda duas vezes', async () => {
   await db.exec(readFileSync('supabase/migrations/0010_triagem_bo.sql', 'utf8'));
 });
+
+test('BO liberado: outro setor edita a descrição reenviando liberado_em em milissegundos', async () => {
+  const b = await novoBO();
+  await commitAs(db, ges, tx => q(tx, `update bos set liberado_em = now() where id = $1`, [b.id]));
+  const lib = (await um(db.query(`select liberado_em, to_char(liberado_em at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') ms from bos where id = $1`, [b.id])));
+  await db.query(`update bos set liberado_em = date_trunc('second', liberado_em) + interval '123456 microseconds' where id = $1`, [b.id]);
+  const antes = (await um(db.query(`select liberado_em, to_char(liberado_em at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') ms from bos where id = $1`, [b.id])));
+  const r = await asUser(db, loc, tx => q(tx, `update bos set descricao = 'nova', liberado_em = $2 where id = $1 returning liberado_em, liberado_por`, [b.id, antes.ms]));
+  expect(r.rows[0].liberado_em).toEqual(antes.liberado_em);
+  expect(r.rows[0].liberado_por).toBe(ges);
+  expect(lib).toBeTruthy();
+});

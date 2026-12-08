@@ -30,7 +30,8 @@ const CAMPOS_EX = ['id', 'rm', 'job', 'cli', 'sp', 'rp', 'phase', 'ret_by', 'ret
 const CAMPOS_IT = ['id', 'eq', 'qty', 'unit', 'es', 'er', 'os_o', 'or_o', 'retDone', 'boDone', 'cf', 'ac'];
 const CAMPOS_LN = ['st', 'q0', 'q', 'm', 'o'];
 const CAMPOS_RET = ['id', 'trouxe', 'recebeu', 'early', 'final', 'lines'];
-const CAMPOS_BO = ['id', 'eq', 'unit', 'pat', 'rm', 'qty', 'desc', 'st', 'rem', 'dev', 'hist'];
+const CAMPOS_BO = ['id', 'eq', 'unit', 'pat', 'rm', 'qty', 'desc', 'st', 'rem', 'dev', 'hist', 'fr', 'parecer', 'motivo', 'lib', 'fechado'];
+const CAMPOS_FR = ['tipo', 'titulo', 'setor', 'pessoa', 'st', 'valor', 'mt', 'po', 'hist'];
 const CAMPOS_FK = ['id', 'eq', 'idx', 'name', 'q', 'rm', 'open'];
 const CAMPOS_ARQ = ['file', 'rms', 'by'];
 
@@ -69,11 +70,22 @@ export function montarExp(T, hist) {
     return x;
   });
 
+  const frentes = porPai(tab('bo_frentes'), 'bo_id');
+  const frente = f => {
+    const o = { ...(f.extra || {}), _id: f.id, tipo: f.tipo, setor: f.setor, st: f.status };
+    poe(o, 'titulo', f.titulo); poe(o, 'pessoa', f.pessoa); poe(o, 'valor', f.valor == null ? null : Number(f.valor));
+    poe(o, 'mt', f.manutencao_id); poe(o, 'po', f.pedido_id);
+    o.hist = hist.get('bo_frente|' + f.id) || [];
+    return o;
+  };
   const bo = [...tab('bos')].sort((a, b) => tsDe(b) - tsDe(a)).map(b => {
     const o = { ...(b.extra || {}), _id: b.id, id: b.codigo, eq: b.equipamento, unit: s0(b.unidade_id), rm: s0(b.rm), qty: b.qtd, desc: s0(b.descricao),
       st: b.status, dev: !!b.pecas_devolvidas, hist: hist.get('bo|' + b.id) || [] };
     poe(o, 'pat', b.patrimonio);
     if (b.lembrete) o.rem = true;
+    poe(o, 'parecer', b.parecer); poe(o, 'motivo', b.motivo_fechamento); poe(o, 'lib', ms(b.liberado_em)); poe(o, 'fechado', ms(b.fechado_em));
+    const F = frentes.get(b.id);
+    if (F) o.fr = [...F].sort((x, y) => tsDe(x) - tsDe(y)).map(frente);
     return o;
   });
 
@@ -93,7 +105,7 @@ export function montarExp(T, hist) {
 // ---------------- telas → tabelas ----------------
 // L: objeto de extrairLinhas; novo(obj, linha): registra evento ainda não gravado; ids(lista): garante _id único.
 export function extrairExp(S, L, novo, ids) {
-  for (const t of ['expedicoes', 'exp_itens', 'exp_linhas', 'retornos', 'bos', 'faltas_conhecidas', 'arquivamentos', 'checklist_marcas']) L[t] = new Map();
+  for (const t of ['expedicoes', 'exp_itens', 'exp_linhas', 'retornos', 'bos', 'bo_frentes', 'faltas_conhecidas', 'arquivamentos', 'checklist_marcas']) L[t] = new Map();
   const exDe = new Map(), retDe = new Map();
 
   ids(S.ex || []);
@@ -133,9 +145,19 @@ export function extrairExp(S, L, novo, ids) {
   for (const b of S.bo || []) {
     L.bos.set(b._id, { id: b._id, codigo: b.id, equipamento: b.eq, unidade_id: nul(b.unit), patrimonio: nul(b.pat), rm: nul(b.rm),
       expedicao_id: exDe.get(b.exid) ?? null, qtd: b.qty || 1, descricao: nul(b.desc), status: b.st, lembrete: !!b.rem, pecas_devolvidas: !!b.dev,
+      parecer: nul(b.parecer), motivo_fechamento: nul(b.motivo), liberado_em: b.lib ? new Date(b.lib).toISOString() : null,
       extra: sem(b, CAMPOS_BO) });
     for (const h of [...(b.hist || [])].reverse()) novo(h, { tipo: 'bo', ref_id: b._id, equipamento: b.eq, texto: 'BO: ' + (h.st || ''), dados: sem(h, []) });
+    ids(b.fr || []);
+    for (const f of b.fr || []) {
+      L.bo_frentes.set(f._id, { id: f._id, bo_id: b._id, tipo: f.tipo, titulo: nul(f.titulo), setor: f.setor, pessoa: nul(f.pessoa), status: f.st || 'Aberta',
+        valor: f.valor == null || f.valor === '' ? null : Number(f.valor), manutencao_id: nul(f.mt), pedido_id: nul(f.po), extra: sem(f, CAMPOS_FR) });
+      for (const h of [...(f.hist || [])].reverse()) novo(h, { tipo: 'bo_frente', ref_id: f._id, equipamento: b.eq, texto: 'Frente: ' + (h.t || h.st || ''), dados: sem(h, []) });
+    }
   }
+  // manutenção ligada a BO: bo_id pelo código do BO (o banco usa para o estoque e para conferir a frente)
+  const boDe = new Map((S.bo || []).map(b => [b.id, b._id]));
+  if (L.manutencoes) for (const r of L.manutencoes.values()) r.bo_id = r.bo_ref ? boDe.get(r.bo_ref) ?? null : null;
 
   ids(S.fk || []);
   for (const f of S.fk || []) L.faltas_conhecidas.set(f._id, { id: f._id, codigo: f.id, equipamento: f.eq, idx: String(f.idx), peca: f.name, qtd: f.q || 1,

@@ -115,6 +115,7 @@ create or replace function public.tg_bo_regras() returns trigger
   language plpgsql security definer set search_path = public as $$
 declare
   ges boolean := public.sou_gestao();
+  lib_mudou boolean;
 begin
   if auth.uid() is null then return new; end if;                -- servidor
   if tg_op = 'INSERT' then
@@ -126,14 +127,17 @@ begin
     return new;
   end if;
 
-  if not ges and (new.parecer, new.motivo_fechamento, new.status, new.liberado_em)
-                 is distinct from (old.parecer, old.motivo_fechamento, old.status, old.liberado_em) then
+  -- o aparelho devolve liberado_em em milissegundos: só conta como mudança liberar ou desfazer a liberação
+  lib_mudou := (new.liberado_em is null) <> (old.liberado_em is null);
+  if not lib_mudou then new.liberado_em := old.liberado_em; end if;
+  if not ges and (lib_mudou or (new.parecer, new.motivo_fechamento, new.status)
+                 is distinct from (old.parecer, old.motivo_fechamento, old.status)) then
     raise exception 'Só a Gestão muda parecer, liberação ou situação do BO' using errcode = '42501';
   end if;
 
   -- quem e quando: sempre do servidor
   new.fechado_em := old.fechado_em; new.fechado_por := old.fechado_por; new.liberado_por := old.liberado_por;
-  if new.liberado_em is distinct from old.liberado_em then
+  if lib_mudou then
     new.liberado_por := case when new.liberado_em is null then null else auth.uid() end;
     if new.liberado_em is not null then new.liberado_em := now(); end if;
   end if;

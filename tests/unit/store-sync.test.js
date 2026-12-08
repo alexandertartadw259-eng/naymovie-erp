@@ -528,3 +528,42 @@ test('BO e checklist novos são gravados; BO tem versão', async () => {
   expect(fake.db.checklist_marcas).toEqual([{ id: 'Diário2026-12-07|0', chave: 'Diário2026-12-07', idx: 0, feito: true }]);
   expect(avisos).toEqual([]);
 });
+
+// ---------- triagem de BO ----------
+const B1 = '00000000-0000-4000-8000-0000000000b1', F1 = '00000000-0000-4000-8000-0000000000f1';
+function comBO() {
+  const t = base();
+  t.bos = [{ id: B1, codigo: 'BO-1', equipamento: 'Refletor X', qtd: 1, status: 'Aberto', lembrete: false, pecas_devolvidas: false, extra: { ts: 1 }, atualizado_em: V, criado_em: V }];
+  return t;
+}
+
+test('frente de Manutenção nova: manutenção é enviada antes da frente', async () => {
+  const C = await abrir(comBO());
+  const b = C.S.bo[0], mid = '00000000-0000-4000-8000-0000000000c9';
+  C.S.mt.unshift({ id: 9, _id: mid, eq: 'Refletor X', qty: 1, st: 'Entrada', ent: '2026-12-08', rm: '', obs: 'x', bo: 'BO-1' });
+  b.fr = [{ _id: F1, tipo: 'Manutenção', setor: 'Manutenção', st: 'Aberta', mt: mid, hist: [{ ts: 2, by: 'Gestor', t: 'Frente criada' }] }];
+  store.salvar(C.S, C.DATA.eq);
+  await vi.advanceTimersByTimeAsync(700);
+  const ins = escritas().filter(l => l.op === 'insert').map(l => l.tabela);
+  expect(ins.indexOf('manutencoes')).toBeGreaterThanOrEqual(0);
+  expect(ins.indexOf('manutencoes')).toBeLessThan(ins.indexOf('bo_frentes'));
+  const fr = escritas().find(l => l.tabela === 'bo_frentes').dados[0];
+  expect(fr).toMatchObject({ id: F1, bo_id: B1, manutencao_id: mid, status: 'Aberta' });
+  expect(escritas().find(l => l.tabela === 'manutencoes').dados[0]).toMatchObject({ bo_id: B1, bo_ref: 'BO-1' });
+  expect(escritas().filter(l => l.tabela === 'bos')).toEqual([]);
+  expect(avisos).toEqual([]);
+});
+
+test('mudar só a situação da frente envia um update versionado da frente e nenhum do BO', async () => {
+  const t = comBO();
+  t.bo_frentes = [{ id: F1, bo_id: B1, tipo: 'Garantia', setor: 'Compras', status: 'Aberta', titulo: null, pessoa: null, valor: null, manutencao_id: null, pedido_id: null,
+    extra: {}, atualizado_em: V, criado_em: V }];
+  const C = await abrir(t);
+  C.S.bo[0].fr[0].st = 'Em andamento';
+  store.salvar(C.S, C.DATA.eq);
+  await vi.advanceTimersByTimeAsync(700);
+  const w = escritas().filter(l => l.tabela !== 'eventos');
+  expect(w).toHaveLength(1);
+  expect(w[0]).toMatchObject({ tabela: 'bo_frentes', op: 'update', dados: expect.objectContaining({ status: 'Em andamento' }) });
+  expect(w[0].filtros).toEqual([['eq', 'id', F1], ['eq', 'atualizado_em', V]]);
+});

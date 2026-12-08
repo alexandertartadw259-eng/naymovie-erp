@@ -1,4 +1,4 @@
-// Fotos no Supabase: arquivo JPEG no bucket privado `fotos` + uma linha na tabela `fotos`.
+// Fotos no Supabase: arquivo JPEG (ou PDF, anexo de frente de BO) no bucket privado `fotos` + uma linha na tabela `fotos`.
 // As telas continuam usando a lista P do protótipo ({ex, item, kind, d, by, ts}, mais nova primeiro), com `d` = URL assinada.
 // A interface imita a coleção de fotos do protótipo (PDB): add(o), where('ex','==',id).get(), doc(id).delete().
 // Quem enviou (por, por_nome) e quando (em) vêm do servidor.
@@ -7,7 +7,7 @@ const FALHA = 'Falha ao enviar foto';
 const BUCKET = 'fotos';
 
 export function linhaDe(o, caminho) {
-  return { contexto: ['bo', 'po', 'mt'].includes(o.kind) ? o.kind : 'exp', ref_id: String(o.ex), item_ref: o.item == null ? null : String(o.item),
+  return { contexto: ['bo', 'po', 'mt', 'bf'].includes(o.kind) ? o.kind : 'exp', ref_id: String(o.ex), item_ref: o.item == null ? null : String(o.item),
     tipo: o.kind, caminho };
 }
 
@@ -67,10 +67,12 @@ export function criarFotos({ client, aviso = () => {}, seg = 604800 }) {
   async function add(o) {
     try {
       const blob = await (await fetch(o.d)).blob();
-      const jpeg = blob.type === 'image/jpeg' ? blob : new Blob([blob], { type: 'image/jpeg' });
+      const pdf = /^data:application\/pdf/.test(o.d) || blob.type === 'application/pdf';   // anexo de frente (nota, laudo, orçamento)
+      const tipo = pdf ? 'application/pdf' : 'image/jpeg';
+      const arq = blob.type === tipo ? blob : new Blob([blob], { type: tipo });
       const base = linhaDe(o, '');
-      const caminho = base.contexto + '/' + base.ref_id + '/' + globalThis.crypto.randomUUID() + '.jpg';
-      const up = await bucket().upload(caminho, jpeg, { contentType: 'image/jpeg' });
+      const caminho = base.contexto + '/' + base.ref_id + '/' + globalThis.crypto.randomUUID() + (pdf ? '.pdf' : '.jpg');
+      const up = await bucket().upload(caminho, arq, { contentType: tipo });
       if (up.error) throw up.error;
       const { data, error } = await client.from('fotos').insert(linhaDe(o, caminho)).select('*');
       if (error) throw error;
@@ -88,7 +90,7 @@ export function criarFotos({ client, aviso = () => {}, seg = 604800 }) {
     const b = new Uint8Array(await data.arrayBuffer());
     let bin = '';
     for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode(...b.subarray(i, i + 0x8000));
-    return 'data:image/jpeg;base64,' + btoa(bin);
+    return 'data:' + (/\.pdf$/.test(caminho) ? 'application/pdf' : 'image/jpeg') + ';base64,' + btoa(bin);
   }
 
   // Usado pelo backup trimestral, que grava as fotos num arquivo e depois as apaga: devolve a imagem dentro de `d`

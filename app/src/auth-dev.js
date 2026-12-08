@@ -35,6 +35,7 @@ export function createDevAuth(store = globalThis.localStorage) {
       const L = lista(), x = L.find(y => y.u === login); if (x) { x.must = false; gravar(L); }
     },
     async usuarios() { return lista().map(x => ({ ...x })); },
+    async pessoas() { return lista().filter(x => x.on).map(x => ({ id: x.id, nome: x.n, setor: x.f })); },
     async salvarUsuario(x) {
       const L = lista(), u = String(x.u).trim().toLowerCase();
       if (!/^[a-z0-9._-]{2,40}$/.test(u)) throw new Error('Login inválido: use letras minúsculas, números, ponto, hífen ou sublinhado (2 a 40).');

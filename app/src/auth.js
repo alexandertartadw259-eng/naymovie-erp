@@ -1,6 +1,6 @@
 // Login do app. Uma API só, usada pelas telas:
 //   iniciar() → U|null · entrar(login, senha) → U · sair() · trocarSenha(atual|null, nova, login)
-//   usuarios() → [{id,u,n,f,admin,on,must,tabs}] · salvarUsuario(x) · excluirUsuario(id) · aoSair(cb)
+//   usuarios() → [{id,u,n,f,admin,on,must,tabs}] · salvarUsuario(x) · excluirUsuario(id) · pessoas() → [{id,nome,setor}] · aoSair(cb)
 // U = { id, u: login, n: nome, f: setor, admin, tabs: abas liberadas (null = todas), must: trocar senha }.
 // No navegador só entram a URL do projeto e a chave pública; o resto passa pela Edge Function admin-users.
 
@@ -78,6 +78,8 @@ export function createSupabaseAuth({ client, url, key, fetch = globalThis.fetch.
       if (r.error) throw new Error('Senha trocada, mas não consegui registrar. Tente de novo.');
     },
     async usuarios() { return (await admin({ acao: 'listar' })).usuarios.map(paraLista); },
+    // perfis ativos (nome e setor) para escolher o responsável de uma frente de BO; sem rede, lista vazia
+    async pessoas() { const { data, error } = await client.rpc('pessoas_ativas'); return error ? [] : (data || []).map(p => ({ id: p.id, nome: p.nome, setor: p.setor })); },
     async salvarUsuario(x) {
       const body = { acao: x.id ? 'editar' : 'criar' };
       if (x.id) body.id = x.id;

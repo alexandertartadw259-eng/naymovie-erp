@@ -13,10 +13,10 @@ const TXT = { ok: 'Sincronizado', salvando: 'Salvando…', falha: 'Falha ao salv
 
 const TABELAS = ['equipamentos', 'kit_itens', 'kits_sem_vinculo', 'unidades', 'reservas', 'reserva_itens', 'manutencoes', 'indisponiveis',
   'orcamentos', 'empresa', 'eventos', 'demanda_perdida', 'pedidos_compra',
-  'expedicoes', 'exp_itens', 'exp_linhas', 'retornos', 'bos', 'faltas_conhecidas', 'arquivamentos', 'checklist_marcas'];
+  'expedicoes', 'exp_itens', 'exp_linhas', 'retornos', 'bos', 'bo_frentes', 'faltas_conhecidas', 'arquivamentos', 'checklist_marcas'];
 const EXP = ['expedicoes', 'exp_itens', 'exp_linhas', 'retornos', 'bos'];          // pais antes dos filhos (chaves estrangeiras)
-const EXP_FIM = ['faltas_conhecidas', 'arquivamentos', 'checklist_marcas'];
-const VERSIONADAS = ['equipamentos', 'unidades', 'manutencoes', 'orcamentos', 'empresa', 'reservas', 'pedidos_compra', 'expedicoes', 'bos'];
+const EXP_FIM = ['bo_frentes', 'faltas_conhecidas', 'arquivamentos', 'checklist_marcas'];   // frentes depois de manutenções e pedidos (chaves estrangeiras)
+const VERSIONADAS = ['equipamentos', 'unidades', 'manutencoes', 'orcamentos', 'empresa', 'reservas', 'pedidos_compra', 'expedicoes', 'bos', 'bo_frentes'];
 const PLANAS = ['equipamentos', 'unidades', 'manutencoes', 'indisponiveis', 'orcamentos', 'demanda_perdida', 'pedidos_compra', ...EXP, ...EXP_FIM];
 const PAGINA = 1000;
 const IMG_SEG = 86400;
