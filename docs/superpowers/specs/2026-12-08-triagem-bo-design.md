@@ -62,10 +62,10 @@ Sucesso, para o dono: a Gestão abre um BO e vê tudo o que aconteceu com aquela
 **`bos`** (alterações)
 - `status`: passa a aceitar só `'Aberto'` e `'Fechado'`. Os antigos (`Em manutenção`, `Reparado`, `Conferido`) são convertidos para `Aberto` antes de trocar o CHECK (hoje não há BOs no banco, mas a migração deve ser segura se houver).
 - novas colunas: `parecer text`, `motivo_fechamento text`, `fechado_em timestamptz`, `fechado_por uuid`, `liberado_em timestamptz`, `liberado_por uuid`.
-- Na tela: "Em triagem" = aberto sem frente ativa; "Em andamento" = aberto com ≥1 frente Aberta/Em andamento. Não guardado (evita o gatilho da frente mexer na versão do BO).
+- Na tela: "Em triagem" = aberto sem frente ativa; "Em andamento" = aberto com ≥1 frente ativa (situação efetiva fora de Concluída/Cancelada). Não guardado (evita o gatilho da frente mexer na versão do BO).
 - Gatilho `tg_bo_regras` (before update):
   - mudar `parecer`, `motivo_fechamento` ou `status` → exige `sou_gestao()` (exceto `auth.uid() is null`, servidor);
-  - `status` → `'Fechado'` exige: nenhuma frente em `Aberta`/`Em andamento`; se não há nenhuma frente `Concluída`, `motivo_fechamento` não vazio; preenche `fechado_em/fechado_por`;
+  - `status` → `'Fechado'` exige: nenhuma frente com situação efetiva (`frente_status`) fora de `Concluída`/`Cancelada`; se nenhuma está `Concluída`, `motivo_fechamento` não vazio; preenche `fechado_em/fechado_por`;
   - reabrir (`Fechado` → `Aberto`) só Gestão; limpa `fechado_*`.
   - `liberado_em` só muda por Gestão; o gatilho preenche `liberado_por`. Fechar o BO sem liberação prévia preenche `liberado_em` também (fechar = liberar, como hoje).
 
@@ -99,17 +99,14 @@ criado_em, criado_por, atualizado_em   -- carimbo padrão (tg_carimbo / tg_atual
   - `titulo` obrigatório para `Outra`.
 - Notas e mudanças de situação: tabela `eventos` (`tipo='bo_frente'`, `ref_id = frente.id`, `autor_nome`, `texto`), como o resto do histórico. Parecer: evento `tipo='bo'` com o texto novo.
 
-**Criação atômica — RPC `abrir_frente(bo uuid, dados jsonb) returns uuid`** (security definer, checa `sou_gestao()`):
-- `Manutenção`: insere `manutencoes` (`equipamento`, `unidade_id`, `patrimonio`, `qtd`, `rm`, `bo_id`, `ocorrido` = descrição do BO, `status 'Entrada'`) e a frente com `manutencao_id`.
-- `Compras`: insere `pedidos_compra` (`codigo` gerado como hoje no app, `equipamento`, `peca`, `qtd`, `urgencia`, `descricao` com referência ao BO) e a frente com `pedido_id`. O gatilho de compras já força etapa `Solicitado`.
-- Demais: só a frente.
-- Insere mensagem de sistema para o `setor` ("Nova frente: <tipo> · <equipamento> · BO <código>").
+**Criação pelo caminho normal de gravação (revisado no plano; substitui a RPC):** a Gestão cria a frente no aparelho; a frente de Manutenção cria junto a entrada em `S.mt` (com `bo_id`), a de Compras cria o pedido em `S.po`. O store envia `manutencoes` e `pedidos_compra` antes de `bo_frentes` (chave estrangeira). Funciona sem internet, como o resto. O gatilho `tg_frente_regras` confere que `manutencao_id`/`pedido_id` apontam para linhas do mesmo equipamento (e, na manutenção, `bo_id` = o BO da frente). Avisos de chat saem do app (`postSys`), como todos os outros.
 
-**Conclusão automática** (gatilhos after update, security definer):
-- `manutencoes.status` → `Concluído`: frentes com aquele `manutencao_id` e status ativo → `Concluída` + evento "Concluída pela Manutenção".
-- `pedidos_compra.etapa` → `Recebido`: idem → `Concluída`.
-- `pedidos_compra.etapa` → `Recusado`: frente volta para `Aberta` + evento "Pedido recusado" + aviso à Gestão. (Chamada do Claude: a Gestão decide o próximo passo.)
-- Frente que chega a `Concluída` (por qualquer caminho): aviso de sistema para a Gestão.
+**Situação efetiva (revisado no plano; substitui os gatilhos de conclusão):** frente ligada não guarda a situação; ela é lida do vínculo, no app e no banco, pela mesma regra:
+- `status = 'Cancelada'` → Cancelada;
+- com `manutencao_id`: `Entrada` → Aberta; `Em reparo`/`Aguardando peça` → Em andamento; `Concluído` → Concluída;
+- com `pedido_id`: `Solicitado` → Aberta; `Recebido` → Concluída; `Recusado` → **Pedido recusado** (conta como ativa: a Gestão cancela a frente ou abre outra); demais etapas → Em andamento;
+- sem vínculo: a coluna `status`.
+Função SQL `frente_status(f bo_frentes) returns text` (usada por `tg_bo_regras`) e função JS `statusFrente(f, S)` (domínio). Assim não há gatilho mexendo na versão da frente enquanto alguém a edita (sem "Alguém alterou isto ao mesmo tempo"). Ao concluir uma manutenção ou receber um pedido ligado a frente, o app avisa a Gestão.
 
 **Storage**: bucket `fotos` passa a aceitar `application/pdf` e limite de 5 MB (documentos: NF, laudo, orçamento de fornecedor). `fotos.contexto` ganha `'bf'` (anexo de frente; `ref_id` = id da frente). Anexo do BO em si continua `contexto 'bo'`.
 
@@ -145,7 +142,7 @@ Setor padrão por tipo (chamada do Claude): Manutenção→Manutenção, Compras
 
 **Painel**: KPI "Ocorrências abertas" passa a mostrar também "em triagem".
 
-**Store**: `adaptadores-exp.js` converte `bo_frentes` ⇄ `b.fr = [{_id, tipo, titulo, setor, pessoa, st, valor, mt, po, hist}]`; criação passa pela RPC (não pelo diff), como `aplicar_reservas`; mudanças de situação pelo diff normal. Recusa do banco usa as mensagens já existentes (permissão/conflito).
+**Store**: `adaptadores-exp.js` converte `bo_frentes` ⇄ `b.fr = [{_id, tipo, titulo, setor, pessoa, st, valor, mt, po, hist}]`; criação e mudanças pelo diff normal (`bo_frentes` enviada depois de `manutencoes` e `pedidos_compra`). Recusa do banco usa as mensagens já existentes (permissão/conflito).
 
 **Ajuda (`hp`)**: atualizar a entrada "Ocorrências (BO digital)".
 
@@ -163,9 +160,9 @@ Guia `docs/triagem-bo.md` (rodar 0010; BO de teste; frentes em dois navegadores 
 ## Chamadas do Claude (conferir)
 
 - Setor padrão por tipo de frente (acima).
-- Pedido recusado → frente volta para Aberta e Gestão é avisada.
+- Pedido recusado → frente fica "Pedido recusado" (ativa) até a Gestão cancelar ou abrir outra.
 - Anexos aceitam PDF até 5 MB.
-- Criar frente exige internet (RPC), como salvar reserva.
+- Criar frente funciona sem internet (caminho normal de gravação).
 - Fechar BO também libera o equipamento.
 
 ## Deixado para quem constrói
