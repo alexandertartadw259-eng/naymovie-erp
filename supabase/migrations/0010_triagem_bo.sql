@@ -14,6 +14,14 @@ alter table public.bos drop constraint if exists bos_status_check;
 update public.bos set status = 'Aberto' where status not in ('Aberto','Fechado');
 alter table public.bos add constraint bos_status_check check (status in ('Aberto','Fechado'));
 
+-- o código vai para botões da tela: só letras, números, hífen e sublinhado (vale para BOs novos)
+alter table public.bos drop constraint if exists bos_codigo_formato;
+alter table public.bos add constraint bos_codigo_formato check (codigo ~ '^[A-Za-z0-9_-]{1,60}$') not valid;
+
+-- apagar um BO leva as frentes junto: só a Gestão
+drop policy if exists bos_apagar on public.bos;
+create policy bos_apagar on public.bos for delete to authenticated using (public.sou_gestao());
+
 -- ---------- frentes de trabalho do BO ----------
 create table if not exists public.bo_frentes (
   id uuid primary key default gen_random_uuid(),
@@ -76,6 +84,8 @@ declare
   bo record;
 begin
   if auth.uid() is null then return new; end if;                -- servidor
+  -- manutenção ou pedido ligado foi apagado (chave estrangeira põe nulo): sempre aceito
+  if tg_op = 'UPDATE' and pg_trigger_depth() > 1 then return new; end if;
   select * into bo from bos where id = new.bo_id;
   if bo.status = 'Fechado' then
     raise exception 'Este BO está fechado' using errcode = '42501';
@@ -88,11 +98,15 @@ begin
     if new.status = 'Cancelada' and old.status is distinct from 'Cancelada' then
       raise exception 'Só a Gestão cancela uma frente' using errcode = '42501';
     end if;
+    if old.status = 'Cancelada' and new.status is distinct from 'Cancelada' then
+      raise exception 'Só a Gestão reabre uma frente cancelada' using errcode = '42501';
+    end if;
   end if;
   if new.tipo = 'Outra' and coalesce(btrim(new.titulo), '') = '' then
     raise exception 'Informe o que é a frente' using errcode = '23514';
   end if;
-  if new.pessoa is not null and not exists (select 1 from perfis p where p.id = new.pessoa and p.ativo and p.setor = new.setor) then
+  if new.pessoa is not null and (tg_op = 'INSERT' or new.pessoa is distinct from old.pessoa or new.setor is distinct from old.setor)
+     and not exists (select 1 from perfis p where p.id = new.pessoa and p.ativo and p.setor = new.setor) then
     raise exception 'A pessoa escolhida não é do setor %', new.setor using errcode = '23514';
   end if;
   if new.manutencao_id is not null and (tg_op = 'INSERT' or new.manutencao_id is distinct from old.manutencao_id)
@@ -130,9 +144,9 @@ begin
   -- o aparelho devolve liberado_em em milissegundos: só conta como mudança liberar ou desfazer a liberação
   lib_mudou := (new.liberado_em is null) <> (old.liberado_em is null);
   if not lib_mudou then new.liberado_em := old.liberado_em; end if;
-  if not ges and (lib_mudou or (new.parecer, new.motivo_fechamento, new.status)
-                 is distinct from (old.parecer, old.motivo_fechamento, old.status)) then
-    raise exception 'Só a Gestão muda parecer, liberação ou situação do BO' using errcode = '42501';
+  if not ges and (lib_mudou or (new.parecer, new.motivo_fechamento, new.status, new.lembrete, new.qtd, new.equipamento)
+                 is distinct from (old.parecer, old.motivo_fechamento, old.status, old.lembrete, old.qtd, old.equipamento)) then
+    raise exception 'Só a Gestão muda parecer, liberação, situação, quantidade ou equipamento do BO' using errcode = '42501';
   end if;
 
   -- quem e quando: sempre do servidor

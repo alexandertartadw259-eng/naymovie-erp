@@ -197,7 +197,9 @@ test('BO fechado traz motivo e data de fechamento; quem fechou e liberou não é
   for (const k of ['fechado_por', 'fechado_em', 'liberado_por']) expect(r).not.toHaveProperty(k);
   const T = servidor(L);
   T.bos[0].fechado_em = new Date(T0 + 60).toISOString();
-  expect(montarCache(T).S.bo[0]).toMatchObject({ motivo: 'Item apareceu', fechado: T0 + 60 });
+  T.bos[0].liberado_por = 'u-ges';
+  expect(montarCache(T).S.bo[0]).toMatchObject({ motivo: 'Item apareceu', fechado: T0 + 60, libPor: 'u-ges' });
+  expect(extrairLinhas(montarCache(T).S, EQ).bos.values().next().value).not.toHaveProperty('liberado_por');
 });
 
 test('manutenção de BO grava bo_id do BO pelo código', () => {

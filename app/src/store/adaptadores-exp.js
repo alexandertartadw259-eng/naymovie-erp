@@ -30,7 +30,7 @@ const CAMPOS_EX = ['id', 'rm', 'job', 'cli', 'sp', 'rp', 'phase', 'ret_by', 'ret
 const CAMPOS_IT = ['id', 'eq', 'qty', 'unit', 'es', 'er', 'os_o', 'or_o', 'retDone', 'boDone', 'cf', 'ac'];
 const CAMPOS_LN = ['st', 'q0', 'q', 'm', 'o'];
 const CAMPOS_RET = ['id', 'trouxe', 'recebeu', 'early', 'final', 'lines'];
-const CAMPOS_BO = ['id', 'eq', 'unit', 'pat', 'rm', 'qty', 'desc', 'st', 'rem', 'dev', 'hist', 'fr', 'parecer', 'motivo', 'lib', 'fechado'];
+const CAMPOS_BO = ['id', 'eq', 'unit', 'pat', 'rm', 'qty', 'desc', 'st', 'rem', 'dev', 'hist', 'fr', 'parecer', 'motivo', 'lib', 'libPor', 'fechado'];
 const CAMPOS_FR = ['tipo', 'titulo', 'setor', 'pessoa', 'st', 'valor', 'mt', 'po', 'hist'];
 const CAMPOS_FK = ['id', 'eq', 'idx', 'name', 'q', 'rm', 'open'];
 const CAMPOS_ARQ = ['file', 'rms', 'by'];
@@ -83,7 +83,7 @@ export function montarExp(T, hist) {
       st: b.status, dev: !!b.pecas_devolvidas, hist: hist.get('bo|' + b.id) || [] };
     poe(o, 'pat', b.patrimonio);
     if (b.lembrete) o.rem = true;
-    poe(o, 'parecer', b.parecer); poe(o, 'motivo', b.motivo_fechamento); poe(o, 'lib', ms(b.liberado_em)); poe(o, 'fechado', ms(b.fechado_em));
+    poe(o, 'parecer', b.parecer); poe(o, 'motivo', b.motivo_fechamento); poe(o, 'lib', ms(b.liberado_em)); poe(o, 'libPor', b.liberado_por); poe(o, 'fechado', ms(b.fechado_em));
     const F = frentes.get(b.id);
     if (F) o.fr = [...F].sort((x, y) => tsDe(x) - tsDe(y)).map(frente);
     return o;

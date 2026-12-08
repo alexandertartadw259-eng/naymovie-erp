@@ -566,4 +566,30 @@ test('mudar só a situação da frente envia um update versionado da frente e ne
   expect(w).toHaveLength(1);
   expect(w[0]).toMatchObject({ tabela: 'bo_frentes', op: 'update', dados: expect.objectContaining({ status: 'Em andamento' }) });
   expect(w[0].filtros).toEqual([['eq', 'id', F1], ['eq', 'atualizado_em', V]]);
+  expect(status.at(-1)).toBe('Sincronizado');
+});
+
+test('concluir a última frente e fechar o BO no mesmo envio: a frente vai antes do fechamento', async () => {
+  const t = comBO();
+  t.bo_frentes = [{ id: F1, bo_id: B1, tipo: 'Garantia', setor: 'Compras', status: 'Aberta', titulo: null, pessoa: null, valor: null, manutencao_id: null, pedido_id: null,
+    extra: {}, atualizado_em: V, criado_em: V }];
+  const C = await abrir(t);
+  const b = C.S.bo[0];
+  b.fr[0].st = 'Concluída';
+  b.st = 'Fechado';
+  b.parecer = 'resolvido';
+  store.salvar(C.S, C.DATA.eq);
+  await vi.advanceTimersByTimeAsync(700);
+  const w = escritas().filter(l => l.tabela !== 'eventos').map(l => l.tabela + ':' + l.op);
+  expect(w).toEqual(['bo_frentes:update', 'bos:update']);
+  expect(escritas().find(l => l.tabela === 'bos').dados).toMatchObject({ status: 'Fechado', parecer: 'resolvido' });
+  expect(avisos).toEqual([]);
+});
+
+test('mudança no BO sem fechar continua indo na ordem de antes', async () => {
+  const C = await abrir(comBO());
+  C.S.bo[0].parecer = 'analisar';
+  store.salvar(C.S, C.DATA.eq);
+  await vi.advanceTimersByTimeAsync(700);
+  expect(escritas().filter(l => l.tabela === 'bos')).toHaveLength(1);
 });

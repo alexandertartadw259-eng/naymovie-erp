@@ -129,3 +129,36 @@ test('setor sem ser Gestão não vê os botões de decisão', async ({ page }) =
   await expect(d(page).locator('#boPar')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('Gestão redistribui a frente para outro setor', async ({ page }) => {
+  const errors = await openAs(page, 'gestao');
+  const id = await novoBO(page);
+  await abrirBO(page, id);
+  await novaFrente(page, 'Garantia');
+  await d(page).locator('.frl').first().click();
+  await d(page).locator('#frRS').selectOption('Estoque');
+  await d(page).locator('button', { hasText: 'Redistribuir' }).click();
+  expect(await page.evaluate(id => S.bo.find(b => b.id == id).fr[0].setor, id)).toBe('Estoque');
+  expect(await page.evaluate(() => M.filter(m => m.ch == 'Estoque' && /Frente redistribuída/.test(m.t)).length)).toBe(1);
+  await trocar(page, 'compras');
+  await abrirBO(page, id);
+  await d(page).locator('.frl').first().click();
+  await expect(d(page).locator('#frRS')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('anexo PDF abre por um link que o navegador aceita (não data:)', async ({ page }) => {
+  const errors = await openAs(page, 'gestao');
+  const id = await novoBO(page);
+  await abrirBO(page, id);
+  await novaFrente(page, 'Garantia');
+  await d(page).locator('.frl').first().click();
+  await d(page).locator('input[type=file]').setInputFiles({ name: 'nota.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') });
+  const a = d(page).locator('.ph .btn', { hasText: 'PDF' });
+  await expect(a).toBeVisible();
+  expect(await a.getAttribute('href')).toBeNull();
+  await page.evaluate(() => { window.__ab = []; window.open = u => { window.__ab.push(u); return null; }; });
+  await a.click();
+  expect(await page.evaluate(() => window.__ab)).toEqual([expect.stringMatching(/^blob:/)]);
+  expect(errors).toEqual([]);
+});

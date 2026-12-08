@@ -217,3 +217,68 @@ test('BO liberado: outro setor edita a descrição reenviando liberado_em em mil
   expect(r.rows[0].liberado_por).toBe(ges);
   expect(lib).toBeTruthy();
 });
+
+// ---------- correções da revisão final ----------
+test('só a Gestão apaga um BO (as frentes iriam junto)', async () => {
+  const b = await novoBO();
+  await novaFrente(b.id);
+  const r = await asUser(db, cmp, tx => q(tx, `delete from bos where id = $1 returning id`, [b.id]));
+  expect(r.rows.length).toBe(0);
+  const g = await asUser(db, ges, tx => q(tx, `delete from bos where id = $1 returning id`, [b.id]));
+  expect(g.rows.length).toBe(1);
+});
+
+test('outro setor não solta o equipamento mudando lembrete, quantidade ou equipamento', async () => {
+  const b = await novoBO();
+  await fails(asUser(db, loc, tx => q(tx, `update bos set lembrete = true where id = $1`, [b.id])));
+  await fails(asUser(db, loc, tx => q(tx, `update bos set qtd = 2 where id = $1`, [b.id])));
+  await fails(asUser(db, loc, tx => q(tx, `update bos set equipamento = 'Outro' where id = $1`, [b.id])));
+  const r = await asUser(db, ges, tx => q(tx, `update bos set qtd = 2 where id = $1 returning qtd`, [b.id]));
+  expect(r.rows[0].qtd).toBe(2);
+});
+
+test('cancelar a manutenção de uma frente cancelada (ou de BO fechado) não é barrado', async () => {
+  const b = await novoBO();
+  const mid = await novaManut(b.id);
+  const f = await novaFrente(b.id, { tipo: 'Manutenção', setor: 'Manutenção', manutencao_id: mid });
+  await commitAs(db, ges, tx => q(tx, `update bo_frentes set status = 'Cancelada' where id = $1`, [f.id]));
+  const r = await asUser(db, mnt, tx => q(tx, `delete from manutencoes where id = $1 returning id`, [mid]));
+  expect(r.rows.length).toBe(1);
+
+  const b2 = await novoBO();
+  const pid = await novoPedido();
+  const f2 = await novaFrente(b2.id, { tipo: 'Compras', setor: 'Compras', pedido_id: pid });
+  await commitAs(db, ges, tx => q(tx, `update bo_frentes set status = 'Cancelada' where id = $1`, [f2.id]));
+  await fechar(ges, b2.id, 'pedido não era necessário');
+  const g = await asUser(db, ges, tx => q(tx, `delete from pedidos_compra where id = $1 returning id`, [pid]));
+  expect(g.rows.length).toBe(1);
+});
+
+test('pessoa desativada depois não trava a frente', async () => {
+  const b = await novoBO();
+  const tmp = await mkUser(db, { setor: 'Compras', login: 'tmp' });
+  const f = await novaFrente(b.id, { pessoa: tmp });
+  await db.query(`update perfis set ativo = false where id = $1`, [tmp]);
+  const r = await asUser(db, cmp, tx => q(tx, `update bo_frentes set status = 'Concluída' where id = $1 returning status`, [f.id]));
+  expect(r.rows[0].status).toBe('Concluída');
+  await fails(asUser(db, ges, tx => q(tx, `update bo_frentes set pessoa = $2 where id = $1`, [f.id, cmp2])));
+});
+
+test('Gestão redistribui setor e pessoa da frente', async () => {
+  const b = await novoBO();
+  const f = await novaFrente(b.id);
+  const r = await asUser(db, ges, tx => q(tx, `update bo_frentes set setor = 'Manutenção', pessoa = $2 where id = $1 returning setor, pessoa`, [f.id, mnt]));
+  expect(r.rows[0]).toEqual({ setor: 'Manutenção', pessoa: mnt });
+});
+
+test('setor responsável não reabre frente cancelada', async () => {
+  const b = await novoBO();
+  const f = await novaFrente(b.id);
+  await commitAs(db, ges, tx => q(tx, `update bo_frentes set status = 'Cancelada' where id = $1`, [f.id]));
+  await fails(asUser(db, cmp, tx => q(tx, `update bo_frentes set status = 'Aberta' where id = $1`, [f.id])));
+});
+
+test('código do BO só com letras, números, hífen e sublinhado', async () => {
+  await fails(commitAs(db, loc, tx => q(tx, `insert into bos(codigo, equipamento) values ($1, 'Cam')`, ["BO-x');alert(1);//"])));
+  await commitAs(db, loc, tx => q(tx, `insert into bos(codigo, equipamento) values ('BO-mxdq32qefk', 'Cam')`));
+});

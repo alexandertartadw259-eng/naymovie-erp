@@ -240,6 +240,17 @@ export function criarStore({ client, aviso = () => {}, status = () => {}, espera
     });
   }
 
+  // Na primeira passada, o BO que vai ser fechado segue como está no servidor; o fechamento vai depois das frentes.
+  function semFechar(bos) {
+    const antes = snap.bos, m = new Map(bos);
+    for (const [id, r] of m) {
+      if (r.status !== 'Fechado' || !antes.has(id)) continue;
+      const a = JSON.parse(antes.get(id));
+      if (a.status !== 'Fechado') m.set(id, a);
+    }
+    return m;
+  }
+
   async function enviarTudo() {
     const { S, EQ } = ultimo;
     const L = extrairLinhas(S, EQ), R = [];
@@ -247,12 +258,13 @@ export function criarStore({ client, aviso = () => {}, status = () => {}, espera
     await enviarPlana('unidades', L.unidades, R);
     await enviarKits(L, R);
     await enviarReservas(S, R);
-    for (const t of EXP) await enviarPlana(t, L[t], R);
+    for (const t of EXP) await enviarPlana(t, t === 'bos' ? semFechar(L.bos) : L[t], R);
     for (const t of ['manutencoes', 'indisponiveis', 'orcamentos']) await enviarPlana(t, L[t], R);
     await enviarEmpresa(L, R);
     await enviarPlana('demanda_perdida', L.demanda_perdida, R);
     await enviarPlana('pedidos_compra', L.pedidos_compra, R);
     for (const t of EXP_FIM) await enviarPlana(t, L[t], R);
+    await enviarPlana('bos', L.bos, R);             // BO que está sendo fechado: depois das frentes (o banco confere se todas terminaram)
     await enviarEventos(L, R);
     return R;
   }
