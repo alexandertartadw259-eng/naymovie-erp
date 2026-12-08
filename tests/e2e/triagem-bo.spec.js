@@ -162,3 +162,13 @@ test('anexo PDF abre por um link que o navegador aceita (não data:)', async ({ 
   expect(await page.evaluate(() => window.__ab)).toEqual([expect.stringMatching(/^blob:/)]);
   expect(errors).toEqual([]);
 });
+
+test('Nova ocorrência pela tela: a descrição aparece e o BO é aberto', async ({ page }) => {
+  const errors = await openAs(page, 'gestao');
+  const i = await page.evaluate(n => EQ.findIndex(e => e.n == n), ITEM);
+  await page.evaluate(i => boNew(i, ''), i);
+  await d(page).locator('textarea').fill('TESTE TRIAGEM');
+  await d(page).locator('button', { hasText: 'Abrir ocorrência' }).click();
+  expect(await page.evaluate(() => S.bo[0].desc)).toBe('TESTE TRIAGEM');
+  expect(errors).toEqual([]);
+});

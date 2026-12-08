@@ -56,6 +56,16 @@ export function criarChat({ client, aviso = () => {}, retryMs = 15000 }) {
   }
 
   async function gravar(m) {
+    // Aviso do sistema costuma ir para outro setor, que quem manda não pode ler: a RLS recusaria a linha de volta (RETURNING).
+    // Grava sem pedir a linha e mostra na hora com o id gerado aqui.
+    if (m.by === 'Sistema') {
+      const linha = { ...linhaDe(m), id: m._sid || (m._sid = globalThis.crypto.randomUUID()) };
+      const { error } = await client.from('mensagens').insert(linha);
+      if (error) return String(error.code) === '23505' ? 'ok' : error;
+      juntar(msgDe({ ...linha, autor_nome: 'Sistema', em: new Date().toISOString() }));
+      avisar();
+      return 'ok';
+    }
     const { data, error } = await client.from('mensagens').insert(linhaDe(m)).select('*');
     if (error) return String(error.code) === '23505' ? 'ok' : error;   // chave repetida: outro aparelho já mandou este aviso
     for (const l of data || []) juntar(msgDe(l));

@@ -94,6 +94,10 @@ export function createSupabaseAuth({ client, url, key, fetch = globalThis.fetch.
 
 // Escolhe o login: Supabase quando configurado; perfis de teste só no modo de desenvolvimento sem configuração.
 export async function criarAuth() {
+  if (import.meta.env.MODE === 'servidor') {
+    const { createServidorAuth } = await import('./auth-servidor.js');
+    return createServidorAuth();
+  }
   const url = import.meta.env.VITE_SUPABASE_URL, key = import.meta.env.VITE_SUPABASE_KEY;
   if (url && key) {
     const { createClient } = await import('@supabase/supabase-js');

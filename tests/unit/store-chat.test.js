@@ -80,6 +80,18 @@ test('aviso do sistema sem rede é reenviado depois', async () => {
   expect(mudou.at(-1).map(m => m.t)).toEqual(['Novo pedido']);
 });
 
+// RLS: gravar com RETURNING exige poder LER a linha; o aviso para outro setor (ex.: Manutenção → Gestão) não é legível por quem manda.
+test('aviso do sistema para outro setor grava sem pedir a linha de volta e aparece na hora', async () => {
+  await abrir();
+  fake.falhar = ({ tabela, op, retorna }) => (tabela === 'mensagens' && op === 'insert' && retorna ? { message: 'new row violates row-level security policy', code: '42501' } : null);
+  expect(await chat.enviar({ ch: 'Gestão', t: 'Frente concluída', by: 'Sistema', f: '' })).toBe(true);
+  expect(fake.db.mensagens.map(m => m.texto)).toEqual(['Frente concluída']);
+  expect(mudou.at(-1).map(m => [m.t, m.by])).toEqual([['Frente concluída', 'Sistema']]);
+  await vi.advanceTimersByTimeAsync(15000);
+  expect(fake.db.mensagens.length).toBe(1);
+  chat.aoMudar(null);
+});
+
 test('INSERT de outro aparelho entra; DELETE sai', async () => {
   await abrir([linha(1), linha(2)]);
   fake.emitir('mensagens', { eventType: 'INSERT', new: linha(3) });

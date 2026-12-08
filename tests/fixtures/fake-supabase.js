@@ -16,7 +16,7 @@ export function criarFake(tabelas = {}) {
     const st = { op: 'select', filtros: [], ordem: null, de: 0, ate: Infinity, lim: Infinity, retorna: false, dados: null };
     const exec = () => {
       fake.log.push({ tabela, op: st.op, dados: st.dados, filtros: st.filtros });
-      const err = st.erroCol || (fake.falhar && fake.falhar({ tabela, op: st.op, dados: st.dados }));
+      const err = st.erroCol || (fake.falhar && fake.falhar({ tabela, op: st.op, dados: st.dados, retorna: st.retorna }));
       if (err) return { data: null, error: err };
       const rows = db[tabela];
       const casa = r => st.filtros.every(([t, c, v]) => t === 'eq' ? r[c] === v : t === 'neq' ? r[c] !== v : v.includes(r[c]));
@@ -24,7 +24,7 @@ export function criarFake(tabelas = {}) {
         const novos = [];
         for (const r of [].concat(st.dados)) {
           if (r.chave_unica && rows.some(x => x.chave_unica === r.chave_unica)) return { data: null, error: { message: 'duplicate key value violates unique constraint', code: '23505' } };
-          novos.push({ par: null, rm: null, chave_unica: null, ref_linha: null, ...r, id: 'm' + (++evId), em: carimbo(), autor_nome: r.sistema ? 'Sistema' : fake.nome });
+          novos.push({ par: null, rm: null, chave_unica: null, ref_linha: null, ...r, id: r.id || 'm' + (++evId), em: carimbo(), autor_nome: r.sistema ? 'Sistema' : fake.nome });
         }
         rows.push(...novos);
         return { data: st.retorna ? novos.map(r => ({ ...r })) : null, error: null };

@@ -24,7 +24,14 @@ const IMG_SEG = 86400;
 // Recusa do servidor (não adianta tentar de novo): conflito de versão, sem permissão, dado inválido
 // ou estoque (outra pessoa reservou antes: texto, equipamento e quanto havia livre vêm do banco).
 class Recusa extends Error { constructor(tipo, chaves = []) { super(tipo); this.tipo = tipo; this.chaves = chaves; } }
+// O motivo de cada falha vai para o Console do navegador (F12): é o que se pede quando algo não salva.
+const diag = (o, e) => { try { console.warn('[sincronização] ' + o + ':', e && e.message ? (e.code ? e.code + ' ' : '') + e.message + (e.details ? ' · ' + e.details : '') : e); } catch (x) { /* sem console */ } };
 function classificar(error, chaves) {
+  const r = classificar0(error, chaves);
+  if (r instanceof Recusa) r.detalhe = (error.code ? error.code + ' ' : '') + (error.message || '');
+  return r;
+}
+function classificar0(error, chaves) {
   const code = String(error.code || ''), msg = String(error.message || '');
   if (/^estoque: /.test(msg)) {
     const r = new Recusa('estoque', chaves);
@@ -142,7 +149,9 @@ export function criarStore({ client, aviso = () => {}, status = () => {}, espera
       // nenhuma linha: ou alguém gravou antes (versão mudou) ou a RLS não deixou
       const { data: atual, error: e2 } = await client.from(tabela).select('id, atualizado_em').eq('id', id);
       if (e2) throw e2;
-      throw new Recusa(atual.length && atual[0].atualizado_em === base ? 'permissao' : 'conflito', chave);
+      const r = new Recusa(atual.length && atual[0].atualizado_em === base ? 'permissao' : 'conflito', chave);
+      r.detalhe = 'versão daqui ' + base + ' · no banco ' + (atual.length ? atual[0].atualizado_em : '(linha não existe ou não visível)');
+      throw r;
     }
     snap.versoes[tabela].set(id, data[0].atualizado_em);
     marcar(tabela, id);
@@ -276,6 +285,7 @@ export function criarStore({ client, aviso = () => {}, status = () => {}, espera
     try { recusas = await enviarTudo(); }
     catch (e) {
       falhou = true;
+      diag('falha ao salvar (tenta de novo)', e);
       status(TXT.falha);
       clearTimeout(retry);
       retry = setTimeout(() => { retry = null; enfileirar(ciclo); }, retryMs);
@@ -284,6 +294,7 @@ export function criarStore({ client, aviso = () => {}, status = () => {}, espera
     falhou = false;
     clearTimeout(retry); retry = null;
     if (recusas.length) {
+      for (const x of recusas) diag('recusado pelo banco: ' + x.tipo, x.chaves.join(' ') + (x.detalhe ? ' · ' + x.detalhe : ''));
       const r = recusas[0];
       aviso(r.tipo === 'estoque' ? r.texto : r.tipo === 'conflito' ? CONFLITO : r.tipo === 'permissao' ? SEM_PERMISSAO : INVALIDO);
       for (const x of recusas) x.chaves.forEach(c => recusados.add(c));
