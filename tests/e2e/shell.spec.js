@@ -4,7 +4,7 @@ import { openAs } from './helpers.js';
 test('entra como admin e vê o Painel', async ({ page }) => {
   const errors = await openAs(page, 'admin');
   await expect(page.locator('#v h1')).toHaveText('Painel');
-  await expect(page.locator('#nav .nb')).toHaveCount(12);
+  await expect(page.locator('#nav .nb')).toHaveCount(13);   // inclui Minhas frentes (triagem de BO)
   expect(errors).toEqual([]);
 });
 
