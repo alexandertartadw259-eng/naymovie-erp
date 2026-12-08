@@ -1,6 +1,7 @@
 // Motor de estoque e disponibilidade (versão final do protótipo, v10).
 import { st } from '../state.js';
 import { td, fd } from './dates.js';
+import { foraDeUso } from './bo.js';
 
 export const eqf = n => st.EQ.find(e => e.n == n) || { n, p: '', t: '—', q: 0 };
 export const ovl = (r, a, b) => r.c && (r.c <= b) && ((r.d || r.c) >= a);
@@ -50,7 +51,7 @@ export function use(n, a, b) {
     });
   });
   const h = hard.reduce((s, r) => s + r.q, 0), sf = soft.reduce((s, r) => s + r.q, 0);
-  const man = S.mt.filter(m => m.eq == n && m.st != 'Concluído').reduce((s, m) => s + m.qty, 0) + quar(n);
+  const man = foraDeUso(S, n) + quar(n);
   const ind = S.ind.filter(m => m.eq == n).reduce((s, m) => s + (m.q || 1), 0);
   return { q, h, sf, man, ind, free: q - h - man - ind, hard, soft };
 }

@@ -8,6 +8,7 @@ let db, loc;
 const rpc = (tx, plano) => tx.query('select * from public.aplicar_reservas($1::jsonb)', [JSON.stringify(plano)]);
 const vazio = { reservas: [], itens: [], apagar_itens: [], apagar_reservas: [] };
 let n = 0;
+const um = async p => (await p).rows[0];
 async function mkEq(qtd) {
   const nome = 'Eq ' + (++n);
   await db.query('insert into equipamentos(nome, qtd) values ($1, $2)', [nome, qtd]);
@@ -109,8 +110,43 @@ test('política da presença é criada quando o Realtime existe', async () => {
 test('0008 pode ser colado e rodado duas vezes sem erro', async () => {
   await db.exec(readFileSync('supabase/migrations/0008_vendas_simultaneas.sql', 'utf8'));
   await db.exec(readFileSync('supabase/migrations/0008_vendas_simultaneas.sql', 'utf8'));
+  await db.exec(readFileSync('supabase/migrations/0010_triagem_bo.sql', 'utf8'));   // 0010 recria aplicar_reservas por cima da 0008
 });
 
 test('anônimo continua sem executar aplicar_reservas', async () => {
   await fails(asUser(db, null, tx => rpc(tx, vazio)));
+});
+
+// ---------- triagem de BO (0010): BO aberto e não liberado tira o equipamento do estoque ----------
+async function bo(eq, { lembrete = false, qtd = 1 } = {}) {
+  return (await db.query(`insert into bos(codigo, equipamento, qtd, lembrete) values ($1, $2, $3, $4) returning id, codigo`,
+    ['BO-E' + (++n), eq, qtd, lembrete])).rows[0];
+}
+
+test('BO aberto não liberado consome o estoque; liberado devolve', async () => {
+  const eq = await mkEq(2);
+  const b = await bo(eq);
+  expect((await erro(plano(eq, 2).p)).message).toBe(`estoque: Só há 1 de ${eq} no período`);
+  await db.query(`update bos set liberado_em = now() where id = $1`, [b.id]);
+  await gravar(plano(eq, 2).p);
+});
+
+test('BO fechado e BO lembrete não consomem', async () => {
+  const eq = await mkEq(1);
+  const b = await bo(eq);
+  await db.query(`update bos set status = 'Fechado' where id = $1`, [b.id]);
+  await bo(eq, { lembrete: true });
+  await gravar(plano(eq, 1).p);
+});
+
+test('manutenção do BO aberto não conta duas vezes; manutenção solta conta', async () => {
+  const eq = await mkEq(3);
+  const b = await bo(eq);
+  await db.query(`insert into manutencoes(equipamento, qtd, bo_id, status) values ($1, 1, $2, 'Em reparo')`, [eq, b.id]);
+  await db.query(`insert into manutencoes(equipamento, qtd, bo_ref, status) values ($1, 1, $2, 'Entrada')`, [eq, b.codigo]);
+  expect((await um(db.query('select public.fora_de_uso($1) n', [eq]))).n).toBe(1);
+  await db.query(`insert into manutencoes(equipamento, qtd, status) values ($1, 1, 'Entrada')`, [eq]);
+  expect((await um(db.query('select public.fora_de_uso($1) n', [eq]))).n).toBe(2);
+  await db.query(`update bos set liberado_em = now() where id = $1`, [b.id]);
+  expect((await um(db.query('select public.fora_de_uso($1) n', [eq]))).n).toBe(3);
 });
