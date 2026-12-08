@@ -60,7 +60,8 @@ describe('frentes', () => {
   test('faseBO', () => {
     expect(faseBO(B(), S)).toBe('Em triagem');
     expect(faseBO(B({ fr: [F()] }), S)).toBe('Em andamento');
-    expect(faseBO(B({ fr: [F({ st: 'Concluída' }), F({ st: 'Cancelada' })] }), S)).toBe('Em triagem');
+    expect(faseBO(B({ fr: [F({ st: 'Concluída' }), F({ st: 'Cancelada' })] }), S)).toBe('Pronto para fechar');
+    expect(faseBO(B({ fr: [F({ st: 'Cancelada' })] }), S)).toBe('Pronto para fechar');
     expect(faseBO(B({ st: 'Fechado', fr: [F()] }), S)).toBe('Fechado');
   });
 

@@ -1688,11 +1688,11 @@ mtCanc=function(id){const m=S.mt.find(x=>x.id==id);if(!m)return;const x=frDe('mt
   if(x&&frSt(x.f)!='Cancelada'){say('Esta manutenção pertence a um BO. Cancele a frente no BO.');return}
   dlg(`<h2>Cancelar manutenção</h2><div class="sub">${esc(m.eq)} volta a ficar disponível. Use quando o registro foi lançado por engano.</div><div class="act"><button class="btn" onclick="close_()">Voltar</button><button class="btn p" onclick="mtCancGo(${id})">Cancelar manutenção</button></div>`)};
 
-boView=function(){const K={t:'Em triagem',a:'Em andamento',e:'Fechado'},L=S.bo.filter(b=>faseBO(b,S)==K[BOT]&&(!SQ.bo||smart(SQ.bo,b.eq+' '+b.desc+' '+(b.rm||'')+' '+b.id)));
+boView=function(){const K={t:'Em triagem',a:'Em andamento',e:'Fechado'},L=S.bo.filter(b=>(faseBO(b,S)==K[BOT]||BOT=='a'&&faseBO(b,S)=='Pronto para fechar')&&(!SQ.bo||smart(SQ.bo,b.eq+' '+b.desc+' '+(b.rm||'')+' '+b.id)));
   return `<div class="hd"><div><h1>Ocorrências</h1><div class="sub">O BO espera a Gestão decidir; cada frente tem um setor responsável e o BO só fecha com todas concluídas</div></div><button class="btn p" onclick="boNew(0)">Nova ocorrência</button></div>
   <div class="tabs">${[['t','Em triagem'],['a','Em andamento'],['e','Fechadas']].map(([c,t])=>`<button class="${BOT==c?'on':''}" onclick="BOT='${c}';render()">${t}</button>`).join('')}</div>
   ${sbox('bo','Buscar equipamento, RM, código ou descrição',"render();sfocus('bo')")}<div class="card">${L.map(b=>{const n=(b.fr||[]).filter(f=>ativa(f,S)).length,fa=faseBO(b,S);
-    return `<div class="row c" onclick="boDlg('${b.id}')">${thumb(b.eq)}<div class="m"><b>${nm(b.eq)}</b><span>${esc(b.desc)||'—'}${b.rm?' · RM '+esc(b.rm):''} · ${dAgo(b.ts)} d${n?` · ${n} frente${n>1?'s':''} em aberto`:''}${b.lib&&b.st!='Fechado'?' · equipamento liberado':''}</span></div><span class="chip ${fa=='Fechado'?'ok':fa=='Em triagem'?'bad':'wr'}">${fa}</span></div>`}).join('')||'<div class="empty">Nenhuma ocorrência.</div>'}</div>`};
+    return `<div class="row c" onclick="boDlg('${b.id}')">${thumb(b.eq)}<div class="m"><b>${nm(b.eq)}</b><span>${esc(b.desc)||'—'}${b.rm?' · RM '+esc(b.rm):''} · ${dAgo(b.ts)} d${n?` · ${n} frente${n>1?'s':''} em aberto`:''}${b.lib&&b.st!='Fechado'?' · equipamento liberado':''}</span></div><span class="chip ${fa=='Fechado'||fa=='Pronto para fechar'?'ok':fa=='Em triagem'?'bad':'wr'}">${fa}</span></div>`}).join('')||'<div class="empty">Nenhuma ocorrência.</div>'}</div>`};
 
 function boAnaliseHtml(A){if(A.semRM)return '<details class="rvk"><summary class="sub">Análise da RM</summary><div class="sub">Sem RM ligada a este BO.</div></details>';
   const it=A.it||{},FS={p:'Separação',s:'Saída',r:'Retorno'},ST={conf:'Confirmado',qtd:'Qtd alterada',canc:'Cancelado',obs:'Observação'},dados=[['Local',it.local],['Endereço',it.end],['Contato',[it.contato,it.tel].filter(Boolean).join(' - ')],['Veículo',[it.veic,it.placa].filter(Boolean).join(' · ')],['Motorista',it.mot],['Transporte',it.tr=='cliente'?'do cliente':'']].filter(x=>x[1]);
@@ -1711,7 +1711,7 @@ function boHist(b){const L=(b.hist||[]).map(h=>({ts:h.ts,t:h.st,by:h.by}));(b.fr
 boDlg=function(id){const b=S.bo.find(x=>x.id==id);if(!b)return;const g=isG(),ab=b.st!='Fechado',fa=faseBO(b,S),u=b.unit?rawUnit(b.unit):null,ph=P.filter(p=>p.ex==b.id&&p.kind=='bo'),
   A=analiseRM(b,{ex:S.ex,P,kitOf,resumo:o=>resumoAnalises({rm:o.rm,exps:S.ex,bos:S.bo,kitOf})}),F=b.fr||[];
   dlg(`<h2>${nm(b.eq)}</h2><div class="sub">${esc(b.id)}${b.rm?' · RM '+esc(b.rm):''}${u?' · série '+(esc(u.sn)||'pendente'):''}${b.qty>1?' · '+b.qty+' un':''} · aberto por ${esc(b.by||'—')} em ${hm(b.ts)}</div>
-  <div class="steps" style="margin-top:8px"><span class="chip ${fa=='Fechado'?'ok':fa=='Em triagem'?'bad':'wr'}">${fa}</span>${b.rem?'<span class="chip n">Lembrete: não bloqueia</span>':''}</div>
+  <div class="steps" style="margin-top:8px"><span class="chip ${fa=='Fechado'||fa=='Pronto para fechar'?'ok':fa=='Em triagem'?'bad':'wr'}">${fa}</span>${b.rem?'<span class="chip n">Lembrete: não bloqueia</span>':''}</div>
   <div class="sub" style="margin-top:6px">${esc(b.desc)||'—'}</div>
   ${b.lib?`<div class="sub">Liberado por ${esc((b.libPor&&PES.find(p=>p.id==b.libPor)||{}).nome||b.libBy||'—')} em ${hm(b.lib)}</div>`:''}${!ab?`<div class="sub">Fechado${b.fechado?' em '+hm(b.fechado):''}${b.motivo?' · motivo: '+esc(b.motivo):''}</div>`:''}
   ${boAnaliseHtml(A)}

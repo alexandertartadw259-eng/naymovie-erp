@@ -33,7 +33,9 @@ export function statusFrente(f, S) {
 }
 export const ativa = (f, S) => !['Concluída', 'Cancelada'].includes(statusFrente(f, S));
 
-export const faseBO = (b, S) => (b.st == 'Fechado' ? 'Fechado' : (b.fr || []).some(f => ativa(f, S)) ? 'Em andamento' : 'Em triagem');
+// Sem frentes: espera a Gestão (triagem). Com frentes em aberto: em andamento. Todas terminadas: a Gestão fecha.
+export const faseBO = (b, S) => (b.st == 'Fechado' ? 'Fechado' : !(b.fr || []).length ? 'Em triagem'
+  : (b.fr || []).some(f => ativa(f, S)) ? 'Em andamento' : 'Pronto para fechar');
 
 // Só fecha sem frente ativa; sem nenhuma concluída, pede o motivo.
 export function podeFechar(b, S) {
