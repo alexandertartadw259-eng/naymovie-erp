@@ -36,6 +36,7 @@ Faça um passo de cada vez. Nenhuma chave secreta é usada aqui.
 2. **Edge:** saia e entre com o usuário de **Compras**. No menu aparece **Minhas frentes**, com a Garantia.
 3. Abra a frente, escreva uma anotação e toque em **Em andamento**. Anexe um **PDF** qualquer (até 5 MB) em "Anexos".
 4. Compras **não** vê o botão "Cancelar frente" (só a Gestão cancela).
+5. **Chrome:** abra essa frente e veja **Redistribuir**: dá para trocar o setor ou a pessoa (não precisa trocar agora). Só a Gestão vê essa opção.
 
 ## 7. Liberar e fechar
 1. **Chrome:** no BO, toque em **Liberar equipamento**. Aparece "Liberado por …". Na Disponibilidade, o equipamento volta a ter a quantidade normal. O BO continua **Em andamento**.
