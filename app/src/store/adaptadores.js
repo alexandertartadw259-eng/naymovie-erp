@@ -94,7 +94,7 @@ export function montarCache(T) {
   }
 
   const c = tab('empresa')[0];
-  if (c) S.co = { nome: s0(c.nome), end: s0(c.endereco), cnpj: s0(c.cnpj), ie: s0(c.ie), cidade: s0(c.cidade), rodape: s0(c.rodape) };
+  if (c) S.co = { nome: s0(c.nome), end: s0(c.endereco), cnpj: s0(c.cnpj), ie: s0(c.ie), cidade: s0(c.cidade), rodape: s0(c.rodape), qrv: c.qr_ver ?? null };
 
   for (const d of [...tab('demanda_perdida')].sort((a, b) => (ms(a.em) || 0) - (ms(b.em) || 0))) {
     // cancelamentos da planilha valem pela data em que aconteceram, não pela data da carga
@@ -178,7 +178,7 @@ export function extrairLinhas(S, EQ) {
     for (const h of [...(p.hist || [])].reverse()) novo(h, { tipo: 'compra', ref_id: p._id, equipamento: p.eq, texto: 'Compra: ' + (h.st || ''), dados: sem(h, []) });
   }
 
-  if (S.co) L.empresa = { id: 1, nome: S.co.nome || '', endereco: S.co.end ?? null, cnpj: S.co.cnpj ?? null, ie: S.co.ie ?? null, cidade: S.co.cidade ?? null, rodape: S.co.rodape ?? null };
+  if (S.co) L.empresa = { id: 1, nome: S.co.nome || '', endereco: S.co.end ?? null, cnpj: S.co.cnpj ?? null, ie: S.co.ie ?? null, cidade: S.co.cidade ?? null, rodape: S.co.rodape ?? null, qr_ver: S.co.qrv ?? null };
 
   ids(S.dem || [], vistos);
   for (const d of S.dem || []) L.demanda_perdida.set(d._id, { id: d._id, equipamento: d.eq, qtd: d.q || 1, motivo: nul(d.mot), job: nul(d.job),

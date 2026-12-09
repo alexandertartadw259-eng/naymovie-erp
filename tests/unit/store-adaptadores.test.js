@@ -31,7 +31,7 @@ function estado() {
     ind: [{ eq: 'Cabo', q: 1, motivo: 'Guardado', local: 'Almox', ent: '2026-11-01' }],                                                    // indAdd l.220
     orc: [{ id: 'RM-abc', num: 6604, rev: 'A', cli: 'Cliente', cliTel: '', job: 'Filme', ini: '2026-12-10', fim: '2026-12-12', car: '', uti: '', dev: '',
       apres: '', obs: '', acc: true, items: [{ q: 1, d: 'Refletor X' }], ts: T0, by: 'Ana' }],                                               // orcBlank l.764
-    co: { nome: 'Estúdios NMI Ltda', end: 'Rua A', cnpj: '1', ie: '', cidade: 'Rio', rodape: 'Rodapé' },
+    co: { nome: 'Estúdios NMI Ltda', end: 'Rua A', cnpj: '1', ie: '', cidade: 'Rio', rodape: 'Rodapé', qrv: null },
     ev: [{ ts: T0 + 9, eq: 'Refletor X', txt: 'Ficha técnica atualizada', by: 'Ana' }],
     dem: [{ ts: T0, eq: 'Cabo', q: 2, mot: 'Sem disponibilidade', job: 'Filme', a: '2026-12-10', b: '2026-12-12' }],                        // demAdd l.477
   };
@@ -110,7 +110,7 @@ test('planilha com campos vazios volta como string vazia', () => {
   expect(C.S.mt[0]).toMatchObject({ rm: '', obs: '' });
   expect(C.S.ind[0]).toMatchObject({ motivo: '', local: '' });
   expect(C.S.orc[0].num).toBe('');
-  expect(C.S.co).toEqual({ nome: 'NMI', end: '', cnpj: '', ie: '', cidade: '', rodape: '' });
+  expect(C.S.co).toEqual({ nome: 'NMI', end: '', cnpj: '', ie: '', cidade: '', rodape: '', qrv: null });
 });
 
 test('objeto duplicado com o mesmo _id ganha id novo', () => {
@@ -200,4 +200,14 @@ test('pedido sem histórico usa etapa_desde como início da etapa', () => {
     etapa: 'Solicitado', etapa_desde: '2026-12-01T10:00:00.000Z', motivo_espera: null, valor: null, visto: null, parecer: null, alerta_dia: null, extra: {} }] }));
   expect(C.S.po).toEqual([{ _id: 'u1', id: 'PO-z', eq: 'A', piece: 'P', qty: 1, urg: 'Normal', desc: '', st: 'Solicitado', mot: '', val: '',
     hist: [{ ts: Date.parse('2026-12-01T10:00:00.000Z'), st: 'Solicitado', by: '' }] }]);
+});
+
+test('qr_ver vai e volta', () => {
+  const qrv = { Expedição: ['agora', 'bo'] };
+  const C = montarCache(vazioT({ empresa: [{ id: 1, nome: 'N', qr_ver: qrv }] }));
+  expect(C.S.co.qrv).toEqual(qrv);
+  expect(extrairLinhas(C.S, C.DATA.eq).empresa.qr_ver).toEqual(qrv);
+  const C2 = montarCache(vazioT({ empresa: [{ id: 1, nome: 'N' }] }));
+  expect(C2.S.co.qrv).toBeNull();
+  expect(extrairLinhas(C2.S, C2.DATA.eq).empresa.qr_ver).toBeNull();
 });
