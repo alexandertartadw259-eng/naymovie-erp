@@ -513,3 +513,57 @@ test('o forçar não cobre vermelho novo: a Gestão força de novo', async ({ pa
   expect(await faseDe(page, '9712')).toBe('EM_CAMPO');
   expect(erros).toEqual([]);
 });
+
+// ---------- ficha por assunto e quadro "Ficha do QR" (Task 6) ----------
+const titulos = page => d(page).locator('.qrc .qrct').allInnerTexts();
+
+test('ficha por setor', async ({ page }) => {
+  const erros = await abrir(page);
+  const u = await criarUnidades(page);
+  const ver = async login => { await entrar(page, login); await page.evaluate(id => { close_(); scanGo(id); }, u.id); await expect(d(page)).toContainText(u.n); return titulos(page); };
+  expect(await ver('compras')).toEqual(['Manutenções', 'Ocorrências (BO)']);
+  expect(await ver('expedicao')).toEqual(['Próximas reservas', 'Reservas passadas', 'Manutenções', 'Ocorrências (BO)', 'Itinerários']);
+  expect(await ver('gestao')).toEqual(['Próximas reservas', 'Reservas passadas', 'Orçamentos', 'Manutenções', 'Ocorrências (BO)', 'Itinerários', 'Indicadores']);
+  await expect(d(page).locator('.chip')).toBeVisible();
+  expect(erros).toEqual([]);
+});
+
+test('tocar no cartão abre a lista', async ({ page }) => {
+  const erros = await abrir(page);
+  const u = await criarUnidades(page);
+  await page.evaluate(([n, id]) => { openBO({ eq: n, unit: id, desc: 'quebrou na ficha' }); save(); }, [u.n, u.id]);
+  await sincronizado(page);
+  await entrar(page, 'gestao');
+  await page.evaluate(id => { close_(); scanGo(id); }, u.id);
+  const bo = d(page).locator('.qrc.bad');
+  await expect(bo).toHaveCount(1);
+  await expect(bo).toContainText('Ocorrências (BO)');
+  await expect(bo.locator('.qrcn')).toHaveText('1');
+  await bo.click();
+  await expect(d(page)).toContainText('quebrou na ficha');
+  await d(page).getByRole('button', { name: 'Voltar' }).click();
+  await expect(d(page).locator('.qrc.bad')).toHaveCount(1);
+  expect(erros).toEqual([]);
+});
+
+test('quadro só para admin', async ({ page }) => {
+  const erros = await abrir(page);
+  const u = await criarUnidades(page);
+  await page.evaluate(() => go('adm'));
+  const q = page.locator('.card', { has: page.locator('h3', { hasText: 'Ficha do QR' }) });
+  await expect(q).toHaveCount(1);
+  await expect(q.locator('input[type=checkbox]')).toHaveCount(7 * 9);
+  await q.locator('input[data-s="Expedição"][data-p="bo"]').uncheck();
+  await sincronizado(page);
+  const r = await sql(page, `select qr_ver from empresa`);
+  expect(r[0].qr_ver['Expedição']).toBeDefined();
+  expect(r[0].qr_ver['Expedição']).not.toContain('bo');
+  expect(r[0].qr_ver['Expedição']).toContain('res');
+  await entrar(page, 'expedicao');
+  await page.evaluate(id => { close_(); scanGo(id); }, u.id);
+  expect(await titulos(page)).not.toContain('Ocorrências (BO)');
+  await entrar(page, 'gestao');
+  await page.evaluate(() => { close_(); go('adm'); });
+  await expect(page.locator('h3', { hasText: 'Ficha do QR' })).toHaveCount(0);
+  expect(erros).toEqual([]);
+});
