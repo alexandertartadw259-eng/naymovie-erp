@@ -142,7 +142,7 @@ test('situacaoAgora', () => {
   mini({ S: U({ ex: [{ id: 'e2', rm: '200', job: 'K', sp: '2026-12-10', rp: '2026-12-12', phase: 'SEPARACAO', items: [it({ unit: 'NM1' })] }] }) });
   expect(situacaoAgora({ tipo: 'u', u: st.S.units.X[0], eq: 'X' }).onde).toBe('Na RM 200');
   mini({ S: U({ ex: [{ id: 'e3', rm: '300', job: 'K', sp: '2026-12-08', rp: '2026-12-12', phase: 'SEPARACAO', items: [it()] }] }) });
-  expect(situacaoAgora({ tipo: 'e', eq: 'X' }).onde).toBe('Na RM 300');
+  expect(situacaoAgora({ tipo: 'e', eq: 'X' }).onde).toBe('No depósito: 9 · Em RM: 1');
 });
 
 const resRow = (s, rm, c, d) => [s, rm, 'J', 'V', 'X', 1, c, d];
@@ -205,4 +205,35 @@ test('ficha do modelo e filtro de partes', () => {
   expect(cart(f, 'mt').n).toBe(2);
   const g = ficha({ tipo: 'e', eq: 'X' }, new Set(['agora', 'bo']));
   expect(g.cartoes.map(c => c.k)).toEqual(['bo']);
+});
+
+test('RM que ainda não saiu não entra em res-, it e indicadores', () => {
+  const ex = ph => ({ id: 'e5', rm: '50', job: 'P', sp: '2026-12-01', rp: '2026-12-20', phase: ph, items: [it({ unit: 'NM1' })] });
+  for (const ph of ['SEPARACAO', 'CONFERINDO_SAIDA']) {
+    mini({ S: U({ ex: [ex(ph)] }) });
+    const f = ficha({ tipo: 'u', u: st.S.units.X[0], eq: 'X' }, ALL);
+    expect(cart(f, 'res-').n).toBe(0); expect(cart(f, 'it').n).toBe(0);
+    expect(cart(f, 'ind').itens[0].s).toBe('0');
+  }
+  for (const ph of ['EM_CAMPO', 'CONFERINDO_RETORNO', 'ENCERRADA']) {
+    mini({ S: U({ ex: [ex(ph)] }) });
+    const f = ficha({ tipo: 'u', u: st.S.units.X[0], eq: 'X' }, ALL);
+    expect(cart(f, 'res-').n).toBe(1); expect(cart(f, 'it').n).toBe(1);
+    expect(cart(f, 'ind').itens[0].s).toBe('1');
+  }
+  mini({ S: U({ ex: [{ id: 'e6', rm: '60', job: 'P', sp: '2026-12-01', rp: '2026-12-20', phase: 'SEPARACAO', items: [it()] }] }) });
+  expect(cart(ficha({ tipo: 'e', eq: 'X' }, ALL), 'it').n).toBe(0);
+});
+
+test('situação do modelo depende da quantidade', () => {
+  mini({ S: U({ bo: [{ id: 'b1', eq: 'X', unit: 'NM1', st: 'Aberto' }], mt: [{ eq: 'X', unit: 'NM2', st: 'Entrada' }] }) });
+  let r = situacaoAgora({ tipo: 'e', eq: 'X' });
+  expect(r.cor).toBe('wr');
+  expect(r.txt).toContain('livre(s) hoje'); expect(r.txt).toContain('1 em manutenção'); expect(r.txt).toContain('1 em BO');
+  expect(r.onde).toMatch(/^No depósito: \d+ · Em RM: 0$/);
+  mini({ S: U({ ind: [{ eq: 'X', q: 10 }] }) });
+  r = situacaoAgora({ tipo: 'e', eq: 'X' });
+  expect(r.cor).toBe('bad'); expect(r.txt).toBe('0 livre(s) hoje');
+  mini({ S: U() });
+  expect(situacaoAgora({ tipo: 'e', eq: 'X' })).toMatchObject({ cor: 'ok', txt: '10 livre(s) hoje', onde: 'No depósito: 10 · Em RM: 0' });
 });

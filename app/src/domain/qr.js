@@ -115,15 +115,20 @@ const eh = (S, a) => ({
 
 export function situacaoAgora(alvo) {
   const S = st.S, { bos, mts, us } = eh(S, alvo);
+  if (alvo.tipo == 'e') {
+    const hoje = td(), r = use(alvo.eq, hoje, hoje);
+    const nMt = mts.filter(m => m.st != 'Concluído').length, nBo = bos.filter(bloqueado).length, nQ = us.filter(u => u.st == 'quar').length;
+    const cor = r.free < 1 ? 'bad' : (nBo || nMt || nQ) ? 'wr' : 'ok';
+    const txt = [r.free + ' livre(s) hoje', nMt ? nMt + ' em manutenção' : '', nBo ? nBo + ' em BO' : '', nQ ? nQ + ' aguardando conferência' : ''].filter(Boolean).join(' · ');
+    return { cor, txt, onde: 'No depósito: ' + r.free + ' · Em RM: ' + r.h };
+  }
   const checks = checksEstado(bos, mts, us);
   const cor = pior(checks);
   const pr = checks.find(c => c.ok == cor && cor != 'ok');
   const txt = pr ? pr.txt : 'Disponível';
-  let rm = null;
-  if (alvo.tipo == 'u') { const b = busy(alvo.u.id); if (b) rm = b.rm; }
-  else { const hoje = td(); const x = S.ex.find(x => x.phase != 'ENCERRADA' && (!x.sp || x.sp <= hoje) && (!x.rp || x.rp >= hoje) && ativos(x, alvo.eq).length); if (x) rm = x.rm; }
+  const bz = busy(alvo.u.id);
   const g = k => checks.find(c => c.k == k).ok;
-  const onde = rm != null ? 'Na RM ' + rm : g('mt') == 'bad' ? 'Em manutenção' : g('bo') == 'bad' ? 'Em BO' : g('conf') == 'bad' ? 'Aguardando conferência' : 'No depósito';
+  const onde = bz ? 'Na RM ' + bz.rm : g('mt') == 'bad' ? 'Em manutenção' : g('bo') == 'bad' ? 'Em BO' : g('conf') == 'bad' ? 'Aguardando conferência' : 'No depósito';
   return { cor, txt, onde };
 }
 
@@ -131,10 +136,12 @@ const dia = iso => iso ? String(iso).slice(0, 10) : '';
 const ms = iso => { const [y, m, d] = dia(iso).split('-').map(Number); return Date.UTC(y, m - 1, d); };
 const porData = (f, desc = true) => (a, b) => (desc ? -1 : 1) * String(f(a) || '').localeCompare(String(f(b) || ''));
 
+const SAIU = new Set(['EM_CAMPO', 'CONFERINDO_RETORNO', 'ENCERRADA']);
+
 export function ficha(alvo, partes) {
   const S = st.S, eq = alvo.eq, hoje = td(), uid = alvo.tipo == 'u' ? alvo.u.id : null;
   const { bos, mts } = eh(S, alvo);
-  const rms = S.ex.filter(x => (x.items || []).some(t => !cancS(t) && (uid ? t.unit == uid : t.eq == eq)));
+  const rms = S.ex.filter(x => SAIU.has(x.phase) && (x.items || []).some(t => !cancS(t) && (uid ? t.unit == uid : t.eq == eq)));
   const resm = RESA().filter(r => r.eq == eq && !isExt(r) && r.s != 'CANCELADO');
   const per = r => (r.c || '') + (r.d && r.d != r.c ? ' a ' + r.d : '');
   const rItem = r => ({ t: 'RM ' + (r.rm || '—') + ' · ' + r.job, s: r.s + (uid ? ' · do modelo' : ''), d: per(r) });
