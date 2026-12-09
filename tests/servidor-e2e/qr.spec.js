@@ -307,3 +307,29 @@ test('modelo: conta separados e só o excedente vira quantidade', async ({ page 
   expect(await linhaDb(page, '9707', k.n)).toEqual([{ status: 'conf', obs: null }]);
   expect(erros).toEqual([]);
 });
+
+test('conferência manual de peça bloqueada também exige a Gestão', async ({ page }) => {
+  const erros = await abrir(page);
+  const u = await prepUnidades(page);
+  await reservar(page, '9708', [[u.n, 1]]);
+  await iniciarRM(page, 'expedicao', '9708');
+  const A = await page.evaluate(() => EX(cx).items[0].unit);
+  // a peça escolhida na criação da RM ganha um BO depois
+  await page.evaluate(([n, A]) => { openBO({ eq: n, unit: A, desc: 'quebrou depois' }); save(); close_(); }, [u.n, A]);
+  await sincronizado(page);
+  await page.evaluate(() => { globalThis.__avisos = []; openEx(S.ex.find(x => x.rm == '9708').id); });
+  await page.evaluate(A => lnConf(EX(cx).items.find(t => t.unit == A).id, 'm'), A);
+  await sincronizado(page);
+  const av = await avisos(page);
+  expect(av.some(m => m.startsWith('Peça bloqueada: Ocorrência aberta. Só a Gestão libera'))).toBe(true);
+  expect(await page.evaluate(() => !!(EX(cx).items[0].cf || {}).p)).toBe(false);
+  expect(await linhaDb(page, '9708', u.n)).toEqual([]);
+  // a Gestão cai no veredito, com o forçar com motivo
+  await entrar(page, 'gestao');
+  await page.evaluate(() => openEx(S.ex.find(x => x.rm == '9708').id));
+  await page.evaluate(A => lnConf(EX(cx).items.find(t => t.unit == A).id, 'm'), A);
+  await expect(d(page).locator('.qrf.bad')).toBeVisible();
+  await expect(d(page).getByRole('button', { name: 'Forçar com motivo' })).toBeVisible();
+  expect(await linhaDb(page, '9708', u.n)).toEqual([]);
+  expect(erros).toEqual([]);
+});
