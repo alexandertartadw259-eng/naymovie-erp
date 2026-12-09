@@ -308,3 +308,10 @@ body.col aside{scrollbar-width:none}body.col aside::-webkit-scrollbar{display:no
 .row .m b,.row .m span,.mb,.card h3,.empty,.sub,.tl div{overflow-wrap:anywhere}
 /* etiqueta KIT dentro de linha de lista: mantém o contraste (a regra das linhas deixava o texto cinza) */
 .row .m .kt,.el .kt{color:var(--bg)}
+/* QR: veredito da separação */
+.qrf{display:flex;flex-direction:column;gap:2px;padding:14px 16px;border-radius:var(--r2,14px);margin:2px 0 10px}.qrf b{font-size:22px;font-weight:800;letter-spacing:-.02em}.qrf span{font-size:14px;font-weight:600}
+.qrf.ok{background:var(--oks);color:var(--ok)}.qrf.wr{background:var(--wrs);color:var(--wr)}.qrf.bad{background:var(--bads);color:var(--bad)}
+.qrk{display:flex;gap:10px;align-items:flex-start;padding:8px 2px;border-bottom:1px solid var(--ln)}.qrk i{font-style:normal;font-weight:800;width:20px;flex:none;text-align:center}
+.qrk .m{display:flex;flex-direction:column;gap:2px}.qrk b{font-weight:600}.qrk span{font-size:13px}
+.qrk.ok i{color:var(--ok)}.qrk.wr i,.qrk.wr span{color:var(--wr)}.qrk.bad i,.qrk.bad span{color:var(--bad)}.qrk.n{color:var(--mut)}
+.qrgo{width:100%;min-height:52px;font-size:17px;margin-top:12px}

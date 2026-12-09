@@ -90,3 +90,220 @@ test('etiqueta desconhecida', async ({ page }) => {
   expect(await avisos(page)).toContain('Etiqueta não reconhecida');
   expect(erros).toEqual([]);
 });
+
+// ---------- veredito da separação (Task 5) ----------
+const sql = (page, q, p = []) => page.evaluate(([q, p]) => globalThis.__pg.query(q, p).then(r => r.rows), [q, p]);
+const C = '2027-03-10', D = '2027-03-12';
+
+// como admin: um equipamento sem kit vira "por unidade", com todas as unidades e série em cada uma
+async function prepUnidades(page) {
+  await entrar(page, 'admin');
+  const r = await page.evaluate(([a, b]) => {
+    const i = EQ.findIndex(e => e.q >= 2 && e.q <= 4 && !isMode(e.n) && !kitOf(e.n) && !/'/.test(e.n) && use(e.n, a, b).free >= e.q);
+    modeSet(i); unitGen(i);
+    const L = S.units[EQ[i].n]; L.forEach((u, j) => { u.sn = 'SN-QR-' + j; }); save(); close_();
+    return { n: EQ[i].n, ids: L.map(u => u.id), sns: L.map(u => u.sn) };
+  }, [C, D]);
+  await sincronizado(page);
+  return r;
+}
+// equipamento por quantidade (com ou sem kit) com pelo menos `livre` livres no período
+const modeloQ = (page, kit, livre) => page.evaluate(([kit, livre, a, b]) => {
+  const e = EQ.find(e => !isMode(e.n) && !!kitOf(e.n) === kit && (!kit || kitOf(e.n).length >= 2) && !/'/.test(e.n) && e._id && use(e.n, a, b).free >= livre);
+  return { n: e.n, id: e._id, kit: kit ? kitOf(e.n).length : 0 };
+}, [kit, livre, C, D]);
+// reserva gravada direto no banco (como outro aparelho)
+const reservar = (page, rm, itens) => page.evaluate(async ([rm, itens, c, d]) => {
+  const ins = async (tab, row) => {
+    const cols = Object.keys(row).map(c => '"' + c + '"').join(', ');
+    return (await __pg.query(`insert into public.${tab} (${cols}) select ${cols} from jsonb_populate_record(null::public.${tab}, $1::jsonb) returning to_jsonb(${tab}.*) j`, [JSON.stringify(row)])).rows[0].j;
+  };
+  const r = await ins('reservas', { rm, job: 'QR ' + rm, vendedor: 'Ana', carregamento: c, devolucao: d, status: 'RESERVADO' });
+  for (const [eq, q] of itens) await ins('reserva_itens', { reserva_id: r.id, equipamento: eq, qtd: q, extra: {} });
+}, [rm, itens, C, D]);
+// entra como `login`, inicia a expedição da reserva e fica na tela da RM (SEPARACAO)
+async function iniciarRM(page, login, rm) {
+  await entrar(page, login);
+  await expect.poll(() => page.evaluate(rm => RESA().some(r => r.rm == rm), rm)).toBe(true);
+  await page.evaluate(rm => exFromRes(rk(RESA().find(r => r.rm == rm)), 's'), rm);
+  await sincronizado(page);
+  expect(await page.evaluate(() => view == 'exd' && EX(cx).phase)).toBe('SEPARACAO');
+}
+async function escanear(page, code) {
+  await page.evaluate(() => scanDlg(1));
+  await d(page).locator('#sc').fill(code);
+  await d(page).getByRole('button', { name: 'Buscar' }).click();
+  await expect(d(page).locator('.qrf')).toBeVisible();
+}
+const itemDb = (page, rm, eq) => sql(page, `select i.unidade_id, i.qtd, i.extra->>'sep' sep from exp_itens i join expedicoes e on e.id = i.expedicao_id where e.rm = $1 and i.equipamento = $2 order by i.ordem`, [rm, eq]);
+const linhaDb = (page, rm, eq) => sql(page, `select l.status, l.obs from exp_linhas l join exp_itens i on i.id = l.exp_item_id join expedicoes e on e.id = i.expedicao_id where e.rm = $1 and i.equipamento = $2 and l.idx = 'm' and l.fase = 'p'`, [rm, eq]);
+const separar = page => d(page).getByRole('button', { name: 'Separar', exact: true });
+
+test('verde separa e confere', async ({ page }) => {
+  const erros = await abrir(page);
+  const u = await prepUnidades(page);
+  await reservar(page, '9701', [[u.n, 1]]);
+  await iniciarRM(page, 'expedicao', '9701');
+  const A = await page.evaluate(() => EX(cx).items[0].unit);
+  await escanear(page, '#qr/u/' + A);
+  await expect(d(page).locator('.qrf')).toContainText('Pode sair');
+  await expect(d(page).locator('.qrf')).toContainText(u.n);
+  await expect(d(page).locator('.qrf')).toContainText('9701');
+  await expect(d(page).locator('.qrk.wr, .qrk.bad')).toHaveCount(0);
+  expect(await d(page).locator('.qrk.ok').count()).toBeGreaterThan(5);
+  await separar(page).click();
+  await expect(d(page).locator('#sv')).toBeVisible();
+  await sincronizado(page);
+  expect(await itemDb(page, '9701', u.n)).toEqual([{ unidade_id: A, qtd: 1, sep: null }]);
+  expect(await linhaDb(page, '9701', u.n)).toEqual([{ status: 'conf', obs: null }]);
+  expect(erros).toEqual([]);
+});
+
+test('troca a unidade escolhida automaticamente', async ({ page }) => {
+  const erros = await abrir(page);
+  const u = await prepUnidades(page);
+  await reservar(page, '9702', [[u.n, 1]]);
+  await iniciarRM(page, 'expedicao', '9702');
+  const A = await page.evaluate(() => EX(cx).items[0].unit), B = u.ids.find(i => i != A);
+  await escanear(page, B);
+  await separar(page).click();
+  await expect(d(page).locator('#sv')).toBeVisible();
+  await sincronizado(page);
+  expect(await itemDb(page, '9702', u.n)).toEqual([{ unidade_id: B, qtd: 1, sep: null }]);
+  expect(await page.evaluate(A => busy(A) === undefined, A)).toBe(true);
+  const sb = u.sns[u.ids.indexOf(B)];
+  expect(await page.evaluate(A => findU(A).u.hist[0].txt, A)).toBe('Trocada na separação pela unidade ' + sb);
+  expect(await linhaDb(page, '9702', u.n)).toEqual([{ status: 'conf', obs: null }]);
+  expect(erros).toEqual([]);
+});
+
+test('amarelo pede Confirmo e anota', async ({ page }) => {
+  const erros = await abrir(page);
+  const u = await prepUnidades(page);
+  await page.evaluate(n => { S.units[n].forEach(x => { x.st = 'leve'; }); save(); }, u.n);
+  await sincronizado(page);
+  await reservar(page, '9703', [[u.n, 1]]);
+  await iniciarRM(page, 'expedicao', '9703');
+  const A = await page.evaluate(() => EX(cx).items[0].unit);
+  await escanear(page, A);
+  await expect(d(page).locator('.qrf')).toContainText('Atenção');
+  await expect(separar(page)).toHaveCount(0);
+  await d(page).getByRole('button', { name: 'Confirmo, separar' }).click();
+  await expect(d(page).locator('#sv')).toBeVisible();
+  await sincronizado(page);
+  expect(await linhaDb(page, '9703', u.n)).toEqual([{ status: 'conf', obs: 'separada com atenção: Avaria leve conhecida' }]);
+  expect(erros).toEqual([]);
+});
+
+// como admin: abre um BO na segunda unidade (a primeira fica livre para a escolha automática)
+async function boNaUnidade(page, u) {
+  await page.evaluate(([n, id]) => { openBO({ eq: n, unit: id, desc: 'quebrou no teste' }); save(); }, [u.n, u.ids[1]]);
+  await sincronizado(page);
+}
+
+test('vermelho trava para a Expedição', async ({ page }) => {
+  const erros = await abrir(page);
+  const u = await prepUnidades(page);
+  await boNaUnidade(page, u);
+  await reservar(page, '9704', [[u.n, 1]]);
+  await iniciarRM(page, 'expedicao', '9704');
+  const B = u.ids[1];
+  await escanear(page, B);
+  await expect(d(page).locator('.qrf')).toContainText('Não pode sair');
+  await expect(d(page).locator('.qrk.bad')).toContainText('Ocorrência aberta');
+  await expect(separar(page)).toHaveCount(0);
+  await expect(d(page).getByRole('button', { name: 'Confirmo, separar' })).toHaveCount(0);
+  await expect(d(page).getByRole('button', { name: 'Forçar com motivo' })).toHaveCount(0);
+  // nem chamando a função direto (sem o botão) a peça entra
+  await page.evaluate(([B, n]) => qrSeparar(B, n, 1, 'tentativa'), [B, u.n]);
+  expect(await avisos(page)).toContain('Peça bloqueada: só a Gestão pode forçar');
+  await d(page).getByRole('button', { name: 'Pedir liberação à Gestão' }).click();
+  await sincronizado(page);
+  expect(await page.evaluate(B => EX(cx).items.some(t => t.unit == B), B)).toBe(false);
+  const m = await sql(page, `select texto from mensagens where setor_destino = 'Gestão' and texto like 'Pedido de liberação%'`);
+  expect(m.length).toBe(1);
+  expect(m[0].texto).toContain('RM 9704');
+  expect(m[0].texto).toContain(u.n);
+  expect(m[0].texto).toContain(B);
+  expect(m[0].texto).toContain('Ocorrência aberta');
+  expect(erros).toEqual([]);
+});
+
+test('Gestão força com motivo', async ({ page }) => {
+  const erros = await abrir(page);
+  const u = await prepUnidades(page);
+  await boNaUnidade(page, u);
+  await reservar(page, '9705', [[u.n, 1]]);
+  await iniciarRM(page, 'gestao', '9705');
+  const B = u.ids[1], nome = await page.evaluate(() => me());
+  await escanear(page, B);
+  await expect(d(page).locator('.qrf')).toContainText('Não pode sair');
+  await expect(separar(page)).toHaveCount(0);
+  await d(page).getByRole('button', { name: 'Forçar com motivo' }).click();
+  expect(await avisos(page)).toContain('Escreva o motivo para forçar');
+  expect(await page.evaluate(B => EX(cx).items.some(t => t.unit == B), B)).toBe(false);
+  await d(page).locator('#qmot').fill('cliente aceitou');
+  await d(page).getByRole('button', { name: 'Forçar com motivo' }).click();
+  await expect(d(page).locator('#sv')).toBeVisible();
+  await sincronizado(page);
+  expect((await itemDb(page, '9705', u.n)).map(r => r.unidade_id)).toEqual([B]);
+  const txt = 'Liberação forçada por ' + nome + ': cliente aceitou';
+  expect(await page.evaluate(B => findU(B).u.hist.map(h => h.txt), B)).toContain(txt);
+  expect(await sql(page, `select count(*)::int n from eventos where tipo = 'unidade' and ref_id = $1 and texto = $2`, [B, txt])).toEqual([{ n: 1 }]);
+  expect(await linhaDb(page, '9705', u.n)).toEqual([{ status: 'conf', obs: txt }]);
+  const m = await sql(page, `select texto from mensagens where setor_destino = 'Gestão' and texto like 'Liberação forçada por%'`);
+  expect(m.length).toBe(1);
+  expect(m[0].texto).toContain('RM 9705');
+  expect(erros).toEqual([]);
+});
+
+test('acessórios um a um', async ({ page }) => {
+  const erros = await abrir(page);
+  await entrar(page, 'expedicao');
+  const k = await modeloQ(page, true, 1);
+  await reservar(page, '9706', [[k.n, 1]]);
+  await iniciarRM(page, 'expedicao', '9706');
+  await escanear(page, '#qr/e/' + k.id);
+  await expect(d(page).locator('.qrf')).toContainText('Pode sair');
+  await separar(page).click();
+  await expect(d(page).locator('.accp')).toBeVisible();
+  await expect(d(page).locator('.accp')).toContainText('0 de ' + k.kit + ' decididos');
+  await expect(d(page).getByRole('button', { name: 'Confirmar todos' })).toHaveCount(0);
+  await d(page).locator('.accp .b-conf').first().click();
+  await expect(d(page).locator('.accp')).toContainText('1 de ' + k.kit + ' decididos');
+  await expect(d(page).getByRole('button', { name: 'Confirmar todos' })).toHaveCount(0);
+  await d(page).getByRole('button', { name: 'Fechar' }).click();
+  await expect(d(page).locator('#sv')).toBeVisible();
+  await sincronizado(page);
+  expect(await linhaDb(page, '9706', k.n)).toEqual([{ status: 'conf', obs: null }]);
+  // fora do fluxo do QR, a lista continua com "Confirmar todos"
+  await page.evaluate(() => { close_(); accDlg(EX(cx).items[0].id); });
+  await expect(d(page).getByRole('button', { name: 'Confirmar todos' })).toBeVisible();
+  expect(erros).toEqual([]);
+});
+
+test('modelo: conta separados e só o excedente vira quantidade', async ({ page }) => {
+  const erros = await abrir(page);
+  await entrar(page, 'expedicao');
+  const k = await modeloQ(page, false, 5);
+  await reservar(page, '9707', [[k.n, 4]]);
+  await iniciarRM(page, 'expedicao', '9707');
+  await escanear(page, '#qr/e/' + k.id);
+  await expect(d(page).locator('.qrv')).toContainText('Nesta RM: separados 0 de 4');
+  await d(page).locator('#qq').fill('3');
+  await separar(page).click();
+  await expect(d(page).locator('#sv')).toBeVisible();
+  await sincronizado(page);
+  expect(await itemDb(page, '9707', k.n)).toEqual([{ unidade_id: null, qtd: 4, sep: '3' }]);
+  expect(await linhaDb(page, '9707', k.n)).toEqual([]);
+  await d(page).locator('#sc').fill('#qr/e/' + k.id);
+  await d(page).getByRole('button', { name: 'Buscar' }).click();
+  await expect(d(page).locator('.qrv')).toContainText('Nesta RM: separados 3 de 4');
+  await d(page).locator('#qq').fill('2');
+  await separar(page).click();
+  await expect(d(page).locator('#sv')).toBeVisible();
+  await sincronizado(page);
+  expect(await itemDb(page, '9707', k.n)).toEqual([{ unidade_id: null, qtd: 5, sep: '5' }]);
+  expect(await linhaDb(page, '9707', k.n)).toEqual([{ status: 'conf', obs: null }]);
+  expect(erros).toEqual([]);
+});
