@@ -404,3 +404,112 @@ test('RM não avança com peça bloqueada sem liberação da Gestão', async ({ 
   expect(await fase()).toBe('CONFERINDO_SAIDA');
   expect(erros).toEqual([]);
 });
+
+// ---------- fix round 4: a Gestão força na saída, e o forçar vale só para o que ela viu ----------
+const linhaFase = (page, rm, uid, fase) => sql(page, `select l.status, l.obs, l.extra->'lib' lib from exp_linhas l join exp_itens i on i.id = l.exp_item_id join expedicoes e on e.id = i.expedicao_id where e.rm = $1 and i.unidade_id = $2 and l.idx = 'm' and l.fase = $3`, [rm, uid, fase]);
+const faseDe = async (page, rm) => (await sql(page, `select fase from expedicoes where rm = $1`, [rm]))[0].fase;
+const abrirRM = (page, rm) => page.evaluate(rm => { globalThis.__avisos = []; close_(); openEx(S.ex.find(x => x.rm == rm).id); }, rm);
+const fotoSaida = (page, uid) => page.evaluate(uid => { const x = EX(cx), t = x.items.find(t => t.unit == uid); P.push({ ex: x.id, item: t.id, kind: 'saida', d: '', by: me(), ts: Date.now() }); }, uid);
+const boEm = async (page, n, uid, desc) => { await page.evaluate(([n, uid, desc]) => { openBO({ eq: n, unit: uid, desc }); save(); close_(); }, [n, uid, desc]); await sincronizado(page); };
+async function forcar(page, uid, motivo) {
+  await escanear(page, uid);
+  await expect(d(page).locator('.qrf')).toContainText('Não pode sair');
+  await d(page).locator('#qmot').fill(motivo);
+  await d(page).getByRole('button', { name: 'Forçar com motivo' }).click();
+  await expect(d(page).locator('#sv')).toBeVisible();
+  await sincronizado(page);
+}
+async function saida(page) {
+  await page.locator('#v button[onclick="advance()"]').click();
+  await d(page).locator('#pn').fill('JOÃO RETIRA');
+  await d(page).locator('#pd').fill('123');
+  await d(page).locator('button', { hasText: 'Confirmar' }).click();
+  await sincronizado(page);
+}
+
+test('Gestão força na saída a peça conferida verde que ficou vermelha', async ({ page }) => {
+  const erros = await abrir(page);
+  const u = await prepUnidades(page);
+  await reservar(page, '9711', [[u.n, 1]]);
+  await iniciarRM(page, 'expedicao', '9711');
+  const A = await page.evaluate(() => EX(cx).items[0].unit);
+  await escanear(page, A);
+  await separar(page).click();
+  await expect(d(page).locator('#sv')).toBeVisible();
+  await sincronizado(page);
+  expect(await linhaFase(page, '9711', A, 'p')).toEqual([{ status: 'conf', obs: null, lib: null }]);
+  await page.evaluate(() => close_());
+  await page.locator('#v button[onclick="advance()"]').click();
+  await sincronizado(page);
+  expect(await faseDe(page, '9711')).toBe('CONFERINDO_SAIDA');
+  await boEm(page, u.n, A, 'quebrou na saída');
+  await entrar(page, 'gestao');
+  const nome = await page.evaluate(() => me());
+  await abrirRM(page, '9711');
+  await fotoSaida(page, A);
+  await forcar(page, A, 'cliente aceitou');
+  expect(await avisos(page)).not.toContain('Já separada nesta RM');
+  const txt = 'Liberação forçada por ' + nome + ': cliente aceitou';
+  const s = await linhaFase(page, '9711', A, 's');
+  expect(s.map(r => [r.status, r.obs])).toEqual([['conf', txt]]);
+  expect(s[0].lib.bo.length).toBeGreaterThan(0);
+  await page.evaluate(() => close_());
+  await saida(page);
+  expect(await faseDe(page, '9711')).toBe('EM_CAMPO');
+  expect(erros).toEqual([]);
+});
+
+test('o forçar não cobre vermelho novo: a Gestão força de novo', async ({ page }) => {
+  const erros = await abrir(page);
+  const u = await prepUnidades(page);
+  await boNaUnidade(page, u);
+  await reservar(page, '9712', [[u.n, 1]]);
+  await iniciarRM(page, 'gestao', '9712');
+  const B = u.ids[1];
+  await forcar(page, B, 'cliente aceitou');
+  const p1 = await linhaFase(page, '9712', B, 'p');
+  expect(p1[0].status).toBe('conf');
+  expect(p1[0].lib).toMatchObject({ conf: false, outraRM: null, mt: [] });
+  expect(p1[0].lib.bo.length).toBeGreaterThan(0);
+  // BO#2 ainda na separação: a Expedição não avança
+  await boEm(page, u.n, B, 'quebrou de novo');
+  await entrar(page, 'expedicao');
+  await abrirRM(page, '9712');
+  await page.locator('#v button[onclick="advance()"]').click();
+  await sincronizado(page);
+  expect((await avisos(page)).some(m => m.startsWith('1 peça(s) bloqueada(s) na RM'))).toBe(true);
+  expect(await faseDe(page, '9712')).toBe('SEPARACAO');
+  // a Gestão força de novo (agora vendo os dois BOs) e a RM avança
+  await entrar(page, 'gestao');
+  await abrirRM(page, '9712');
+  await forcar(page, B, 'cliente aceitou os dois');
+  expect(await avisos(page)).not.toContain('Já separada nesta RM');
+  await page.evaluate(() => close_());
+  await page.locator('#v button[onclick="advance()"]').click();
+  await sincronizado(page);
+  expect(await faseDe(page, '9712')).toBe('CONFERINDO_SAIDA');
+  // BO#3 na saída: o ✓ e o avanço da Expedição são recusados
+  await boEm(page, u.n, B, 'quebrou na saída');
+  await entrar(page, 'expedicao');
+  await abrirRM(page, '9712');
+  await fotoSaida(page, B);
+  await page.evaluate(B => lnConf(EX(cx).items.find(t => t.unit == B).id, 'm'), B);
+  await sincronizado(page);
+  expect((await avisos(page)).some(m => m.startsWith('Peça bloqueada: Ocorrência aberta'))).toBe(true);
+  expect(await linhaFase(page, '9712', B, 's')).toEqual([]);
+  await page.evaluate(() => { globalThis.__avisos = []; close_(); });
+  await page.locator('#v button[onclick="advance()"]').click();
+  await sincronizado(page);
+  expect((await avisos(page)).some(m => m.startsWith('1 peça(s) bloqueada(s) na RM'))).toBe(true);
+  expect(await faseDe(page, '9712')).toBe('CONFERINDO_SAIDA');
+  // a Gestão força na saída e a RM sai
+  await entrar(page, 'gestao');
+  await abrirRM(page, '9712');
+  await fotoSaida(page, B);
+  await forcar(page, B, 'cliente aceitou mesmo assim');
+  expect((await linhaFase(page, '9712', B, 's'))[0].status).toBe('conf');
+  await page.evaluate(() => close_());
+  await saida(page);
+  expect(await faseDe(page, '9712')).toBe('EM_CAMPO');
+  expect(erros).toEqual([]);
+});

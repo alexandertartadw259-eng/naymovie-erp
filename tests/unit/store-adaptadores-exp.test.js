@@ -209,3 +209,14 @@ test('manutenção de BO grava bo_id do BO pelo código', () => {
   S.mt[0].bo = 'BO-inexistente';
   expect(extrairLinhas(S, EQ).manutencoes.get(S.mt[0]._id).bo_id).toBeNull();
 });
+
+test('o que o forçar liberou (o.lib) vai e volta na linha', () => {
+  const { S, EQ } = estado();
+  const lib = { bo: ['BO-k1ab', 'b6f0c1de-0000-4000-8000-000000000001'], mt: [1765100000123], conf: false, outraRM: null };
+  S.ex[0].items[0].cf.p = { st: 'conf', by: 'Gestor', ts: T0, o: 'Liberação forçada por Gestor: cliente aceitou', lib };
+  const L = extrairLinhas(S, EQ);
+  const id = uuidDe(S.ex[0].items[0]._id + '|m|p');
+  expect(L.exp_linhas.get(id)).toMatchObject({ status: 'conf', obs: 'Liberação forçada por Gestor: cliente aceitou', extra: { lib } });
+  const C = montarCache(servidor(L));
+  expect(C.S.ex[0].items[0].cf.p).toEqual(S.ex[0].items[0].cf.p);
+});
