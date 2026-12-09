@@ -254,6 +254,25 @@ test('Gestão força com motivo', async ({ page }) => {
   const m = await sql(page, `select texto from mensagens where setor_destino = 'Gestão' and texto like 'Liberação forçada por%'`);
   expect(m.length).toBe(1);
   expect(m[0].texto).toContain('RM 9705');
+  // a peça forçada (ainda vermelha) passa pela separação e pela saída
+  await page.evaluate(() => close_());
+  const fase = async () => (await sql(page, `select fase from expedicoes where rm = '9705'`))[0].fase;
+  await page.locator('#v button[onclick="advance()"]').click();
+  await sincronizado(page);
+  expect(await fase()).toBe('CONFERINDO_SAIDA');
+  // na saída a regra normal continua: peça rastreada precisa de foto (não volta ao veredito, já foi forçada)
+  await page.evaluate(B => lnConf(EX(cx).items.find(t => t.unit == B).id, 'm'), B);
+  expect(await avisos(page)).toContain('Unidade rastreada: tire ao menos 1 foto antes de confirmar');
+  await expect(d(page).locator('.qrf')).toHaveCount(0);
+  await page.evaluate(B => { close_(); const x = EX(cx), t = x.items.find(t => t.unit == B); P.push({ ex: x.id, item: t.id, kind: 'saida', d: '', by: me(), ts: Date.now() }); lnConf(t.id, 'm'); }, B);
+  await sincronizado(page);
+  expect(await sql(page, `select l.status from exp_linhas l join exp_itens i on i.id = l.exp_item_id where i.unidade_id = $1 and l.idx = 'm' and l.fase = 's'`, [B])).toEqual([{ status: 'conf' }]);
+  await page.locator('#v button[onclick="advance()"]').click();
+  await d(page).locator('#pn').fill('JOÃO RETIRA');
+  await d(page).locator('#pd').fill('123');
+  await d(page).locator('button', { hasText: 'Confirmar' }).click();
+  await sincronizado(page);
+  expect(await fase()).toBe('EM_CAMPO');
   expect(erros).toEqual([]);
 });
 
@@ -354,5 +373,34 @@ test('confirmar em lote deixa pendente a peça bloqueada', async ({ page }) => {
   await sincronizado(page);
   expect((await avisos(page)).some(m => m.startsWith('1 peça(s) bloqueada(s)'))).toBe(true);
   expect((await sql(page, `select count(*)::int n from exp_linhas l join exp_itens i on i.id = l.exp_item_id where i.unidade_id = $1 and l.idx = 'm'`, [B]))[0].n).toBe(0);
+  expect(erros).toEqual([]);
+});
+
+test('RM não avança com peça bloqueada sem liberação da Gestão', async ({ page }) => {
+  const erros = await abrir(page);
+  const u = await prepUnidades(page);
+  await reservar(page, '9710', [[u.n, 1]]);
+  await iniciarRM(page, 'expedicao', '9710');
+  const A = await page.evaluate(() => EX(cx).items[0].unit);
+  await page.evaluate(([n, A]) => { openBO({ eq: n, unit: A, desc: 'quebrou depois' }); save(); close_(); }, [u.n, A]);
+  await sincronizado(page);
+  await page.evaluate(() => { openEx(S.ex.find(x => x.rm == '9710').id); lnObs(EX(cx).items[0].id, 'm'); });
+  await d(page).locator('#lo').fill('ver depois');
+  await d(page).getByRole('button', { name: 'Salvar' }).click();
+  await sincronizado(page);
+  expect(await linhaDb(page, '9710', u.n)).toEqual([{ status: 'obs', obs: 'ver depois' }]);
+  await page.evaluate(() => { globalThis.__avisos = []; });
+  await page.locator('#v button[onclick="advance()"]').click();
+  await sincronizado(page);
+  expect((await avisos(page)).some(m => m.startsWith('1 peça(s) bloqueada(s) na RM'))).toBe(true);
+  const fase = async () => (await sql(page, `select fase from expedicoes where rm = '9710'`))[0].fase;
+  expect(await fase()).toBe('SEPARACAO');
+  // cancelada, a linha deixa avançar
+  await page.evaluate(() => lnCanc(EX(cx).items[0].id, 'm'));
+  await d(page).getByRole('button', { name: 'Cancelado pelo cliente' }).click();
+  await sincronizado(page);
+  await page.locator('#v button[onclick="advance()"]').click();
+  await sincronizado(page);
+  expect(await fase()).toBe('CONFERINDO_SAIDA');
   expect(erros).toEqual([]);
 });
