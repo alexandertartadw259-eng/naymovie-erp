@@ -1,6 +1,6 @@
 import { st } from '../state.js';
 import { td } from './dates.js';
-import { use, findU, cancS } from './stock.js';
+import { use, findU, cancS, RESA, isExt } from './stock.js';
 import { busy } from './status.js';
 import { bloqueado } from './bo.js';
 
@@ -34,20 +34,27 @@ const ativos = (x, eq) => x.items.filter(t => t.eq == eq && !cancS(t));
 const diasAtras = iso => Math.round((new Date(td() + 'T00:00:00') - new Date(iso.slice(0, 10) + 'T00:00:00')) / 864e5);
 const periodoRM = (eq, x) => use(eq, x.sp || td(), x.rp || x.sp || td());
 
-export function vereditoUnidade(uid, x) {
-  const f = findU(uid);
-  const u = f ? f.u : { id: uid }, eq = f ? f.eq : '';
-  const S = st.S, checks = [];
-  const bos = (S.bo || []).filter(b => b.unit == uid && b.st != 'Fechado' && !b.rem);
+// Checagens de estado da peça (BO, manutenção, conferência, avaria), compartilhadas pelo veredito e pela situação agora.
+// bos/mts/us: registros de uma unidade, ou de todas as unidades de um modelo.
+function checksEstado(bos, mts, us) {
+  const checks = [];
+  bos = bos.filter(b => b.st != 'Fechado' && !b.rem);
   checks.push(bos.some(bloqueado) ? { k: 'bo', ok: 'bad', txt: 'Ocorrência aberta' }
     : bos.length ? { k: 'bo', ok: 'wr', txt: 'Ocorrência liberada pela Gestão' } : { k: 'bo', ok: 'ok', txt: 'Sem ocorrência' });
-  const mts = (S.mt || []).filter(m => m.unit == uid);
   const aberta = mts.some(m => m.st != 'Concluído');
   const rec = mts.filter(m => m.st == 'Concluído' && m.d_fim).map(m => diasAtras(m.d_fim)).filter(d => d <= 7).sort((a, b) => a - b)[0];
   checks.push(aberta ? { k: 'mt', ok: 'bad', txt: 'Em manutenção' }
     : rec !== undefined ? { k: 'mt', ok: 'wr', txt: 'Voltou da manutenção há ' + rec + ' dia(s)' } : { k: 'mt', ok: 'ok', txt: 'Sem manutenção' });
-  checks.push(u.st == 'quar' ? { k: 'conf', ok: 'bad', txt: 'Aguardando conferência' } : { k: 'conf', ok: 'ok', txt: 'Conferida' });
-  checks.push(u.st == 'leve' ? { k: 'avaria', ok: 'wr', txt: 'Avaria leve conhecida' } : { k: 'avaria', ok: 'ok', txt: 'Sem avaria' });
+  checks.push(us.some(u => u.st == 'quar') ? { k: 'conf', ok: 'bad', txt: 'Aguardando conferência' } : { k: 'conf', ok: 'ok', txt: 'Conferida' });
+  checks.push(us.some(u => u.st == 'leve') ? { k: 'avaria', ok: 'wr', txt: 'Avaria leve conhecida' } : { k: 'avaria', ok: 'ok', txt: 'Sem avaria' });
+  return checks;
+}
+
+export function vereditoUnidade(uid, x) {
+  const f = findU(uid);
+  const u = f ? f.u : { id: uid }, eq = f ? f.eq : '';
+  const S = st.S;
+  const checks = checksEstado((S.bo || []).filter(b => b.unit == uid), (S.mt || []).filter(m => m.unit == uid), [u]);
   const b = busy(uid);
   checks.push(b && b !== x && !(x.id != null && b.id == x.id) ? { k: 'outraRM', ok: 'bad', txt: 'Já está na RM ' + b.rm } : { k: 'outraRM', ok: 'ok', txt: 'Livre' });
 
@@ -78,3 +85,93 @@ export function vereditoModelo(n, x, q) {
 }
 
 export const motivosAtencao = checks => checks.filter(c => c.ok == 'wr').map(c => c.txt).join('; ');
+
+// ---- Ficha e quadro de visibilidade ----
+export const PARTES = [['agora', 'Situação agora'], ['res', 'Reservas e pré-reservas'], ['orc', 'Orçamentos'], ['mt', 'Manutenções'], ['bo', 'Ocorrências (BO)'], ['it', 'Itinerários'], ['ind', 'Indicadores']];
+export const SETORES_QR = ['Locação', 'Comercial', 'Expedição', 'Estoque', 'Manutenção', 'Compras', 'Diretoria', 'Financeiro', 'Outro'];
+const LOC = ['agora', 'res', 'orc', 'bo', 'it', 'ind'];
+export const QR_PADRAO = {
+  'Locação': LOC.slice(), 'Comercial': LOC.slice(),
+  'Expedição': ['agora', 'res', 'mt', 'bo', 'it'],
+  'Estoque': ['agora', 'res', 'mt', 'bo', 'it', 'ind'],
+  'Manutenção': ['agora', 'mt', 'bo', 'ind'],
+  'Compras': ['agora', 'mt', 'bo'],
+  'Diretoria': ['agora', 'res', 'orc', 'mt', 'bo', 'ind'],
+  'Financeiro': ['agora', 'orc', 'ind'],
+  'Outro': ['agora'],
+};
+
+export function partesVisiveis(U, qrv) {
+  if (U && (U.admin || U.f == 'Gestão')) return new Set(PARTES.map(p => p[0]));
+  const L = (qrv && U && qrv[U.f]) || (U && QR_PADRAO[U.f]) || ['agora'];
+  return new Set(['agora', ...L]);
+}
+
+const eh = (S, a) => ({
+  bos: (S.bo || []).filter(b => a.tipo == 'u' ? b.unit == a.u.id : b.eq == a.eq),
+  mts: (S.mt || []).filter(m => a.tipo == 'u' ? m.unit == a.u.id : m.eq == a.eq),
+  us: a.tipo == 'u' ? [a.u] : (S.units[a.eq] || []),
+});
+
+export function situacaoAgora(alvo) {
+  const S = st.S, { bos, mts, us } = eh(S, alvo);
+  const checks = checksEstado(bos, mts, us);
+  const cor = pior(checks);
+  const pr = checks.find(c => c.ok == cor && cor != 'ok');
+  const txt = pr ? pr.txt : 'Disponível';
+  let rm = null;
+  if (alvo.tipo == 'u') { const b = busy(alvo.u.id); if (b) rm = b.rm; }
+  else { const hoje = td(); const x = S.ex.find(x => x.phase != 'ENCERRADA' && (!x.sp || x.sp <= hoje) && (!x.rp || x.rp >= hoje) && ativos(x, alvo.eq).length); if (x) rm = x.rm; }
+  const g = k => checks.find(c => c.k == k).ok;
+  const onde = rm != null ? 'Na RM ' + rm : g('mt') == 'bad' ? 'Em manutenção' : g('bo') == 'bad' ? 'Em BO' : g('conf') == 'bad' ? 'Aguardando conferência' : 'No depósito';
+  return { cor, txt, onde };
+}
+
+const dia = iso => iso ? String(iso).slice(0, 10) : '';
+const ms = iso => { const [y, m, d] = dia(iso).split('-').map(Number); return Date.UTC(y, m - 1, d); };
+const porData = (f, desc = true) => (a, b) => (desc ? -1 : 1) * String(f(a) || '').localeCompare(String(f(b) || ''));
+
+export function ficha(alvo, partes) {
+  const S = st.S, eq = alvo.eq, hoje = td(), uid = alvo.tipo == 'u' ? alvo.u.id : null;
+  const { bos, mts } = eh(S, alvo);
+  const rms = S.ex.filter(x => (x.items || []).some(t => !cancS(t) && (uid ? t.unit == uid : t.eq == eq)));
+  const resm = RESA().filter(r => r.eq == eq && !isExt(r) && r.s != 'CANCELADO');
+  const per = r => (r.c || '') + (r.d && r.d != r.c ? ' a ' + r.d : '');
+  const rItem = r => ({ t: 'RM ' + (r.rm || '—') + ' · ' + r.job, s: r.s + (uid ? ' · do modelo' : ''), d: per(r) });
+  const rmItem = x => ({ t: 'RM ' + x.rm + ' · ' + x.job, s: 'Saída ' + (x.sp || '—') + ' · Retorno ' + (x.rp || '—') + (x.it && x.it.local ? ' · ' + x.it.local : ''),
+    d: [x.ret_by ? 'Retirou: ' + x.ret_by : '', x.dev_by ? 'Devolveu: ' + x.dev_by : ''].filter(Boolean).join(' · ') });
+  const futuras = resm.filter(r => (r.d || r.c) >= hoje).sort(porData(r => r.c)).map(rItem);
+  const passadas = (uid ? rms.slice().sort(porData(x => x.sp)).map(x => ({ t: 'RM ' + x.rm + ' · ' + x.job, s: 'Saiu ' + (x.sp || '—') + ' · Retorno ' + (x.rp || '—'), d: x.cli || '' }))
+    : resm.filter(r => (r.d || r.c) < hoje).sort(porData(r => r.c)).map(rItem));
+  const orcs = (S.orc || []).filter(o => (o.items || []).some(i => i.d === eq)).sort(porData(o => (o.ini || '') + String(o.ts || '')))
+    .map(o => ({ t: 'Orçamento ' + o.num + (o.rev ? ' rev ' + o.rev : ''), s: [o.cli, o.job].filter(Boolean).join(' · '), d: (o.fim || o.ini) >= hoje ? 'Futuro' : 'Passado' }));
+  const mtl = mts.slice().sort(porData(m => m.ent)).map(m => ({ t: dia(m.ent) + ' · ' + (m.st || ''), s: m.serv || m.obs || '', d: m.lib ? 'Liberou: ' + m.lib : '' }));
+  const bol = bos.slice().sort((a, b) => (b.ts || 0) - (a.ts || 0)).map(b => ({ t: 'BO ' + b.id, s: (b.desc || '') + (b.st == 'Fechado' ? ' · Fechado' : ' · Aberto'), d: b.lib ? 'Liberou: ' + b.lib : '' }));
+  const itl = rms.slice().sort(porData(x => x.sp)).map(rmItem);
+  // indicadores do ano corrente
+  const ano = hoje.slice(0, 4), ini = Date.UTC(+ano, 0, 1), fimAno = Date.UTC(+ano, 11, 31), agora = ms(hoje);
+  const decorridos = Math.round((agora - ini) / 864e5) + 1;
+  const dias = new Set();
+  rms.forEach(x => {
+    if (!x.sp) return;
+    const a = Math.max(ms(x.sp), ini), b = Math.min(ms(x.rp || x.sp), agora);
+    for (let t = a; t <= b; t += 864e5) dias.add(t);
+  });
+  const saidas = rms.filter(x => dia(x.sp).slice(0, 4) == ano).length;
+  const parado = mts.reduce((s, m) => {
+    if (!m.ent) return s;
+    const a = Math.max(ms(m.ent), ini), b = Math.min(m.d_fim ? ms(m.d_fim) : agora, fimAno);
+    return s + Math.max(0, Math.round((b - a) / 864e5));
+  }, 0);
+  const indl = [{ t: 'Saídas no ano', s: String(saidas), d: '' }, { t: '% do tempo alugado', s: Math.round(100 * dias.size / decorridos) + '%', d: '' }, { t: 'Dias em manutenção', s: String(parado), d: '' }];
+
+  const card = (k, titulo, itens, cor = 'n', n = itens.length) => ({ k, titulo, n, ultimo: itens.length ? itens[0].t : 'Nada registrado', cor, itens });
+  const L = [];
+  if (partes.has('res')) { L.push(card('res+', 'Próximas reservas', futuras)); L.push(card('res-', 'Reservas passadas', passadas)); }
+  if (partes.has('orc')) L.push(card('orc', 'Orçamentos', orcs));
+  if (partes.has('mt')) L.push(card('mt', 'Manutenções', mtl, mts.some(m => m.st != 'Concluído') ? 'wr' : 'n'));
+  if (partes.has('bo')) L.push(card('bo', 'Ocorrências (BO)', bol, bos.some(bloqueado) ? 'bad' : 'n'));
+  if (partes.has('it')) L.push(card('it', 'Itinerários', itl));
+  if (partes.has('ind')) L.push(card('ind', 'Indicadores', indl, 'n', saidas));
+  return { topo: situacaoAgora(alvo), cartoes: L };
+}

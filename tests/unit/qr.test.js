@@ -2,7 +2,7 @@ import { test, expect, beforeEach } from 'vitest';
 import { mini } from '../fixtures/mini.js';
 import { st } from '../../app/src/state.js';
 import { setToday } from '../../app/src/domain/dates.js';
-import { linkQR, lerEtiqueta, vereditoUnidade, vereditoModelo, motivosAtencao } from '../../app/src/domain/qr.js';
+import { linkQR, lerEtiqueta, vereditoUnidade, vereditoModelo, motivosAtencao, PARTES, SETORES_QR, QR_PADRAO, partesVisiveis, situacaoAgora, ficha } from '../../app/src/domain/qr.js';
 
 beforeEach(() => setToday('2026-12-09'));
 
@@ -112,4 +112,97 @@ test('veredito do modelo', () => {
   v = vereditoModelo('X', rmX([]), 1);
   expect(v.cor).toBe('wr'); expect(v.tid).toBeNull();
   expect(ck(v, 'nestaRM').ok).toBe('wr');
+});
+
+const ALL = new Set(PARTES.map(p => p[0]));
+const cart = (f, k) => f.cartoes.find(c => c.k == k);
+
+test('partesVisiveis', () => {
+  expect(PARTES.length).toBe(7); expect(SETORES_QR.length).toBe(9);
+  expect([...partesVisiveis({ f: 'Gestão' }, null)]).toEqual([...ALL]);
+  expect([...partesVisiveis({ f: 'Outro', admin: true }, null)]).toEqual([...ALL]);
+  expect([...partesVisiveis({ f: 'Expedição' }, null)].sort()).toEqual(['agora', 'res', 'mt', 'bo', 'it'].sort());
+  expect([...partesVisiveis({ f: 'Financeiro' }, null)].sort()).toEqual(['agora', 'orc', 'ind'].sort());
+  expect([...partesVisiveis({ f: 'Outro' }, null)]).toEqual(['agora']);
+  expect([...partesVisiveis({ f: 'Desconhecido' }, null)]).toEqual(['agora']);
+  expect([...partesVisiveis({ f: 'Expedição' }, { Expedição: ['bo'] })].sort()).toEqual(['agora', 'bo']);
+  expect(QR_PADRAO['Comercial']).toEqual(QR_PADRAO['Locação']);
+});
+
+test('situacaoAgora', () => {
+  mini({ S: U() });
+  const a = { tipo: 'u', u: st.S.units.X[0], eq: 'X' };
+  expect(situacaoAgora(a)).toMatchObject({ cor: 'ok', onde: 'No depósito' });
+  mini({ S: U({ bo: [{ id: 'b1', eq: 'X', unit: 'NM1', st: 'Aberto' }] }) });
+  expect(situacaoAgora({ tipo: 'u', u: st.S.units.X[0], eq: 'X' })).toMatchObject({ cor: 'bad', txt: 'Ocorrência aberta', onde: 'Em BO' });
+  mini({ S: U({ mt: [{ eq: 'X', unit: 'NM1', st: 'Entrada' }] }) });
+  expect(situacaoAgora({ tipo: 'u', u: st.S.units.X[0], eq: 'X' })).toMatchObject({ cor: 'bad', onde: 'Em manutenção' });
+  const s = U(); s.units.X[0].st = 'quar'; mini({ S: s });
+  expect(situacaoAgora({ tipo: 'u', u: st.S.units.X[0], eq: 'X' })).toMatchObject({ cor: 'bad', onde: 'Aguardando conferência' });
+  mini({ S: U({ ex: [{ id: 'e2', rm: '200', job: 'K', sp: '2026-12-10', rp: '2026-12-12', phase: 'SEPARACAO', items: [it({ unit: 'NM1' })] }] }) });
+  expect(situacaoAgora({ tipo: 'u', u: st.S.units.X[0], eq: 'X' }).onde).toBe('Na RM 200');
+  mini({ S: U({ ex: [{ id: 'e3', rm: '300', job: 'K', sp: '2026-12-08', rp: '2026-12-12', phase: 'SEPARACAO', items: [it()] }] }) });
+  expect(situacaoAgora({ tipo: 'e', eq: 'X' }).onde).toBe('Na RM 300');
+});
+
+const resRow = (s, rm, c, d) => [s, rm, 'J', 'V', 'X', 1, c, d];
+
+test('ficha da unidade: reservas, orçamentos', () => {
+  mini({
+    res: [resRow('RESERVADO', '1', '2026-12-20', '2026-12-22'), resRow('PRÉ-RESERVA', '2', '2026-12-25', '2026-12-26'), resRow('CANCELADO', '3', '2026-12-25', '2026-12-26'), resRow('RESERVADO', '4', '2026-11-01', '2026-11-03')],
+    S: U({
+      ex: [{ id: 'e9', rm: '90', job: 'Z', sp: '2026-03-01', rp: '2026-03-05', phase: 'ENCERRADA', items: [it({ unit: 'NM1' })] }],
+      orc: [{ id: 1, num: 5, rev: 0, cli: 'C', job: 'J', ini: '2026-12-20', fim: '2026-12-21', items: [{ q: 2, d: 'X' }], ts: 1 },
+        { id: 2, num: 6, cli: 'C', items: [{ q: 1, d: 'X ' }] }, { id: 3, num: 7, cli: 'C', items: [{ q: 1, d: 'x' }] }],
+    }),
+  });
+  const f = ficha({ tipo: 'u', u: st.S.units.X[0], eq: 'X' }, ALL);
+  expect(f.topo.onde).toBe('No depósito');
+  expect(cart(f, 'res+').n).toBe(2);
+  expect(cart(f, 'res+').itens[0].s).toContain('do modelo');
+  expect(cart(f, 'res-').n).toBe(1);
+  expect(cart(f, 'orc').n).toBe(1);
+  expect(cart(f, 'mt')).toMatchObject({ n: 0, ultimo: 'Nada registrado', cor: 'n' });
+});
+
+test('ficha da unidade: manutenção, BO, itinerário, indicadores', () => {
+  mini({
+    S: U({
+      mt: [{ eq: 'X', unit: 'NM1', st: 'Concluído', ent: '2026-01-01', d_fim: '2026-01-11', serv: 'Troca', lib: 'Ana' },
+        { eq: 'X', unit: 'NM1', st: 'Em reparo', ent: '2026-12-01' }, { eq: 'X', unit: 'NM2', st: 'Em reparo', ent: '2026-12-05' }],
+      bo: [{ id: 'B1', eq: 'X', unit: 'NM1', st: 'Aberto', desc: 'queimou', ts: 5 }],
+      ex: [{ id: 'e9', rm: '90', job: 'Z', sp: '2026-03-01', rp: '2026-03-10', phase: 'ENCERRADA', ret_by: 'Rui', dev_by: 'Teo', it: { local: 'Estúdio' }, items: [it({ unit: 'NM1' })] },
+        { id: 'e8', rm: '91', job: 'W', sp: '2025-03-01', rp: '2025-03-10', phase: 'ENCERRADA', items: [it({ unit: 'NM1' })] }],
+    }),
+  });
+  const f = ficha({ tipo: 'u', u: st.S.units.X[0], eq: 'X' }, ALL);
+  expect(cart(f, 'mt')).toMatchObject({ n: 2, cor: 'wr' });
+  expect(cart(f, 'mt').ultimo).toBe(cart(f, 'mt').itens[0].t);
+  expect(cart(f, 'mt').itens[0].t).toContain('2026-12-01');
+  expect(cart(f, 'bo')).toMatchObject({ n: 1, cor: 'bad' });
+  const itn = cart(f, 'it');
+  expect(itn.n).toBe(2);
+  expect(itn.itens[0].t).toBe('RM 90 · Z');
+  expect(itn.itens[0].s).toBe('Saída 2026-03-01 · Retorno 2026-03-10 · Estúdio');
+  expect(itn.itens[0].d).toContain('Rui'); expect(itn.itens[0].d).toContain('Teo');
+  const ind = cart(f, 'ind').itens;
+  expect(ind[0].s).toBe('1');
+  // 10 dias de 1/jan a 9/dez (343 dias): 10/343 = 3%
+  expect(ind[1].s).toBe('3%');
+  // 10 dias (jan) + 8 dias (1/dez a 9/dez)
+  expect(ind[2].s).toBe('18');
+});
+
+test('ficha do modelo e filtro de partes', () => {
+  mini({
+    res: [resRow('RESERVADO', '4', '2026-11-01', '2026-11-03')],
+    S: U({ bo: [{ id: 'B1', eq: 'X', unit: 'NM1', st: 'Fechado' }, { id: 'B2', eq: 'X', unit: 'NM2', st: 'Aberto' }],
+      mt: [{ eq: 'X', unit: 'NM1', st: 'Concluído', ent: '2026-02-01', d_fim: '2026-02-02' }, { eq: 'X', unit: 'NM2', st: 'Entrada', ent: '2026-02-03' }] }),
+  });
+  const f = ficha({ tipo: 'e', eq: 'X' }, ALL);
+  expect(cart(f, 'res-').n).toBe(1);
+  expect(cart(f, 'bo').n).toBe(2);
+  expect(cart(f, 'mt').n).toBe(2);
+  const g = ficha({ tipo: 'e', eq: 'X' }, new Set(['agora', 'bo']));
+  expect(g.cartoes.map(c => c.k)).toEqual(['bo']);
 });
