@@ -30,7 +30,8 @@ export function lerEtiqueta(txt) {
 }
 
 const pior = L => L.some(c => c.ok == 'bad') ? 'bad' : L.some(c => c.ok == 'wr') ? 'wr' : 'ok';
-const ativos = (x, eq) => x.items.filter(t => t.eq == eq && !cancS(t));
+// itens vivos do modelo nesta RM: fora os cancelados na saída e os cancelados na separação
+const ativos = (x, eq) => x.items.filter(t => t.eq == eq && !cancS(t) && !(t.cf && t.cf.p && t.cf.p.st == 'canc'));
 const diasAtras = iso => Math.round((new Date(td() + 'T00:00:00') - new Date(iso.slice(0, 10) + 'T00:00:00')) / 864e5);
 const periodoRM = (eq, x) => use(eq, x.sp || td(), x.rp || x.sp || td());
 
@@ -42,7 +43,7 @@ function checksEstado(bos, mts, us) {
   checks.push(bos.some(bloqueado) ? { k: 'bo', ok: 'bad', txt: 'Ocorrência aberta' }
     : bos.length ? { k: 'bo', ok: 'wr', txt: 'Ocorrência liberada pela Gestão' } : { k: 'bo', ok: 'ok', txt: 'Sem ocorrência' });
   const aberta = mts.some(m => m.st != 'Concluído');
-  const rec = mts.filter(m => m.st == 'Concluído' && m.d_fim).map(m => diasAtras(m.d_fim)).filter(d => d <= 7).sort((a, b) => a - b)[0];
+  const rec = mts.filter(m => m.st == 'Concluído' && m.d_fim).map(m => diasAtras(m.d_fim)).filter(d => d >= 0 && d <= 7).sort((a, b) => a - b)[0];
   checks.push(aberta ? { k: 'mt', ok: 'bad', txt: 'Em manutenção' }
     : rec !== undefined ? { k: 'mt', ok: 'wr', txt: 'Voltou da manutenção há ' + rec + ' dia(s)' } : { k: 'mt', ok: 'ok', txt: 'Sem manutenção' });
   checks.push(us.some(u => u.st == 'quar') ? { k: 'conf', ok: 'bad', txt: 'Aguardando conferência' } : { k: 'conf', ok: 'ok', txt: 'Conferida' });
@@ -81,7 +82,13 @@ export function vereditoModelo(n, x, q) {
   const exc = Math.max(0, sep + q - pedido);
   checks.push(exc > livre ? { k: 'periodo', ok: 'bad', txt: 'Sem quantidade livre no período' } : { k: 'periodo', ok: 'ok', txt: 'Há quantidade no período' });
   checks.push(its.length ? { k: 'nestaRM', ok: 'ok', txt: 'Na lista desta RM' } : { k: 'nestaRM', ok: 'wr', txt: 'Fora da lista desta RM (entra como item extra)' });
-  return { cor: pior(checks), checks, livre, sep, pedido, tid: its.length ? its[0].id : null };
+  // informativo (nunca muda a cor): BO e manutenção abertos do modelo
+  const nBo = (st.S.bo || []).filter(b => b.eq == n && b.st != 'Fechado' && !b.rem).length;
+  const nMt = (st.S.mt || []).filter(m => m.eq == n && m.st != 'Concluído').length;
+  const info = [nBo ? 'Ocorrência aberta no modelo: ' + nBo : '', nMt ? 'Em manutenção no modelo: ' + nMt : ''].filter(Boolean);
+  // a separação vai para o primeiro item com espaço (sep < qty); se todos estão completos, o excedente vai para o último
+  const alvo = its.find(t => (t.sep || 0) < (t.qty || 0)) || its[its.length - 1];
+  return { cor: pior(checks), checks, livre, sep, pedido, info, tid: alvo ? alvo.id : null };
 }
 
 export const motivosAtencao = checks => checks.filter(c => c.ok == 'wr').map(c => c.txt).join('; ');

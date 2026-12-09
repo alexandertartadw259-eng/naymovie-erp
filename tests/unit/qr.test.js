@@ -237,3 +237,36 @@ test('situação do modelo depende da quantidade', () => {
   mini({ S: U() });
   expect(situacaoAgora({ tipo: 'e', eq: 'X' })).toMatchObject({ cor: 'ok', txt: '10 livre(s) hoje', onde: 'No depósito: 10 · Em RM: 0' });
 });
+
+test('manutenção com d_fim no futuro não conta como "voltou"', () => {
+  mini({ S: U({ mt: [{ eq: 'X', unit: 'NM1', st: 'Concluído', d_fim: '2026-12-12' }] }) });
+  expect(ck(vereditoUnidade('NM1', rmX([it()])), 'mt').ok).toBe('ok');
+});
+
+test('modelo: separa no primeiro item ativo com espaço', () => {
+  mini({ S: {} });
+  const canc = it({ id: 1, qty: 2, cf: { s: { st: 'canc' } } }), cancP = it({ id: 2, qty: 2, cf: { p: { st: 'canc' } } });
+  const cheio = it({ id: 3, qty: 2, sep: 2 }), livre = it({ id: 4, qty: 3, sep: 1 });
+  let v = vereditoModelo('X', rmX([canc, cancP, cheio, livre]), 1);
+  expect(v.tid).toBe(4); expect(v).toMatchObject({ sep: 3, pedido: 5 });
+  v = vereditoModelo('X', rmX([canc, cheio]), 1);
+  expect(v.tid).toBe(3);
+});
+
+test('modelo: a própria RM em S.ex não conta duas vezes', () => {
+  const x = rmX([it({ qty: 4, sep: 3 })]);
+  mini({ S: { ex: [x] } });
+  let v = vereditoModelo('X', x, 7);
+  expect(v.livre).toBe(6); expect(v.cor).toBe('ok');
+  v = vereditoModelo('X', x, 8);
+  expect(v.cor).toBe('bad');
+});
+
+test('modelo: BO e manutenção abertos são só informativos', () => {
+  mini({ S: { bo: [{ id: 'b1', eq: 'X', st: 'Aberto', qty: 1 }], mt: [{ eq: 'X', st: 'Entrada', qty: 1 }] } });
+  const v = vereditoModelo('X', rmX([it({ qty: 1 })]), 1);
+  expect(v.cor).toBe('ok');
+  expect(v.info).toEqual(['Ocorrência aberta no modelo: 1', 'Em manutenção no modelo: 1']);
+  mini({ S: {} });
+  expect(vereditoModelo('X', rmX([it({ qty: 1 })]), 1).info).toEqual([]);
+});
