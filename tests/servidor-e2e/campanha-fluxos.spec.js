@@ -145,6 +145,9 @@ test('1. Locação: pré-reserva → RESERVADO → editar → limite → cancela
   await editarReserva(page, 'TESTE CAMPANHA LOC2');
   await d(page).locator('.g3 select').selectOption('CANCELADO');
   await d(page).locator('#rfSave').click();
+  // o cancelamento pede o motivo
+  await d(page).locator('#cm4').selectOption('Cliente desistiu');
+  await d(page).locator('button.p').last().click();
   await expect(d(page)).not.toBeVisible();
   await sincronizado(page);
   expect(await recusas(page)).toEqual([]);

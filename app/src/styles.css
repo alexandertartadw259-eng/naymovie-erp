@@ -302,3 +302,9 @@ body.col aside{scrollbar-width:none}body.col aside::-webkit-scrollbar{display:no
 @keyframes palIn{from{transform:translateY(8px);opacity:0}to{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){.pdot,.pal{animation:none}}
 .pres-row{margin-top:4px;font-size:12px;font-weight:600;color:var(--wr)}
+
+/* campanha: texto longo (nome de 300 caracteres, link) não empurra a tela para o lado */
+.card,.g2>*,.g3>*,.row .m,.cin>*{min-width:0}
+.row .m b,.row .m span,.mb,.card h3,.empty,.sub,.tl div{overflow-wrap:anywhere}
+/* etiqueta KIT dentro de linha de lista: mantém o contraste (a regra das linhas deixava o texto cinza) */
+.row .m .kt,.el .kt{color:var(--bg)}

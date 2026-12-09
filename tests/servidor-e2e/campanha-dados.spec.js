@@ -89,7 +89,9 @@ const varrer = page => page.evaluate(() => {
   document.querySelectorAll('[data-xss]').forEach(e => r.tags.push(e.getAttribute('data-xss')));
   for (const el of document.querySelectorAll('*')) for (const a of el.attributes) {
     if (!/^on/i.test(a.name)) continue;
-    if (/__xss/.test(a.value)) r.injetados.push(a.name + '=' + a.value.slice(0, 140));
+    // dado malicioso só é perigoso fora de aspas: dentro de um texto JS bem fechado ("..."), é só texto
+    const foraDeAspas = a.value.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, '""');
+    if (/__xss/.test(foraDeAspas)) r.injetados.push(a.name + '=' + a.value.slice(0, 140));
     else try { new Function('event', a.value); } catch (e) { r.quebrados.push(a.name + '=' + a.value.slice(0, 140)); }
   }
   return r;
@@ -144,25 +146,25 @@ test.describe('XSS armazenado (dado de outro funcionário aberto pela Gestão)',
 
   test('clicar na expedição cujo código veio malicioso não executa código (Expedição)', async () => {
     await page.evaluate(() => go('exp'));
-    await page.locator('#v [onclick^="openEx(\'Zex"]').first().click();
+    await page.locator('#v [onclick^="openEx("][onclick*="Zex"]').first().click();
     expect(await page.evaluate(() => window.__xss)).toBeUndefined();
   });
 
   test('clicar no orçamento cujo id (orcamentos.dados.id) veio malicioso não executa código', async () => {
     await page.evaluate(() => go('orc'));
-    await page.locator('#v [onclick^="orcOpen(\'Zorc"]').first().click();
+    await page.locator('#v [onclick^="orcOpen("][onclick*="Zorc"]').first().click();
     expect(await page.evaluate(() => window.__xss)).toBeUndefined();
   });
 
   test('clicar na unidade cujo código (QR) veio malicioso não executa código (Aguardando conferência)', async () => {
     await page.evaluate(() => quarDlg());
-    await d(page).locator('[onclick^="unitDlg(\'Zun"]').first().click();
+    await d(page).locator('[onclick^="unitDlg("][onclick*="Zun"]').first().click();
     expect(await page.evaluate(() => window.__xss)).toBeUndefined();
   });
 
   test('botão Enviar do chat da expedição com RM malicioso não executa código', async () => {
     await page.evaluate(() => openEx(S.ex.find(x => String(x.id).startsWith('Zex')).id));
-    await page.locator('#v button[onclick^="send(\'RM "]').first().click();
+    await page.locator('#v button[onclick^="send("][onclick*="RM "]').first().click();
     expect(await page.evaluate(() => window.__xss)).toBeUndefined();
   });
 
@@ -219,7 +221,7 @@ async function plantarBordas(page) {
     const base = (await __pg.query(`select nome from equipamentos order by nome limit 1`)).rows[0].nome;
     await ins('estoque', 'equipamentos', { nome: LONGO, tipo: 'Iluminação', qtd: 2, extra: {} });
     await ins('estoque', 'equipamentos', { nome: 'ZERO EM ESTOQUE ✨', tipo: 'Iluminação', qtd: 0, extra: {} });
-    await ins('estoque', 'equipamentos', { nome: base.toLowerCase() + '  ', tipo: 'Iluminação', qtd: 1, extra: {} });
+    await ins('servidor', 'equipamentos', { nome: base.toLowerCase() + '  ', tipo: 'Iluminação', qtd: 1, extra: {} });
     const mk = async (job, c, dv, itens) => {
       const r = await ins('servidor', 'reservas', { rm: String(Math.floor(Math.random() * 1e6)), job, vendedor: 'Ana', carregamento: c, devolucao: dv, status: 'RESERVADO' });
       for (const [eq, q] of itens) await ins('servidor', 'reserva_itens', { reserva_id: r.id, equipamento: eq, qtd: q, extra: {} });
@@ -438,7 +440,7 @@ test.describe('Acessibilidade básica', () => {
     const foco = await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle);
     expect(foco).not.toBe('none');
     await page.keyboard.press('Enter');
-    expect(await page.evaluate(() => view)).toBe(/go\('(\w+)'\)/.exec(nb)[1]);
+    expect(await page.evaluate(() => view)).toBe(/go\(["'](\w+)["']\)/.exec(nb)[1]);
 
   });
 
