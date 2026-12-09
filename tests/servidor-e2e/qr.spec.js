@@ -333,3 +333,26 @@ test('conferência manual de peça bloqueada também exige a Gestão', async ({ 
   expect(await linhaDb(page, '9708', u.n)).toEqual([]);
   expect(erros).toEqual([]);
 });
+
+test('confirmar em lote deixa pendente a peça bloqueada', async ({ page }) => {
+  const erros = await abrir(page);
+  const u = await prepUnidades(page);
+  await reservar(page, '9709', [[u.n, 2]]);
+  await iniciarRM(page, 'expedicao', '9709');
+  const [A, B] = await page.evaluate(() => EX(cx).items.map(t => t.unit));
+  await page.evaluate(([n, B]) => { openBO({ eq: n, unit: B, desc: 'quebrou depois' }); save(); close_(); }, [u.n, B]);
+  await sincronizado(page);
+  await page.evaluate(() => { globalThis.__avisos = []; openEx(S.ex.find(x => x.rm == '9709').id); EXI[EX(cx).id] = true; render(); });
+  await page.locator('#v button', { hasText: 'Confirmar todos os pendentes' }).click();
+  await sincronizado(page);
+  expect((await avisos(page)).some(m => m.startsWith('1 peça(s) bloqueada(s) ficaram pendentes: só a Gestão libera'))).toBe(true);
+  const L = await sql(page, `select i.unidade_id, l.status from exp_linhas l join exp_itens i on i.id = l.exp_item_id join expedicoes e on e.id = i.expedicao_id where e.rm = '9709' and l.idx = 'm' and l.fase = 'p'`);
+  expect(L).toEqual([{ unidade_id: A, status: 'conf' }]);
+  // a Gestão também não passa pelo lote
+  await entrar(page, 'gestao');
+  await page.evaluate(() => { globalThis.__avisos = []; openEx(S.ex.find(x => x.rm == '9709').id); confPend(); });
+  await sincronizado(page);
+  expect((await avisos(page)).some(m => m.startsWith('1 peça(s) bloqueada(s)'))).toBe(true);
+  expect((await sql(page, `select count(*)::int n from exp_linhas l join exp_itens i on i.id = l.exp_item_id where i.unidade_id = $1 and l.idx = 'm'`, [B]))[0].n).toBe(0);
+  expect(erros).toEqual([]);
+});
