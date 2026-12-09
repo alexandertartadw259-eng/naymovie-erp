@@ -21,6 +21,7 @@ export function msgDe(l) {
 export function criarChat({ client, aviso = () => {}, retryMs = 15000 }) {
   let L = [], cb = null, canal = null, conectou = false, timer = null, parado = false, sessao = 0;   // sessao: leituras de antes de parar() são ignoradas
   const fila = [];                                   // avisos do sistema que falharam por rede: tenta de novo depois
+  let perdida = null;                                // última mensagem que falhou por rede: { k: conversa+texto, id }
 
   const avisar = () => { L.sort((a, b) => a.ts - b.ts); if (cb) cb(L.slice()); };
   const juntar = m => { if (!L.some(x => x._id === m._id)) L.push(m); };
@@ -66,8 +67,22 @@ export function criarChat({ client, aviso = () => {}, retryMs = 15000 }) {
       avisar();
       return 'ok';
     }
-    const { data, error } = await client.from('mensagens').insert(linhaDe(m)).select('*');
-    if (error) return String(error.code) === '23505' ? 'ok' : error;   // chave repetida: outro aparelho já mandou este aviso
+    // reenvio da mesma mensagem depois de "Falha ao enviar": mesmo id (se a primeira chegou, não duplica)
+    const k = [m.ch, m.pair || '', m.t].join('\u0001');
+    const id = perdida && perdida.k === k ? perdida.id : globalThis.crypto.randomUUID();
+    const { data, error } = await client.from('mensagens').insert({ ...linhaDe(m), id }).select('*');
+    if (error) {
+      if (String(error.code) === '23505') {          // já gravada (reenvio) ou chave de aviso repetida
+        perdida = null;
+        const r = await client.from('mensagens').select('*').eq('id', id);
+        for (const l of r.data || []) juntar(msgDe(l));
+        avisar();
+        return 'ok';
+      }
+      if (!error.code) perdida = { k, id };          // sem código: rede (o servidor pode ter gravado)
+      return error;
+    }
+    perdida = null;
     for (const l of data || []) juntar(msgDe(l));
     avisar();
     return 'ok';

@@ -7,7 +7,7 @@ const dia = t => (t ? String(t).slice(0, 10) : '');
 const s0 = v => (v == null ? '' : v);
 const nul = v => (v === undefined || v === '' ? null : v);
 const dt = v => (/^\d{4}-\d{2}-\d{2}/.test(v || '') ? String(v).slice(0, 10) : null);
-function sem(o, chaves) { const r = {}; for (const k in o) if (!chaves.includes(k) && k !== '_id') r[k] = o[k]; return r; }
+function sem(o, chaves) { const r = {}; for (const k in o) if (!chaves.includes(k) && k !== '_id' && k !== '_k') r[k] = o[k]; return r; }
 function poe(o, k, v) { if (v !== null && v !== undefined) o[k] = v; }
 const num = c => (/^\d+$/.test(String(c)) ? Number(c) : c);
 const tsDe = r => (r.extra && r.extra.ts) ?? ms(r.criado_em) ?? ms(r.em) ?? 0;
@@ -26,7 +26,9 @@ export function uuidDe(texto) {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-${v}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
-const CAMPOS_EX = ['id', 'rm', 'job', 'cli', 'sp', 'rp', 'phase', 'ret_by', 'ret_doc', 'dev_by', 'dev_doc', 'it', 'items', 'log', 'rets'];
+const CAMPOS_EX = ['id', 'rm', 'job', 'cli', 'sp', 'rp', 'phase', 'ret_by', 'ret_doc', 'dev_by', 'dev_doc', 'it', 'items', 'log', 'rets', '_rsv'];
+// chave da reserva (a mesma de domain/stock.js rk): a expedição guarda em x.rk de qual reserva saiu
+const rkDe = r => (r.rm || '') + '|' + r.job + '|' + r.c + '|' + r.d;
 const CAMPOS_IT = ['id', 'eq', 'qty', 'unit', 'es', 'er', 'os_o', 'or_o', 'retDone', 'boDone', 'cf', 'ac'];
 const CAMPOS_LN = ['st', 'q0', 'q', 'm', 'o'];
 const CAMPOS_RET = ['id', 'trouxe', 'recebeu', 'early', 'final', 'lines'];
@@ -61,6 +63,7 @@ export function montarExp(T, hist) {
 
   const ex = [...tab('expedicoes')].sort((a, b) => (ms(b.criado_em) || 0) - (ms(a.criado_em) || 0)).map(e => {
     const x = { ...(e.extra || {}), _id: e.id, id: e.codigo, rm: s0(e.rm), job: e.job, cli: s0(e.cliente), sp: dia(e.saida_prevista), rp: dia(e.retorno_previsto), phase: e.fase };
+    if (e.reserva_id) x._rsv = e.reserva_id;              // reserva ligada no banco (fica se a chave deixar de achar a reserva)
     poe(x, 'ret_by', e.retirou_nome); poe(x, 'ret_doc', e.retirou_doc); poe(x, 'dev_by', e.devolveu_nome); poe(x, 'dev_doc', e.devolveu_doc);
     if (e.itinerario && Object.keys(e.itinerario).length) x.it = e.itinerario;
     x.items = [...(itens.get(e.id) || [])].sort((a, b) => a.ordem - b.ordem).map(item);
@@ -109,11 +112,13 @@ export function extrairExp(S, L, novo, ids) {
   const exDe = new Map(), retDe = new Map();
 
   ids(S.ex || []);
+  const rid = new Map();
+  for (const r of S.res || []) if (r._rid && !rid.has(rkDe(r))) rid.set(rkDe(r), r._rid);
   for (const x of S.ex || []) {
     exDe.set(x.id, x._id);
     L.expedicoes.set(x._id, { id: x._id, codigo: x.id, rm: nul(x.rm), job: x.job || '(sem job)', cliente: nul(x.cli), saida_prevista: dt(x.sp), retorno_previsto: dt(x.rp),
       fase: x.phase, retirou_nome: nul(x.ret_by), retirou_doc: nul(x.ret_doc), devolveu_nome: nul(x.dev_by), devolveu_doc: nul(x.dev_doc),
-      itinerario: x.it || {}, extra: sem(x, CAMPOS_EX) });
+      itinerario: x.it || {}, reserva_id: (x.rk && rid.get(x.rk)) || x._rsv || null, extra: sem(x, CAMPOS_EX) });
 
     ids(x.items || []);
     (x.items || []).forEach((t, ordem) => {

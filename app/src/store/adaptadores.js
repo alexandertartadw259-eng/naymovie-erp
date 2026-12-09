@@ -12,7 +12,7 @@ const s0 = v => (v == null ? '' : v);                 // nulo do banco → '' na
 const nul = v => (v === undefined || v === '' ? null : v);
 const dt = v => (/^\d{4}-\d{2}-\d{2}/.test(v || '') ? String(v).slice(0, 10) : null);
 
-function sem(o, chaves) { const r = {}; for (const k in o) if (!chaves.includes(k) && k !== '_id') r[k] = o[k]; return r; }
+function sem(o, chaves) { const r = {}; for (const k in o) if (!chaves.includes(k) && k !== '_id' && k !== '_k') r[k] = o[k]; return r; }
 // Mais recente primeiro (as telas usam unshift); sem criado_em mantém a ordem do banco.
 const recentes = rows => [...rows].sort((a, b) => (ms(b.criado_em) || 0) - (ms(a.criado_em) || 0));
 function poe(o, k, v) { if (v !== null && v !== undefined) o[k] = v; }

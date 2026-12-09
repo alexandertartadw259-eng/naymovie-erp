@@ -111,6 +111,8 @@ test('0008 pode ser colado e rodado duas vezes sem erro', async () => {
   await db.exec(readFileSync('supabase/migrations/0008_vendas_simultaneas.sql', 'utf8'));
   await db.exec(readFileSync('supabase/migrations/0008_vendas_simultaneas.sql', 'utf8'));
   await db.exec(readFileSync('supabase/migrations/0010_triagem_bo.sql', 'utf8'));   // 0010 recria aplicar_reservas por cima da 0008
+  await db.exec(readFileSync('supabase/migrations/0011_permissoes.sql', 'utf8'));   // e a 0011 por cima da 0010 (também roda duas vezes)
+  await db.exec(readFileSync('supabase/migrations/0011_permissoes.sql', 'utf8'));
 });
 
 test('anônimo continua sem executar aplicar_reservas', async () => {

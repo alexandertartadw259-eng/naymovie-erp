@@ -1,4 +1,9 @@
-export const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+export const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// Valor como literal JavaScript pronto para ir dentro de um atributo on...="" (onclick etc.):
+// número fica número; texto vira "..." com tudo escapado. Nada do valor vira código.
+export const jsv = v => esc(JSON.stringify(v === undefined ? null : v));
+// Endereço de imagem/arquivo só passa se for http(s), blob ou imagem embutida; o resto vira vazio.
+export const urlSegura = u => /^(https?:|blob:|data:image\/(png|jpe?g|gif|webp|svg\+xml);)/i.test(String(u == null ? '' : u).trim()) ? String(u).trim() : '';
 export const nz = s => String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 export function subseq(t, x) {

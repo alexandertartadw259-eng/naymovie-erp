@@ -51,7 +51,7 @@ export function use(n, a, b) {
     });
   });
   const h = hard.reduce((s, r) => s + r.q, 0), sf = soft.reduce((s, r) => s + r.q, 0);
-  const man = foraDeUso(S, n) + quar(n);
+  const man = foraDeUso(S, n, new Set(hard.filter(r => r.rm).map(r => String(r.rm)))) + quar(n);
   const ind = S.ind.filter(m => m.eq == n).reduce((s, m) => s + (m.q || 1), 0);
   return { q, h, sf, man, ind, free: q - h - man - ind, hard, soft };
 }

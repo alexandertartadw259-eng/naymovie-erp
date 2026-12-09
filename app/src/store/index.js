@@ -44,6 +44,20 @@ function classificar0(error, chaves) {
   return error;                                   // rede ou servidor fora do ar: tenta de novo depois
 }
 
+// Comparação de valores entre o que o aparelho manda e o que o banco devolve:
+// chaves de objeto em qualquer ordem (jsonb reordena), datas-hora pelo instante, números e textos como estão.
+const HORA = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/;
+const canon = v => (Array.isArray(v) ? v.map(canon) : v && typeof v === 'object'
+  ? Object.fromEntries(Object.keys(v).sort().map(c => [c, canon(v[c])])) : v === undefined ? null : v);
+export const mesmaHora = (a, b) => a === b || (a != null && b != null && Date.parse(a) === Date.parse(b));
+export function igual(a, b) {
+  if (typeof a === 'string' && typeof b === 'string' && HORA.test(a) && HORA.test(b)) return mesmaHora(a, b);
+  if (a != null && b != null && typeof a !== 'object' && typeof b !== 'object' && String(a) === String(b)) return true;
+  return JSON.stringify(canon(a)) === JSON.stringify(canon(b));
+}
+// a linha do banco tem tudo o que foi enviado?
+export const bate = (banco, linha) => Object.keys(linha).every(c => igual(banco[c], linha[c]));
+
 export function criarStore({ client, aviso = () => {}, status = () => {}, esperaMs = 600, retryMs = 15000, rtMs = 800 }) {
   let T = null, snap = null, ultimo = null, EI = {};
   let fila = Promise.resolve(), ocupado = 0, timer = null, retry = null, falhou = false, contador = 0;
@@ -141,19 +155,62 @@ export function criarStore({ client, aviso = () => {}, status = () => {}, espera
   // o que este aparelho gravou: o eco do tempo real é ignorado e a tabela é relida na próxima atualização (T fica em dia)
   function marcar(tabela, id) { meus.set(tabela + ':' + id, Date.now()); sujas.add(tabela); }
 
+  // Gravações cuja resposta se perdeu (a rede caiu depois de o servidor receber): tabela:id → linha enviada.
+  // Na retentativa, se o banco já tem exatamente isso, foi este aparelho: não é conflito nem linha repetida.
+  const perdidas = new Map();
+  const naRede = (e, k, linha) => { if (!(e instanceof Recusa)) perdidas.set(k, linha); return e; };
+
+  async function lerLinha(tabela, id) {
+    const { data, error } = await client.from(tabela).select('*').eq('id', id);
+    if (error) throw error;
+    return data[0] || null;
+  }
+
   async function atualizarVersionada(tabela, id, linha) {
-    const base = snap.versoes[tabela].get(id), chave = [tabela + ':' + id];
+    const base = snap.versoes[tabela].get(id), k = tabela + ':' + id, chave = [k];
     const { data, error } = await client.from(tabela).update(linha).eq('id', id).eq('atualizado_em', base).select('id, atualizado_em');
-    if (error) throw classificar(error, chave);
+    if (error) throw naRede(classificar(error, chave), k, linha);
     if (!data.length) {
-      // nenhuma linha: ou alguém gravou antes (versão mudou) ou a RLS não deixou
-      const { data: atual, error: e2 } = await client.from(tabela).select('id, atualizado_em').eq('id', id);
-      if (e2) throw e2;
-      const r = new Recusa(atual.length && atual[0].atualizado_em === base ? 'permissao' : 'conflito', chave);
-      r.detalhe = 'versão daqui ' + base + ' · no banco ' + (atual.length ? atual[0].atualizado_em : '(linha não existe ou não visível)');
+      // nenhuma linha: ou alguém gravou antes (versão mudou), ou foi a nossa gravação sem resposta, ou a RLS não deixou
+      const atual = await lerLinha(tabela, id);
+      if (atual && perdidas.has(k) && bate(atual, perdidas.get(k))) {
+        perdidas.delete(k);
+        snap.versoes[tabela].set(id, atual.atualizado_em);
+        return atualizarVersionada(tabela, id, linha);
+      }
+      const r = new Recusa(atual && mesmaHora(atual.atualizado_em, base) ? 'permissao' : 'conflito', chave);
+      r.detalhe = 'versão daqui ' + base + ' · no banco ' + (atual ? atual.atualizado_em : '(linha não existe ou não visível)');
       throw r;
     }
+    perdidas.delete(k);
     snap.versoes[tabela].set(id, data[0].atualizado_em);
+    marcar(tabela, id);
+  }
+
+  // Tabela sem versão: manda só as colunas que mudaram e só grava se elas ainda estão como este aparelho as viu.
+  async function atualizarSemVersao(tabela, id, r, antigo) {
+    const k = tabela + ':' + id;
+    const mud = Object.keys(r).filter(c => !igual(r[c], antigo[c]));
+    if (!mud.length) return;
+    let q = client.from(tabela).update(Object.fromEntries(mud.map(c => [c, r[c]]))).eq('id', id);
+    for (const c of mud) {
+      const v = antigo[c];
+      if (v === null || v === undefined) q = q.is(c, null); else if (typeof v !== 'object') q = q.eq(c, v);
+    }
+    const { data, error } = await q.select('id');
+    if (error) throw naRede(classificar(error, [k]), k, r);
+    if (!data.length) {
+      const atual = await lerLinha(tabela, id);
+      if (atual && perdidas.has(k) && bate(atual, perdidas.get(k))) {
+        const p = perdidas.get(k); perdidas.delete(k);
+        return atualizarSemVersao(tabela, id, r, p);
+      }
+      const vistos = Object.fromEntries(mud.map(c => [c, antigo[c] ?? null]));
+      const x = new Recusa(atual && bate(atual, vistos) ? 'permissao' : 'conflito', [k]);
+      x.detalhe = atual ? 'colunas ' + mud.join(', ') : '(linha não existe ou não visível)';
+      throw x;
+    }
+    perdidas.delete(k);
     marcar(tabela, id);
   }
 
@@ -171,21 +228,62 @@ export function criarStore({ client, aviso = () => {}, status = () => {}, espera
       if (!antes.has(id)) novos.push([id, r, j]); else if (antes.get(id) !== j) mudados.push([id, r, j]);
     }
     const fora = [...antes.keys()].filter(id => !atual.has(id) && !recusados.has(k(id)));
-    if (novos.length) await tentar(R, async () => {
-      const { data, error } = await client.from(tabela).insert(novos.map(n => n[1])).select(snap.versoes[tabela] ? 'id, atualizado_em' : 'id');
-      if (error) throw classificar(error, novos.map(n => k(n[0])));
-      for (const [id, , j] of novos) { antes.set(id, j); marcar(tabela, id); }
-      if (snap.versoes[tabela]) for (const r of data || []) snap.versoes[tabela].set(r.id, r.atualizado_em);
-    });
-    for (const [id, r, j] of mudados) await tentar(R, async () => {
-      if (snap.versoes[tabela]) await atualizarVersionada(tabela, id, r);
-      else { const { error } = await client.from(tabela).update(r).eq('id', id); if (error) throw classificar(error, [k(id)]); marcar(tabela, id); }
+    const versoes = snap.versoes[tabela], sel = versoes ? 'id, atualizado_em' : 'id';
+    const aceita = (id, j, v) => { antes.set(id, j); marcar(tabela, id); perdidas.delete(k(id)); if (versoes && v) versoes.set(id, v); };
+    const mudar = async (id, r, j) => {
+      if (versoes) await atualizarVersionada(tabela, id, r);
+      else await atualizarSemVersao(tabela, id, r, JSON.parse(antes.get(id)));
       antes.set(id, j);
+    };
+    // uma linha nova que já existe no banco: a mesma (outra pessoa conferiu igual, ou a nossa sem resposta) é aceita
+    const inserirUma = async ([id, r, j]) => {
+      const { data, error } = await client.from(tabela).insert(r).select(sel);
+      if (!error) { aceita(id, j, data?.[0]?.atualizado_em); return; }
+      const e = naRede(classificar(error, [k(id)]), k(id), r);
+      if (!(e instanceof Recusa) || String(error.code) !== '23505') throw e;
+      const s = await lerLinha(tabela, id);
+      if (s && bate(s, r)) { aceita(id, j, s.atualizado_em); return; }
+      const p = perdidas.get(k(id));
+      if (s && p && bate(s, p)) { aceita(id, JSON.stringify(p), s.atualizado_em); await mudar(id, r, j); return; }
+      throw new Recusa('conflito', [k(id)]);
+    };
+    if (novos.length) await tentar(R, async () => {
+      const { data, error } = await client.from(tabela).insert(novos.map(n => n[1])).select(sel);
+      if (error) {
+        const e = classificar(error, novos.map(n => k(n[0])));
+        if (!(e instanceof Recusa)) { for (const [id, r] of novos) perdidas.set(k(id), r); throw e; }
+        if (String(error.code) !== '23505') throw e;
+        for (const n of novos) await tentar(R, () => inserirUma(n));
+        return;
+      }
+      const v = new Map((data || []).map(r => [r.id, r.atualizado_em]));
+      for (const [id, , j] of novos) aceita(id, j, v.get(id));
     });
-    if (fora.length) await tentar(R, async () => {
-      const { error } = await client.from(tabela).delete().in('id', fora);
+    for (const [id, r, j] of mudados) await tentar(R, () => mudar(id, r, j));
+    // apagar: com versão, só se ninguém mexeu depois; o que a RLS não deixou apagar é avisado (não some só na tela)
+    const apagou = id => { antes.delete(id); marcar(tabela, id); versoes?.delete(id); };
+    if (fora.length && versoes) for (const id of fora) await tentar(R, async () => {
+      const base = versoes.get(id);
+      const { data, error } = await client.from(tabela).delete().eq('id', id).eq('atualizado_em', base).select('id');
+      if (error) throw classificar(error, [k(id)]);
+      if (data.length) { apagou(id); return; }
+      const s = await lerLinha(tabela, id);
+      if (!s) { apagou(id); return; }                        // já não existia
+      throw new Recusa(mesmaHora(s.atualizado_em, base) ? 'permissao' : 'conflito', [k(id)]);
+    });
+    else if (fora.length) await tentar(R, async () => {
+      const { data, error } = await client.from(tabela).delete().in('id', fora).select('id');
       if (error) throw classificar(error, fora.map(k));
-      for (const id of fora) { antes.delete(id); marcar(tabela, id); snap.versoes[tabela]?.delete(id); }
+      const foi = new Set((data || []).map(r => r.id));
+      const resta = fora.filter(id => !foi.has(id));
+      let ficou = [];
+      if (resta.length) {
+        const r2 = await client.from(tabela).select('id').in('id', resta);
+        if (r2.error) throw r2.error;
+        ficou = (r2.data || []).map(r => r.id);
+      }
+      for (const id of fora) if (!ficou.includes(id)) apagou(id);
+      if (ficou.length) throw new Recusa('permissao', ficou.map(k));
     });
   }
 
@@ -214,21 +312,48 @@ export function criarStore({ client, aviso = () => {}, status = () => {}, espera
     }
   }
 
+  let resPerdida = null;                           // plano de reservas enviado cuja resposta se perdeu
+  function adotarReservas(S, { plano, copia, atribuir }, versoes) {
+    for (const it of S.res) if (atribuir.has(it._id)) it._rid = atribuir.get(it._id);
+    for (const it of copia) if (atribuir.has(it._id)) it._rid = atribuir.get(it._id);
+    snap.reservaItens = copia;
+    for (const r of plano.apagar_reservas) snap.versoes.reservas.delete(r.id);
+    for (const r of versoes) { snap.versoes.reservas.set(r.id, r.atualizado_em); marcar('reservas', r.id); }
+    for (const i of plano.itens) marcar('reserva_itens', i.id);
+    for (const id of plano.apagar_itens) marcar('reserva_itens', id);
+  }
+  // Antes de reenviar: se o banco já está como o plano perdido deixaria, foi gravado — adota em vez de dar conflito.
+  async function conferirReservaPerdida(S) {
+    const { plano } = resPerdida;
+    const rids = [...new Set([...plano.reservas.map(r => r.id), ...plano.apagar_reservas.map(r => r.id), ...Object.keys(plano.bases)])];
+    const iids = [...plano.itens.map(i => i.id), ...plano.apagar_itens];
+    const rs = await client.from('reservas').select('*').in('id', rids);
+    if (rs.error) throw rs.error;
+    const is = iids.length ? await client.from('reserva_itens').select('*').in('id', iids) : { data: [] };
+    if (is.error) throw is.error;
+    const R = new Map(rs.data.map(r => [r.id, r])), I = new Map(is.data.map(i => [i.id, i]));
+    const foi = plano.reservas.every(r => { const x = R.get(r.id); if (!x) return false; const { base: b, ...campos } = r; return bate(x, campos); })
+      && plano.itens.every(i => { const x = I.get(i.id); return x && bate(x, { reserva_id: i.reserva_id, equipamento: i.equipamento, qtd: i.qtd, origem: i.origem }); })
+      && plano.apagar_itens.every(id => !I.has(id)) && plano.apagar_reservas.every(r => !R.has(r.id));
+    const perdida = resPerdida;
+    resPerdida = null;
+    if (foi) adotarReservas(S, perdida, rs.data.filter(r => !plano.apagar_reservas.some(a => a.id === r.id)));
+  }
+
   async function enviarReservas(S, R) {
     if (recusados.has('reservas:*')) return;
+    if (resPerdida) await conferirReservaPerdida(S);
     const { plano, vazio, atribuir } = planoReservas(snap.reservaItens, S.res, snap.versoes.reservas);
     if (vazio) return;
     const copia = S.res.map(x => ({ ...x }));
     await tentar(R, async () => {
       const { data, error } = await client.rpc('aplicar_reservas', { plano });
-      if (error) throw classificar(error, ['reservas:*']);
-      for (const it of S.res) if (atribuir.has(it._id)) it._rid = atribuir.get(it._id);
-      for (const it of copia) if (atribuir.has(it._id)) it._rid = atribuir.get(it._id);
-      snap.reservaItens = copia;
-      for (const r of plano.apagar_reservas) snap.versoes.reservas.delete(r.id);
-      for (const r of data || []) { snap.versoes.reservas.set(r.id, r.atualizado_em); marcar('reservas', r.id); }
-      for (const i of plano.itens) marcar('reserva_itens', i.id);
-      for (const id of plano.apagar_itens) marcar('reserva_itens', id);
+      if (error) {
+        const e = classificar(error, ['reservas:*']);
+        if (!(e instanceof Recusa)) resPerdida = { plano, copia, atribuir };
+        throw e;
+      }
+      adotarReservas(S, { plano, copia, atribuir }, data || []);
     });
   }
 
@@ -242,10 +367,13 @@ export function criarStore({ client, aviso = () => {}, status = () => {}, espera
 
   async function enviarEventos(L, R) {
     if (!L.eventos.length) return;
+    // cada registro leva uma chave feita aqui: se a resposta se perder, o reenvio não duplica o histórico
+    const linhas = L.eventos.map(e => ({ ...e.linha, chave: e.obj._k || (e.obj._k = globalThis.crypto.randomUUID()) }));
     await tentar(R, async () => {
-      const { data, error } = await client.from('eventos').insert(L.eventos.map(e => e.linha)).select('id');
+      const { data, error } = await client.from('eventos').upsert(linhas, { onConflict: 'chave', ignoreDuplicates: true }).select('id, chave');
       if (error) { const r = classificar(error, []); if (r instanceof Recusa) L.eventos.forEach(e => { e.obj._id = -1; }); throw r; }
-      L.eventos.forEach((e, i) => { e.obj._id = data?.[i]?.id ?? -1; marcar('eventos', e.obj._id); });
+      const id = new Map((data || []).map(r => [r.chave, r.id]));
+      L.eventos.forEach(e => { e.obj._id = id.get(e.obj._k) ?? -1; marcar('eventos', e.obj._id); });
     });
   }
 

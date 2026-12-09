@@ -514,7 +514,8 @@ test('arquivar (tirar a expedição de S.ex) apaga a expedição', async () => {
   C.S.ex = [];
   store.salvar(C.S, C.DATA.eq);
   await vi.advanceTimersByTimeAsync(700);
-  expect(escritas().find(l => l.tabela === 'expedicoes')).toMatchObject({ op: 'delete', filtros: [['in', 'id', [X1]]] });
+  // tabela com versão: apaga só se ninguém mexeu depois (id + atualizado_em)
+  expect(escritas().find(l => l.tabela === 'expedicoes')).toMatchObject({ op: 'delete', filtros: [['eq', 'id', X1], ['eq', 'atualizado_em', expect.any(String)]] });
   expect(fake.db.expedicoes).toEqual([]);
 });
 

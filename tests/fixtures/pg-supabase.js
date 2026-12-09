@@ -25,11 +25,12 @@ export function criarPgCliente(db, usuario) {
   }
 
   function from(tabela) {
-    const st = { op: 'select', cols: '*', filtros: [], ordem: [], lim: null, de: 0, retorna: false, dados: null };
+    const st = { op: 'select', cols: '*', filtros: [], ordem: [], lim: null, de: 0, retorna: false, dados: null, conflito: null };
     const where = (p, pre = '') => {
       if (!st.filtros.length) return '';
       return ' where ' + st.filtros.map(([t, c, v]) => {
         if (t === 'in') { p.push(JSON.stringify(v.map(String))); return `${pre}${ident(c)}::text in (select jsonb_array_elements_text($${p.length}::jsonb))`; }
+        if (t === 'is') return `${pre}${ident(c)} is ${v === null ? 'null' : v ? 'true' : 'false'}`;
         p.push(v === null ? null : String(v));
         return `${pre}${ident(c)} ${t === 'eq' ? '=' : '<>'} $${p.length}`;
       }).join(' and ');
@@ -48,14 +49,15 @@ export function criarPgCliente(db, usuario) {
         const linhas = [].concat(st.dados);
         const cols = [...new Set(linhas.flatMap(Object.keys))];
         p.push(JSON.stringify(linhas));
-        sql = `insert into ${tab} (${cols.map(ident).join(', ')}) select ${cols.map(c => 'r.' + ident(c)).join(', ')} from jsonb_populate_recordset(null::${tab}, $1::jsonb) r${retorno()}`;
+        sql = `insert into ${tab} (${cols.map(ident).join(', ')}) select ${cols.map(c => 'r.' + ident(c)).join(', ')} from jsonb_populate_recordset(null::${tab}, $1::jsonb) r` +
+          (st.conflito ? ` on conflict (${st.conflito.split(',').map(c => ident(c.trim())).join(', ')}) do nothing` : '') + retorno();
       } else if (st.op === 'update') {
         const cols = Object.keys(st.dados);
         p.push(JSON.stringify(st.dados));
         const w = where(p, tab + '.');
         sql = `update ${tab} set ${cols.map(c => ident(c) + ' = r.' + ident(c)).join(', ')} from jsonb_populate_record(null::${tab}, $1::jsonb) r${w}${retorno()}`;
       } else {
-        sql = `delete from ${tab}${where(p)}`;
+        sql = `delete from ${tab}${where(p)}${retorno()}`;
       }
       const r = await comoUsuario(tx => tx.query(sql, p));
       log.push({ tabela, op: st.op, dados: st.dados, filtros: st.filtros, erro: r.erro ? r.erro.message : null });
@@ -69,11 +71,14 @@ export function criarPgCliente(db, usuario) {
     const b = {
       select(cols = '*') { st.cols = cols; if (st.op !== 'select') st.retorna = true; return b; },
       insert(d) { st.op = 'insert'; st.dados = d; return b; },
+      // só o que o app usa: upsert com ignoreDuplicates (ON CONFLICT DO NOTHING)
+      upsert(d, o = {}) { if (!o.ignoreDuplicates) throw new Error('upsert sem ignoreDuplicates não suportado no teste'); st.op = 'insert'; st.dados = d; st.conflito = o.onConflict || 'id'; return b; },
       update(d) { st.op = 'update'; st.dados = d; return b; },
       delete() { st.op = 'delete'; return b; },
       eq(c, v) { st.filtros.push(['eq', c, v]); return b; },
       neq(c, v) { st.filtros.push(['neq', c, v]); return b; },
       in(c, v) { st.filtros.push(['in', c, v]); return b; },
+      is(c, v) { st.filtros.push(['is', c, v]); return b; },
       order(c, o = {}) { st.ordem.push([c, o.ascending !== false]); return b; },
       range(a, z) { st.de = a; st.lim = z - a + 1; return b; },
       limit(n) { st.lim = n; return b; },

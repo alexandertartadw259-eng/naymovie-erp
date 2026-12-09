@@ -19,6 +19,7 @@ export function fotoDe(l, url) {
 export function criarFotos({ client, aviso = () => {}, seg = 604800 }) {
   let L = [], cb = null, canal = null, conectou = false, sessao = 0;
   const caminhos = new Map();                        // id da linha → caminho no Storage
+  let perdida = null;                                // última foto que falhou: { k, id, caminho, subiu }
 
   const avisar = () => { L.sort((a, b) => b.ts - a.ts); if (cb) cb(L.slice()); };
   const juntar = f => { if (!L.some(x => x._id === f._id)) L.push(f); };
@@ -71,11 +72,20 @@ export function criarFotos({ client, aviso = () => {}, seg = 604800 }) {
       const tipo = pdf ? 'application/pdf' : 'image/jpeg';
       const arq = blob.type === tipo ? blob : new Blob([blob], { type: tipo });
       const base = linhaDe(o, '');
-      const caminho = base.contexto + '/' + base.ref_id + '/' + globalThis.crypto.randomUUID() + (pdf ? '.pdf' : '.jpg');
-      const up = await bucket().upload(caminho, arq, { contentType: tipo });
-      if (up.error) throw up.error;
-      const { data, error } = await client.from('fotos').insert(linhaDe(o, caminho)).select('*');
+      // a mesma foto enviada de novo depois de uma falha usa o mesmo arquivo e o mesmo id: não duplica
+      const k = [base.contexto, base.ref_id, base.item_ref, base.tipo, o.d.length, o.d.slice(-96)].join('|');
+      const p = perdida && perdida.k === k ? perdida
+        : { k, id: globalThis.crypto.randomUUID(), caminho: base.contexto + '/' + base.ref_id + '/' + globalThis.crypto.randomUUID() + (pdf ? '.pdf' : '.jpg'), subiu: false };
+      perdida = p;
+      if (!p.subiu) {
+        const up = await bucket().upload(p.caminho, arq, { contentType: tipo });
+        if (up.error && !/exist|duplicate/i.test(up.error.message || '')) throw up.error;
+        p.subiu = true;
+      }
+      let { data, error } = await client.from('fotos').insert({ ...linhaDe(o, p.caminho), id: p.id }).select('*');
+      if (error && String(error.code) === '23505') ({ data, error } = await client.from('fotos').select('*').eq('id', p.id));
       if (error) throw error;
+      perdida = null;
       for (const f of await assinar(data || [])) juntar(f);
       avisar();
     } catch (e) {

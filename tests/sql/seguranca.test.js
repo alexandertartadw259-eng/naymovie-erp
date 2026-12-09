@@ -63,7 +63,7 @@ test('chat: mensagem comum não reserva chave de alerta', async () => {
 test('chat: aviso do sistema vai para o setor da chave e tem o autor real', async () => {
   await fails(asUser(db, U.locacao, tx => q(tx, `insert into mensagens(sistema, setor_destino, texto, chave_unica) values (true, 'Locação', 'x', 'po-1-2026-12-02|Compras')`)));
   const autor = await asUser(db, U.locacao, async tx => {
-    await q(tx, `insert into mensagens(sistema, setor_destino, texto, autor) values (true, 'Diretoria', 'FORJADO', $1)`, [U.compras]);
+    await q(tx, `insert into mensagens(sistema, setor_destino, texto, autor) values (true, 'Compras', 'FORJADO', $1)`, [U.compras]);
     await tx.exec('reset role');
     return q(tx, `select autor from mensagens where texto = 'FORJADO'`);
   });
@@ -88,10 +88,10 @@ test('autoria: criado_por e hora da mensagem não são forjáveis', async () => 
 });
 
 test('autoria: criado_por não muda depois', async () => {
-  await db.query(`insert into reservas(id, rm, job, status) values ('00000000-0000-0000-0000-0000000000a1', '1', 'J', 'RESERVADO')`);
+  await db.query(`insert into orcamentos(id, numero) values ('00000000-0000-0000-0000-0000000000a1', 4242)`);
   const r = await asUser(db, U.locacao, async tx => {
-    await q(tx, `update reservas set criado_por = $1 where rm = '1'`, [U.diretoria]);
-    return q(tx, `select criado_por from reservas where rm = '1'`);
+    await q(tx, `update orcamentos set criado_por = $1 where numero = 4242`, [U.diretoria]);
+    return q(tx, `select criado_por from orcamentos where numero = 4242`);
   });
   expect(r.rows[0].criado_por).toBeNull();
 });

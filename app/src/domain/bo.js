@@ -6,11 +6,13 @@ export const bloqueado = b => b.st != 'Fechado' && !b.lib && !b.rem;
 
 // Quantidade fora de uso por BO e manutenção (sem quarentena nem indisponíveis, que o estoque soma à parte).
 // Manutenção ligada a BO bloqueado (m.bo = código do BO) não conta de novo.
-export function foraDeUso(S, n) {
+// rms: RMs já contadas como reservadas/alugadas no período (o BO ou a manutenção delas não conta de novo). Mesma regra de fora_de_uso no banco.
+export function foraDeUso(S, n, rms = null) {
   const bos = (S.bo || []).filter(bloqueado);
   const preso = new Set(bos.map(b => b.id));
-  return bos.filter(b => b.eq == n).reduce((s, b) => s + (+b.qty || 1), 0)
-    + (S.mt || []).filter(m => m.eq == n && m.st != 'Concluído' && !(m.bo && preso.has(m.bo))).reduce((s, m) => s + (+m.qty || 0), 0);
+  const daRM = x => !!(rms && x.rm && rms.has(String(x.rm)));
+  return bos.filter(b => b.eq == n && !daRM(b)).reduce((s, b) => s + (+b.qty || 1), 0)
+    + (S.mt || []).filter(m => m.eq == n && m.st != 'Concluído' && !(m.bo && preso.has(m.bo)) && !daRM(m)).reduce((s, m) => s + (+m.qty || 0), 0);
 }
 
 // ---------------- frentes de trabalho ----------------

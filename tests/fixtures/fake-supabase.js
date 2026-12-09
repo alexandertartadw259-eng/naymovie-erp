@@ -19,7 +19,10 @@ export function criarFake(tabelas = {}) {
       const err = st.erroCol || (fake.falhar && fake.falhar({ tabela, op: st.op, dados: st.dados, retorna: st.retorna }));
       if (err) return { data: null, error: err };
       const rows = db[tabela];
-      const casa = r => st.filtros.every(([t, c, v]) => t === 'eq' ? r[c] === v : t === 'neq' ? r[c] !== v : v.includes(r[c]));
+      const casa = r => st.filtros.every(([t, c, v]) => t === 'eq' ? r[c] === v : t === 'neq' ? r[c] !== v : t === 'is' ? (r[c] ?? null) === v : v.includes(r[c]));
+      // id repetido: como a chave primária do banco
+      if (st.op === 'insert' && !st.conflito && [].concat(st.dados).some(r => r.id != null && rows.some(x => x.id === r.id)))
+        return { data: null, error: { message: 'duplicate key value violates unique constraint', code: '23505' } };
       if (st.op === 'insert' && tabela === 'mensagens') {
         const novos = [];
         for (const r of [].concat(st.dados)) {
@@ -30,12 +33,13 @@ export function criarFake(tabelas = {}) {
         return { data: st.retorna ? novos.map(r => ({ ...r })) : null, error: null };
       }
       if (st.op === 'insert' && tabela === 'fotos') {
-        const novos = [].concat(st.dados).map(r => ({ ...r, id: 'f' + (++evId), em: carimbo(), por_nome: fake.nome }));
+        const novos = [].concat(st.dados).map(r => ({ ...r, id: r.id || 'f' + (++evId), em: carimbo(), por_nome: fake.nome }));
         rows.push(...novos);
         return { data: st.retorna ? novos.map(r => ({ ...r })) : null, error: null };
       }
       if (st.op === 'insert') {
-        const novos = [].concat(st.dados).map(r => ({ ...r, ...(tabela === 'eventos' ? { id: ++evId, em: r.em || carimbo() } : {}),
+        const dados = st.conflito ? [].concat(st.dados).filter(r => !rows.some(x => x[st.conflito] != null && x[st.conflito] === r[st.conflito])) : [].concat(st.dados);
+        const novos = dados.map(r => ({ ...r, ...(tabela === 'eventos' ? { id: ++evId, em: r.em || carimbo() } : {}),
           ...(VERSIONADAS.includes(tabela) ? { atualizado_em: carimbo(), criado_em: carimbo() } : {}) }));
         rows.push(...novos);
         return { data: st.retorna ? novos.map(r => ({ ...r })) : null, error: null };
@@ -46,9 +50,9 @@ export function criarFake(tabelas = {}) {
         return { data: st.retorna ? alvo.map(r => ({ ...r })) : null, error: null };
       }
       if (st.op === 'delete') {
-        const fora = rows.filter(casa);
+        const fora = fake.semLinhas && fake.semLinhas({ tabela, op: st.op }) ? [] : rows.filter(casa);
         db[tabela] = rows.filter(r => !fora.includes(r));
-        return { data: null, error: null };
+        return { data: st.retorna ? fora.map(r => ({ ...r })) : null, error: null };
       }
       let out = rows.filter(casa);
       if (st.ordem) { const [c, asc] = st.ordem; out = [...out].sort((a, b) => (a[c] > b[c] ? 1 : a[c] < b[c] ? -1 : 0) * (asc ? 1 : -1)); }
@@ -63,11 +67,13 @@ export function criarFake(tabelas = {}) {
         return b;
       },
       insert(d) { st.op = 'insert'; st.dados = d; return b; },
+      upsert(d, o = {}) { st.op = 'insert'; st.dados = d; st.conflito = o.onConflict || 'id'; return b; },
       update(d) { st.op = 'update'; st.dados = d; return b; },
       delete() { st.op = 'delete'; return b; },
       eq(c, v) { st.filtros.push(['eq', c, v]); return b; },
       neq(c, v) { st.filtros.push(['neq', c, v]); return b; },
       in(c, v) { st.filtros.push(['in', c, v]); return b; },
+      is(c, v) { st.filtros.push(['is', c, v]); return b; },
       order(c, o = {}) { st.ordem = [c, o.ascending !== false]; return b; },
       range(de, ate) { st.de = de; st.ate = ate; return b; },
       limit(n) { st.lim = n; return b; },

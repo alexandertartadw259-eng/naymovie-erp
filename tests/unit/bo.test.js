@@ -23,6 +23,12 @@ describe('estoque', () => {
     expect(foraDeUso({ bo: [B({ lib: 1 })], mt: [M({ bo: 'BO-1' })] }, 'Cam')).toBe(1);
     expect(foraDeUso({ bo: [B({ eq: 'Outro' })], mt: [] }, 'Cam')).toBe(0);
   });
+
+  test('BO e manutenção de RM já contada como alugada no período não contam de novo', () => {
+    const S = { bo: [B({ rm: '8001' })], mt: [M({ rm: '8001' }), M({ rm: '9000' })] };
+    expect(foraDeUso(S, 'Cam')).toBe(3);
+    expect(foraDeUso(S, 'Cam', new Set(['8001']))).toBe(1);
+  });
 });
 
 describe('frentes', () => {
