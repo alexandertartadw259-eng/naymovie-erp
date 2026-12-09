@@ -302,3 +302,19 @@ test('itinerário: transporte do cliente dispensa o rastreamento detalhado', asy
   await itin(page).getByRole('radio', { name: 'Nosso transporte' }).check();
   await expect(itin(page).getByRole('button', { name: 'Marcar agora' })).toBeVisible();
 });
+
+test('ajuda: a busca acha os temas de reserva cancelada, trava e QR', async ({ page }) => {
+  const errors = await openAs(page, 'locacao');
+  await page.locator('#tbHelp').click();
+  for (const [pergunta, titulo] of [
+    ['cancelar reserva motivo', 'Reservas: abrir, editar e cancelar'],
+    ['forçar QR', 'Rastreio por unidade e etiquetas QR'],
+    ['reserva travado só há livre', 'Nova reserva com vários equipamentos'],
+    ['não consigo apagar', 'Não consigo alterar ou apagar algo'],
+  ]) {
+    await page.locator('#hq').fill(pergunta);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#hlog .bot > b').last()).toHaveText(titulo);
+  }
+  expect(errors).toEqual([]);
+});
