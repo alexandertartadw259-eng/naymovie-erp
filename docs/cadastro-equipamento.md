@@ -19,8 +19,8 @@ select proname from pg_proc where proname = 'renomear_equipamento';
 2. Deve aparecer **1 linha** com `renomear_equipamento`. Se vier vazio, o passo 1 não foi feito: volte e rode de novo.
 
 ## 3. Preparar o aparelho
-- **Chrome:** http://localhost:5173 com o seu usuário (admin) ou um usuário da **Gestão** ou do **Estoque**.
-- Aperte **F5**.
+- Abra https://alexandertartadw259-eng.github.io/naymovie-erp/ e entre com o seu usuário (admin) ou um usuário da **Gestão** ou do **Estoque**.
+- Aperte **F5** (no celular, puxe a tela para baixo) para carregar a versão nova.
 
 ## 4. Criar um equipamento
 1. Abra **Equipamentos**. No topo da tela está o botão **Novo equipamento**.
