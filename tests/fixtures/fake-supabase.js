@@ -115,6 +115,7 @@ export function criarFake(tabelas = {}) {
         const data = db.reservas.filter(x => tocar.has(x.id)).map(x => { x.atualizado_em = carimbo(); return { id: x.id, atualizado_em: x.atualizado_em }; });
         return { data, error: null };
       }
+      if (nome === 'renomear_equipamento' && fake.renomear) return fake.renomear(args, db);   // gancho do teste: devolve {data, error}
       if (nome === 'apagar_avisos') {
         const antes = db.mensagens.length;
         db.mensagens = db.mensagens.filter(m => !(m.sistema && m.ref_linha === args.ref && (args.manter_setor == null || m.setor_destino !== args.manter_setor)));

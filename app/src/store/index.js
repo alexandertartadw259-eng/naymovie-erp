@@ -453,6 +453,20 @@ export function criarStore({ client, aviso = () => {}, status = () => {}, espera
     return p ? (await p.catch(() => [])) || [] : [];
   }
 
+  // Troca o nome do equipamento em todas as tabelas (rpc) e relê tudo. Em erro, lança com a mensagem do banco e não toca no cache.
+  async function renomear(eid, novo) {
+    await descarregar();
+    return enfileirar(async () => {
+      const { error } = await client.rpc('renomear_equipamento', { eid, novo });
+      if (error) {
+        const e = classificar(error, []);
+        if (e instanceof Recusa) e.message = error.message || e.message;
+        throw e;
+      }
+      return sincronizar(TABELAS);
+    });
+  }
+
   const pendente = () => !!(timer || retry || falhou || ocupado > 0);
 
   // ---------- tempo real ----------
@@ -509,7 +523,7 @@ export function criarStore({ client, aviso = () => {}, status = () => {}, espera
     canal = null; conectouAntes = false;
   }
 
-  return { carregar, salvar, pendente, descarregar, atualizar, ressincronizar,
+  return { carregar, renomear, salvar, pendente, descarregar, atualizar, ressincronizar,
     recarregar: async t => { t.forEach(x => sujas.add(x)); if (mudouCb) mudouCb(aplicar); },
     aoMudar: fn => { mudouCb = fn; }, enviarImagem, parar };
 }
