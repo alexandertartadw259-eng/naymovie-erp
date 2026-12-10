@@ -7,6 +7,8 @@ import { planoReservas } from './reservas.js';
 export { CHAVES_LOCAIS } from './chaves.js';
 
 export const CONFLITO = 'Alguém alterou isto ao mesmo tempo. Os dados foram atualizados — confira.';
+// a troca de nome foi feita no banco, mas a releitura falhou (rede caiu no meio)
+export const RENOMEADO_SEM_RELEITURA = 'Nome alterado; a tela atualiza quando a conexão voltar.';
 const SEM_PERMISSAO = 'Você não tem permissão para alterar isto.';
 const INVALIDO = 'Não foi possível salvar: dado inválido. As informações foram recarregadas.';
 const TXT = { ok: 'Sincronizado', salvando: 'Salvando…', falha: 'Falha ao salvar — tentando de novo', carregando: 'Carregando dados…' };
@@ -454,6 +456,7 @@ export function criarStore({ client, aviso = () => {}, status = () => {}, espera
   }
 
   // Troca o nome do equipamento em todas as tabelas (rpc) e relê tudo. Em erro, lança com a mensagem do banco e não toca no cache.
+  // Se a troca foi feita mas a releitura falhou, lança com `renomeado: true` e deixa tudo marcado para reler na próxima atualização.
   async function renomear(eid, novo) {
     await descarregar();
     return enfileirar(async () => {
@@ -463,7 +466,13 @@ export function criarStore({ client, aviso = () => {}, status = () => {}, espera
         if (e instanceof Recusa) e.message = error.message || e.message;
         throw e;
       }
-      return sincronizar(TABELAS);
+      try {
+        return await sincronizar(TABELAS);
+      } catch (x) {
+        diag('releitura após renomear', x);
+        ressincronizar();
+        throw Object.assign(new Error(RENOMEADO_SEM_RELEITURA), { renomeado: true });
+      }
     });
   }
 
