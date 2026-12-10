@@ -1,6 +1,6 @@
 // renomear_equipamento: troca o nome em todas as tabelas, numa transação só.
 import { test, expect, beforeAll } from 'vitest';
-import { newDb, asUser, mkUser, fails } from './harness.js';
+import { newDb, asUser, commitAs, mkUser, fails } from './harness.js';
 
 const q = (tx, sql, p) => tx.query(sql, p);
 const OLD = 'SKYPANEL X 21';
@@ -125,12 +125,59 @@ test('equipamento que não existe', async () => {
   expect(e.code).toBe('P0002');
 });
 
-test("deixa um evento 'Nome alterado de X para Y'", async () => {
+test("deixa um evento 'Nome alterado de X para Y' no histórico geral do equipamento", async () => {
   const r = await asUser(db, U.estoque, async tx => {
     await q(tx, `select renomear_equipamento($1, 'SKYPANEL NOVO')`, [eid]);
-    return q(tx, `select texto from eventos where equipamento = 'SKYPANEL NOVO' and texto like 'Nome alterado%'`);
+    return q(tx, `select tipo, texto from eventos where equipamento = 'SKYPANEL NOVO' and texto like 'Nome alterado%'`);
   });
-  expect(r.rows.map(x => x.texto)).toEqual([`Nome alterado de ${OLD} para SKYPANEL NOVO`]);
+  // 'geral' é o tipo que o app lê como histórico do equipamento (montarCache)
+  expect(r.rows).toEqual([{ tipo: 'geral', texto: `Nome alterado de ${OLD} para SKYPANEL NOVO` }]);
+});
+
+test('renomear renova a versão das reservas com o item: plano feito antes da troca vira conflito', async () => {
+  const e2 = (await db.query(`insert into equipamentos(nome, tipo, qtd) values ('LUZ CONFLITO', 'Focal', 5) returning id`)).rows[0].id;
+  const r = (await db.query(`insert into reservas(job, status, carregamento, devolucao) values ('JC', 'RESERVADO', '2027-01-10', '2027-01-12') returning id, atualizado_em`)).rows[0];
+  await db.query(`insert into reserva_itens(reserva_id, equipamento, qtd) values ($1, 'LUZ CONFLITO', 1)`, [r.id]);
+  await db.query(`select pg_sleep(0.01)`);
+  await commitAs(db, U.estoque, tx => q(tx, `select renomear_equipamento($1, 'LUZ CONFLITO NOVA')`, [e2]));
+  const depois = (await db.query(`select atualizado_em from reservas where id = $1`, [r.id])).rows[0].atualizado_em;
+  expect(depois.getTime()).not.toBe(r.atualizado_em.getTime());
+  // outro aparelho, com a reserva aberta desde antes da troca, salva com a versão velha e o nome velho
+  const plano = { reservas: [{ id: r.id, base: r.atualizado_em.toISOString(), job: 'JC', status: 'RESERVADO', carregamento: '2027-01-10', devolucao: '2027-01-12' }],
+    itens: [], apagar_itens: [], apagar_reservas: [], bases: {} };
+  const e = await asUser(db, U.locacao, async tx => {
+    try { await q(tx, `select * from aplicar_reservas($1::jsonb)`, [JSON.stringify(plano)]); } catch (x) { return x; }
+  });
+  expect(e && e.message).toBe('conflito');
+});
+
+test('a marca de troca de nome sozinha não abre o BO fechado', async () => {
+  await fails(asUser(db, U.estoque, async tx => {
+    await q(tx, `select set_config('naymovie.renomeando', '1', true)`);
+    await q(tx, `update bos set descricao = 'x' where codigo = 'BO-2'`);
+  }));
+  // nem deixa mudar outra coisa junto com o nome
+  await fails(asUser(db, U.estoque, async tx => {
+    await q(tx, `select set_config('naymovie.renomeando', '1', true)`);
+    await q(tx, `update bos set equipamento = 'OUTRO', qtd = 3 where codigo = 'BO-1'`);
+  }));
+});
+
+test('a marca de troca de nome não vale para quem não cadastra', async () => {
+  await fails(asUser(db, U.locacao, async tx => {
+    await q(tx, `select set_config('naymovie.renomeando', '1', true)`);
+    await q(tx, `update bos set equipamento = 'OUTRO' where codigo = 'BO-1'`);
+  }));
+});
+
+test('ficha técnica liga/desliga: só quem cadastra muda extra.ft', async () => {
+  const ft = (uid, v) => asUser(db, uid, tx => q(tx, `update equipamentos set extra = extra || jsonb_build_object('ft', $2::boolean) where id = $1 returning extra->>'ft' ft`, [eid, v]));
+  const m = await fails(ft(U.locacao, false));
+  expect(m).toMatch(/Gestão ou o Estoque/);
+  expect((await ft(U.estoque, false)).rows).toEqual([{ ft: 'false' }]);
+  // outras chaves de extra seguem livres para a operação
+  const r = await asUser(db, U.locacao, tx => q(tx, `update equipamentos set extra = extra || '{"obs":"x"}' where id = $1 returning extra->>'obs' o`, [eid]));
+  expect(r.rows).toEqual([{ o: 'x' }]);
 });
 
 test('a migration roda duas vezes sem erro', async () => {
