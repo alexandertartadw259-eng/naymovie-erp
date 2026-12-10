@@ -70,7 +70,7 @@ test('Compras vê a frente em Minhas frentes, anda com ela e não pode cancelar'
 
   await page.locator('body').press('Escape');
   await trocar(page, 'compras');
-  await expect(page.locator('#nav button[onclick="go(\'fr\')"]')).toBeVisible();
+  await expect(page.locator('#nav button[onclick=\'go("fr")\']')).toBeVisible();
   await go(page, 'fr');
   await expect(page.locator('#v .frl')).toContainText('Garantia');
   await page.locator('#v .frl').first().click();

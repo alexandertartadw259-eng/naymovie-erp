@@ -102,6 +102,8 @@ test('alerta de compra atrasada pulsa até ser visualizado', async ({ page }) =>
     go('av');
   });
   await expect(page.locator('#poBan')).toContainText('atraso(s) de compra sem visualização');
+  // o menu Compras também pulsa
+  await expect(page.locator('#nav button[onclick=\'go("po")\']')).toHaveClass(/\bpulse\b/);
   await page.locator('#poBan').click();
   await page.locator('#dlg button', { hasText: 'Visualizado' }).first().click();
   await expect(page.locator('#poBan')).toHaveCount(0);

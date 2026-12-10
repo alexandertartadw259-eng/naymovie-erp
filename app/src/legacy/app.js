@@ -981,7 +981,7 @@ poCheck=function(){let ch=false;S.po.filter(poOpen).forEach(p=>{const s=poSla(p)
 const _poV=V.po;V.po=function(){let s=_poV();const n=unseenPO().length;
   s=s.replace(/<div class="card" style="background:var\(--bads\);color:var\(--bad\)"><b>\d+ pedido\(s\) atrasado\(s\)<\/b>[^<]*<\/div>/,n?`<div class="card pulse" style="background:var(--bads);color:var(--bad);cursor:pointer" onclick="poSeenDlg()"><b>${n} atraso(s) de compra sem visualização</b> · toque para marcar como visualizado</div>`:(S.po.some(p=>poOpen(p)&&poSla(p).st=='bad')?'<div class="card" style="background:var(--bads);color:var(--bad)"><b>Há pedidos atrasados</b> já visualizados. Os mais atrasados vêm primeiro.</div>':''));
   unseenPO().forEach(p=>{s=s.replace(new RegExp('(<div class="row c" onclick="poDet\\(\''+p.id+'\'\\)">[\\s\\S]*?)<span class="chip bad">Atrasado</span>'),'$1<span class="chip bad pulse" onclick="event.stopPropagation();poSeenDlg()" style="cursor:pointer">Atrasado · marcar visto</span>')});return s};
-const _render7=render;render=function(){_render7();if(U){const nb=document.querySelector('#nav button[onclick="go(\'po\')"]');if(nb&&unseenPO().length)nb.classList.add('pulse')}};
+const _render7=render;render=function(){_render7();if(U){const nb=document.querySelector('#nav button[onclick=\'go("po")\']');if(nb&&unseenPO().length)nb.classList.add('pulse')}};
 
 /* ===== v8: assistente de ajuda, harmonia visual e acessibilidade ===== */
 let LID=0;
