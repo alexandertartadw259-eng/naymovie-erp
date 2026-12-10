@@ -322,3 +322,17 @@ body.col aside{scrollbar-width:none}body.col aside::-webkit-scrollbar{display:no
 .qrcn{font-size:22px;font-weight:800;letter-spacing:-.02em;color:var(--mut)}.qrc.wr .qrcn{color:var(--wr)}.qrc.bad{background:var(--bads);border-color:transparent}.qrc.bad .qrcn{color:var(--bad)}
 .qrl{max-height:55vh;overflow:auto}
 .qrq{overflow-x:auto;margin-top:10px}.qrq table{border-collapse:collapse;font-size:13px}.qrq th,.qrq td{padding:8px 10px;text-align:center;border-bottom:1px solid var(--ln)}.qrq thead th{color:var(--mut);font-weight:700;white-space:nowrap}.qrq tbody th{text-align:left;font-weight:600;white-space:nowrap;position:sticky;left:0;background:var(--sf)}.qrq input{width:18px;height:18px}
+
+/* ===== celular e iPad (2026-12-10) =====
+   A coluna do conteúdo é item de grid: sem min-width:0 ela crescia até o maior conteúdo (campos e textos longos) e a
+   página ficava mais larga que a tela — o navegador afastava o zoom e os toques viravam "toque duplo". */
+.app>div,main,.g2>*,.g3>*{min-width:0}
+.row .m{min-width:min(160px,100%)}
+.row .m b,.row .m span{overflow-wrap:break-word}
+input,select,textarea{max-width:100%}
+html{touch-action:manipulation}
+.top{flex-wrap:wrap;row-gap:8px}
+.who{flex-wrap:wrap;justify-content:flex-end;row-gap:6px;min-width:0}
+@media (max-width:480px){.top{gap:6px}.who{gap:6px}.who .ib{width:36px;height:36px}}
+/* menu recolhido: o espaço que o menu liberou vai para o conteúdo, sem sobrar faixa vazia à direita */
+body.col main{max-width:1280px}
