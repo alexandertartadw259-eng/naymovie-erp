@@ -1,6 +1,11 @@
 import './styles.css';
 import { st, loadCatalog, catalogoVazio } from './state.js';
 import { criarAuth } from './auth.js';
+// Estáticos de propósito: importados sob demanda, o empacotador fazia o chunk do store carregar o legacy/app.js antes de
+// st.store existir, e o app de produção rodava "Só neste aparelho" (sem os dados do banco).
+import { criarStore } from './store/index.js';
+import { criarChat } from './store/chat.js';
+import { criarFotos } from './store/fotos.js';
 
 // As telas usam o nome global S; ele aponta para st.S, que o domínio lê.
 Object.defineProperty(globalThis, 'S', { configurable: true, get: () => st.S, set: v => { st.S = v; } });
@@ -23,15 +28,12 @@ async function boot() {
   if (st.auth.modo === 'supabase') {
     // Dados vêm do banco depois do login (legacy/app.js → start).
     loadCatalog(catalogoVazio());
-    const { criarStore } = await import('./store/index.js');
     st.store = criarStore({
       client: st.auth.client,
       aviso: m => globalThis.say?.(m),
       status: t => globalThis.setSync?.(t),
     });
-    const { criarChat } = await import('./store/chat.js');
     st.chat = criarChat({ client: st.auth.client, aviso: m => globalThis.say?.(m) });
-    const { criarFotos } = await import('./store/fotos.js');
     st.fotos = criarFotos({ client: st.auth.client, aviso: m => globalThis.say?.(m) });
   } else {
     try {
