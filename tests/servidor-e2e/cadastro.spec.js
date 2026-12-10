@@ -94,6 +94,8 @@ test('Estoque renomeia e a reserva mostra o nome novo', async ({ page }) => {
   }, velho);
   await entrar(page, 'estoque');
   await renomearPelaTela(page, velho, novo);
+  // a troca fica no histórico do equipamento
+  await expect(d(page)).toContainText(`Nome alterado de ${velho} para ${novo}`);
   expect(await sql(page, `select i.equipamento from reserva_itens i join reservas r on r.id = i.reserva_id where r.rm = '9801'`)).toEqual([{ equipamento: novo }]);
   expect(await sql(page, `select count(*)::int n from equipamentos where nome = $1`, [velho])).toEqual([{ n: 0 }]);
   await page.evaluate(() => { close_(); go('res'); });
@@ -116,6 +118,85 @@ test('acessório renomeado aparece novo na lista do kit do principal', async ({ 
   expect(await d(page).locator('input').evaluateAll(L => L.map(x => x.value))).toContain(novo);
   expect(await sql(page, `select k.peca from kit_itens k join equipamentos e on e.id = k.equipamento_id where e.nome = $1`, [principal])).toEqual([{ peca: novo }]);
   expect(await recusas(page)).toEqual([]);
+  expect(erros).toEqual([]);
+});
+
+// outro aparelho (Estoque) troca o nome pela rpc; aqui chega o aviso do tempo real
+async function renomearEmOutroAparelho(page, velho, novo) {
+  await page.evaluate(async ([velho, novo]) => {
+    const [{ id }] = (await __pg.query('select id from equipamentos where nome = $1', [velho])).rows;
+    const { error } = await __cliente('estoque').rpc('renomear_equipamento', { eid: id, novo });
+    if (error) throw new Error(error.message);
+    await st.store.recarregar(['equipamentos', 'kit_itens', 'reservas', 'reserva_itens', 'eventos']);
+  }, [velho, novo]);
+}
+
+test('reserva aberta quando outro aparelho renomeia passa ao nome novo e salva sem gravar o velho', async ({ page }) => {
+  const erros = await abrir(page);
+  const [velho] = await nomes(page, 1, 15), novo = velho + ' Trocado';
+  await page.evaluate(async eq => {
+    const [r] = (await __pg.query(`insert into reservas(rm, job, vendedor, carregamento, devolucao, status) values ('9802', 'CAD 9802', 'Ana', '2027-04-10', '2027-04-12', 'RESERVADO') returning id`)).rows;
+    await __pg.query(`insert into reserva_itens(reserva_id, equipamento, qtd, extra) values ($1, $2, 1, '{}')`, [r.id, eq]);
+  }, velho);
+  await entrar(page, 'locacao');
+  await page.evaluate(() => go('res'));
+  await page.locator('#sq_res').fill('CAD 9802');
+  await page.locator('#v .row.c', { hasText: 'CAD 9802' }).first().click();
+  await btn(page, 'Editar reserva').click();
+  await expect(d(page).locator('#rfSave')).toBeVisible();
+  await expect(d(page).locator('.epl').first()).toHaveValue(velho);
+  await renomearEmOutroAparelho(page, velho, novo);
+  await expect.poll(() => page.evaluate(() => RN.l.map(x => x.eq))).toEqual([novo]);
+  await expect(d(page).locator('.epl').first()).toHaveValue(novo);
+  await d(page).getByLabel('Job / cliente').fill('CAD 9802 B');
+  await d(page).locator('#rfSave').click();
+  await expect(d(page)).toBeHidden();
+  await sincronizado(page);
+  expect(await sql(page, `select r.job, i.equipamento, i.equipamento_id is not null tem_id from reserva_itens i join reservas r on r.id = i.reserva_id where r.rm = '9802'`))
+    .toEqual([{ job: 'CAD 9802 B', equipamento: novo, tem_id: true }]);
+  expect(await recusas(page)).toEqual([]);
+  expect(erros).toEqual([]);
+});
+
+test('kit aberto quando outro aparelho renomeia a peça passa ao nome novo e salva sem gravar o velho', async ({ page }) => {
+  const erros = await abrir(page);
+  const [principal, acessorio] = await nomes(page, 2, 19), novo = acessorio + ' Trocado';
+  await entrar(page, 'admin');
+  await page.evaluate(([p, a]) => { S.kitx[p] = [[a, 2]]; save(); }, [principal, acessorio]);
+  await sincronizado(page);
+  await page.evaluate(p => { go('eq'); kitDlg(EQ.findIndex(e => e.n == p)); }, principal);
+  await expect(d(page).locator('input').first()).toHaveValue(acessorio);
+  await renomearEmOutroAparelho(page, acessorio, novo);
+  await expect(d(page).locator('input').first()).toHaveValue(novo);
+  await expect(d(page).locator('.sub').first()).toContainText(principal);
+  await d(page).locator('input[type=number]').first().fill('3');
+  await btn(page, 'Salvar').click();
+  await expect.poll(() => avisos(page)).toContain('Kit salvo');
+  await sincronizado(page);
+  expect(await sql(page, `select k.peca, k.qtd from kit_itens k join equipamentos e on e.id = k.equipamento_id where e.nome = $1`, [principal]))
+    .toEqual([{ peca: novo, qtd: 3 }]);
+  expect(await recusas(page)).toEqual([]);
+  expect(erros).toEqual([]);
+});
+
+test('troca de nome recusada pelo banco avisa que os outros campos foram salvos', async ({ page }) => {
+  const erros = await abrir(page);
+  const [velho] = await nomes(page, 1, 23), ocupado = 'Nome Ocupado 9803';
+  await entrar(page, 'estoque');
+  // outro aparelho cria o nome depois que esta tela carregou: só o banco sabe que ele existe
+  await page.evaluate(async n => {
+    const { error } = await __cliente('estoque').from('equipamentos').insert({ nome: n, tipo: 'X', qtd: 1, extra: {} }).select();
+    if (error) throw new Error(error.message);
+  }, ocupado);
+  await page.evaluate(n => { go('eq'); eqDlg(EQ.findIndex(e => e.n == n)); }, velho);
+  await btn(page, 'Editar cadastro').click();
+  await d(page).locator('#cc_n').fill(ocupado);
+  await d(page).locator('#cc_p').fill('PAT-9803');
+  await btn(page, 'Salvar').click();
+  await expect.poll(() => avisos(page), { timeout: 30000 }).toContain(`Já existe um equipamento chamado ${ocupado}. Os outros campos foram salvos.`);
+  await expect(d(page).locator('#cc_n')).toBeVisible();
+  await sincronizado(page);
+  expect(await sql(page, `select nome, patrimonio from equipamentos where nome = $1`, [velho])).toEqual([{ nome: velho, patrimonio: 'PAT-9803' }]);
   expect(erros).toEqual([]);
 });
 
