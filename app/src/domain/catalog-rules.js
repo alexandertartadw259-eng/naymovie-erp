@@ -2,6 +2,18 @@ import { nz } from './text.js';
 
 export const docNo = o => (o.num === '' || o.num == null ? '000000' : String(o.num).padStart(6, '0')) + '/' + (o.rev || 'A');
 
+export const TIPOS_FICHA = ['Focal', 'Painel', 'Tubular', 'Tapete LED', 'Fresnel', 'Maquinas', 'MOVIMENTO', 'Geradores'];
+
+// Ficha técnica liga sozinha com tipo da lista ou spec preenchido; ft booleano sempre vale.
+export function fichaLigada(e, spec) {
+  if (typeof e.ft === 'boolean') return e.ft;
+  if (TIPOS_FICHA.includes(e.t)) return true;
+  return Object.values(spec || {}).some(v => v != null && String(v).trim() !== '');
+}
+
+// Chave para comparar nomes repetidos: sem espaços sobrando, espaços internos únicos, minúsculas.
+export const nomeChave = s => String(s == null ? '' : s).trim().replace(/\s+/g, ' ').toLowerCase();
+
 export const CATS = ['Iluminação', 'Modificadores de luz', 'Energia e cabos', 'Suportes e grip', 'Cases e transporte', 'Efeitos e máquinas', 'Outros'];
 
 export function catOf(name, tipo) {
