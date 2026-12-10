@@ -1,6 +1,6 @@
 // Motor de estoque e disponibilidade (versão final do protótipo, v10).
 import { st } from '../state.js';
-import { td, fd } from './dates.js';
+import { td, fd, addDays } from './dates.js';
 import { foraDeUso } from './bo.js';
 
 export const eqf = n => st.EQ.find(e => e.n == n) || { n, p: '', t: '—', q: 0 };
@@ -82,4 +82,20 @@ export function hojeLista(n) {
   const p = preInfo(n);
   if (p) L.push({ k: 'Próxima pré-reserva', q: p.first.q, job: p.first.job || '', rm: p.first.rm || '', de: p.first.c, mais: p.n - 1 });
   return L;
+}
+
+// Até quando a quantidade livre de hoje vale: a primeira data futura em que uma reserva ou expedição
+// (pré-reserva não desconta) deixa menos livre que hoje. null quando nada pela frente reduz o livre.
+export function livreAte(n) {
+  const hoje = td(), livre = use(n, hoje, hoje).free;
+  const datas = new Set();
+  RESA().forEach(r => { if (r.eq == n && r.c > hoje && !isExt(r) && !['DEVOLVIDO', 'CANCELADO', 'PRÉ-RESERVA'].includes(r.s)) datas.add(r.c); });
+  st.S.ex.forEach(x => { if (x.phase != 'ENCERRADA' && x.sp > hoje && x.items.some(i => i.eq == n)) datas.add(x.sp); });
+  for (const c of [...datas].sort()) {
+    const u = use(n, c, c);
+    if (u.free >= livre) continue;
+    const r = u.hard.find(h => h.c == c) || u.hard[0] || {};
+    return { livre, ate: addDays(c, 0), desde: c, depois: u.free, rm: String(r.rm || ''), fim: r.d || c };
+  }
+  return null;
 }
