@@ -30,14 +30,19 @@ export function lerEtiqueta(txt) {
 }
 
 const pior = L => L.some(c => c.ok == 'bad') ? 'bad' : L.some(c => c.ok == 'wr') ? 'wr' : 'ok';
+// item cancelado na saída ou na separação
+const cancItem = t => cancS(t) || !!(t.cf && t.cf.p && t.cf.p.st == 'canc');
 // itens vivos do modelo nesta RM: fora os cancelados na saída e os cancelados na separação
-const ativos = (x, eq) => x.items.filter(t => t.eq == eq && !cancS(t) && !(t.cf && t.cf.p && t.cf.p.st == 'canc'));
+const ativos = (x, eq) => x.items.filter(t => t.eq == eq && !cancItem(t));
+// outra RM ativa (não x, por identidade ou id; não encerrada) com a unidade num item não cancelado
+export const outraRMcom = (uid, x) => st.S.ex.find(y => y !== x && !(x && x.id != null && y.id == x.id) && y.phase != 'ENCERRADA'
+  && (y.items || []).some(t => t.unit == uid && !cancItem(t)));
 const diasAtras = iso => Math.round((new Date(td() + 'T00:00:00') - new Date(iso.slice(0, 10) + 'T00:00:00')) / 864e5);
 const periodoRM = (eq, x) => use(eq, x.sp || td(), x.rp || x.sp || td());
 
-// Checagens de estado da peça (BO, manutenção, conferência, avaria), compartilhadas pelo veredito e pela situação agora.
-// bos/mts/us: registros de uma unidade, ou de todas as unidades de um modelo.
-function checksEstado(bos, mts, us) {
+// Checagens de estado da peça (BO, manutenção, conferência, indisponível, avaria), compartilhadas pelo veredito e pela situação agora.
+// bos/mts/inds/us: registros de uma unidade, ou de todas as unidades de um modelo.
+function checksEstado(bos, mts, inds, us) {
   const checks = [];
   bos = bos.filter(b => b.st != 'Fechado' && !b.rem);
   checks.push(bos.some(bloqueado) ? { k: 'bo', ok: 'bad', txt: 'Ocorrência aberta' }
@@ -47,6 +52,7 @@ function checksEstado(bos, mts, us) {
   checks.push(aberta ? { k: 'mt', ok: 'bad', txt: 'Em manutenção' }
     : rec !== undefined ? { k: 'mt', ok: 'wr', txt: 'Voltou da manutenção há ' + rec + ' dia(s)' } : { k: 'mt', ok: 'ok', txt: 'Sem manutenção' });
   checks.push(us.some(u => u.st == 'quar') ? { k: 'conf', ok: 'bad', txt: 'Aguardando conferência' } : { k: 'conf', ok: 'ok', txt: 'Conferida' });
+  checks.push(inds.length ? { k: 'ind', ok: 'bad', txt: 'Marcada como indisponível' } : { k: 'ind', ok: 'ok', txt: 'Disponível' });
   checks.push(us.some(u => u.st == 'leve') ? { k: 'avaria', ok: 'wr', txt: 'Avaria leve conhecida' } : { k: 'avaria', ok: 'ok', txt: 'Sem avaria' });
   return checks;
 }
@@ -55,9 +61,9 @@ export function vereditoUnidade(uid, x) {
   const f = findU(uid);
   const u = f ? f.u : { id: uid }, eq = f ? f.eq : '';
   const S = st.S;
-  const checks = checksEstado((S.bo || []).filter(b => b.unit == uid), (S.mt || []).filter(m => m.unit == uid), [u]);
-  const b = busy(uid);
-  checks.push(b && b !== x && !(x.id != null && b.id == x.id) ? { k: 'outraRM', ok: 'bad', txt: 'Já está na RM ' + b.rm } : { k: 'outraRM', ok: 'ok', txt: 'Livre' });
+  const checks = checksEstado((S.bo || []).filter(b => b.unit == uid), (S.mt || []).filter(m => m.unit == uid), (S.ind || []).filter(m => m.unit == uid), [u]);
+  const b = outraRMcom(uid, x);
+  checks.push(b ? { k: 'outraRM', ok: 'bad', txt: 'Já está na RM ' + b.rm } : { k: 'outraRM', ok: 'ok', txt: 'Livre' });
 
   const its = ativos(x, eq);
   let acao;
@@ -65,7 +71,8 @@ export function vereditoUnidade(uid, x) {
   if (mesma) acao = { tipo: 'nesta', tid: mesma.id };
   else {
     const vazio = its.find(t => !t.unit);
-    const troca = its.find(t => t.unit && t.unit != uid && !(t.cf && t.cf.p));
+    // trocar só na separação, e nunca um item que já tem linha decidida: na saída a peça nova entra como extra
+    const troca = x.phase == 'SEPARACAO' && its.find(t => t.unit && t.unit != uid && !(t.cf && (t.cf.p || t.cf.s)));
     acao = vazio ? { tipo: 'preencher', tid: vazio.id } : troca ? { tipo: 'trocar', tid: troca.id } : { tipo: 'extra' };
   }
   const per = acao.tipo == 'extra' && periodoRM(eq, x).free < 1;
@@ -117,11 +124,12 @@ export function partesVisiveis(U, qrv) {
 const eh = (S, a) => ({
   bos: (S.bo || []).filter(b => a.tipo == 'u' ? b.unit == a.u.id : b.eq == a.eq),
   mts: (S.mt || []).filter(m => a.tipo == 'u' ? m.unit == a.u.id : m.eq == a.eq),
+  inds: (S.ind || []).filter(m => a.tipo == 'u' ? m.unit == a.u.id : m.eq == a.eq),
   us: a.tipo == 'u' ? [a.u] : (S.units[a.eq] || []),
 });
 
 export function situacaoAgora(alvo) {
-  const S = st.S, { bos, mts, us } = eh(S, alvo);
+  const S = st.S, { bos, mts, inds, us } = eh(S, alvo);
   if (alvo.tipo == 'e') {
     const hoje = td(), r = use(alvo.eq, hoje, hoje);
     const nMt = mts.filter(m => m.st != 'Concluído').length, nBo = bos.filter(bloqueado).length, nQ = us.filter(u => u.st == 'quar').length;
@@ -129,13 +137,13 @@ export function situacaoAgora(alvo) {
     const txt = [r.free + ' livre(s) hoje', nMt ? nMt + ' em manutenção' : '', nBo ? nBo + ' em BO' : '', nQ ? nQ + ' aguardando conferência' : ''].filter(Boolean).join(' · ');
     return { cor, txt, onde: 'No depósito: ' + r.free + ' · Em RM: ' + r.h };
   }
-  const checks = checksEstado(bos, mts, us);
+  const checks = checksEstado(bos, mts, inds, us);
   const cor = pior(checks);
   const pr = checks.find(c => c.ok == cor && cor != 'ok');
   const txt = pr ? pr.txt : 'Disponível';
   const bz = busy(alvo.u.id);
   const g = k => checks.find(c => c.k == k).ok;
-  const onde = bz ? 'Na RM ' + bz.rm : g('mt') == 'bad' ? 'Em manutenção' : g('bo') == 'bad' ? 'Em BO' : g('conf') == 'bad' ? 'Aguardando conferência' : 'No depósito';
+  const onde = bz ? 'Na RM ' + bz.rm : g('mt') == 'bad' ? 'Em manutenção' : g('bo') == 'bad' ? 'Em BO' : g('conf') == 'bad' ? 'Aguardando conferência' : g('ind') == 'bad' ? 'Indisponível' : 'No depósito';
   return { cor, txt, onde };
 }
 
@@ -154,7 +162,8 @@ export function ficha(alvo, partes) {
   const rItem = r => ({ t: 'RM ' + (r.rm || '—') + ' · ' + r.job, s: r.s + (uid ? ' · do modelo' : ''), d: per(r) });
   const rmItem = x => ({ t: 'RM ' + x.rm + ' · ' + x.job, s: 'Saída ' + (x.sp || '—') + ' · Retorno ' + (x.rp || '—') + (x.it && x.it.local ? ' · ' + x.it.local : ''),
     d: [x.ret_by ? 'Retirou: ' + x.ret_by : '', x.dev_by ? 'Devolveu: ' + x.dev_by : ''].filter(Boolean).join(' · ') });
-  const futuras = resm.filter(r => (r.d || r.c) >= hoje).sort(porData(r => r.c)).map(rItem);
+  // próximas reservas em ordem crescente: o resumo do cartão é a próxima
+  const futuras = resm.filter(r => (r.d || r.c) >= hoje).sort(porData(r => r.c, false)).map(rItem);
   const passadas = (uid ? rms.slice().sort(porData(x => x.sp)).map(x => ({ t: 'RM ' + x.rm + ' · ' + x.job, s: 'Saiu ' + (x.sp || '—') + ' · Retorno ' + (x.rp || '—'), d: x.cli || '' }))
     : resm.filter(r => (r.d || r.c) < hoje).sort(porData(r => r.c)).map(rItem));
   const orcs = (S.orc || []).filter(o => (o.items || []).some(i => i.d === eq)).sort(porData(o => (o.ini || '') + String(o.ts || '')))

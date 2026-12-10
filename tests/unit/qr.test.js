@@ -2,7 +2,8 @@ import { test, expect, beforeEach } from 'vitest';
 import { mini } from '../fixtures/mini.js';
 import { st } from '../../app/src/state.js';
 import { setToday } from '../../app/src/domain/dates.js';
-import { linkQR, lerEtiqueta, vereditoUnidade, vereditoModelo, motivosAtencao, PARTES, SETORES_QR, QR_PADRAO, partesVisiveis, situacaoAgora, ficha } from '../../app/src/domain/qr.js';
+import { linkQR, lerEtiqueta, vereditoUnidade, vereditoModelo, motivosAtencao, PARTES, SETORES_QR, QR_PADRAO, partesVisiveis, situacaoAgora, ficha, outraRMcom } from '../../app/src/domain/qr.js';
+import { sem } from '../../app/src/domain/status.js';
 
 beforeEach(() => setToday('2026-12-09'));
 
@@ -96,7 +97,8 @@ test('tudo certo é verde', () => {
   mini({ S: U() });
   const v = vereditoUnidade('NM1', rmX([it()]));
   expect(v.cor).toBe('ok');
-  expect(v.checks.map(c => c.k)).toEqual(['bo', 'mt', 'conf', 'avaria', 'outraRM', 'periodo', 'nestaRM']);
+  expect(v.checks.map(c => c.k)).toEqual(['bo', 'mt', 'conf', 'ind', 'avaria', 'outraRM', 'periodo', 'nestaRM']);
+  expect(ck(v, 'ind').txt).toBe('Disponível');
   expect(v.checks.every(c => c.ok == 'ok')).toBe(true);
 });
 
@@ -269,4 +271,47 @@ test('modelo: BO e manutenção abertos são só informativos', () => {
   expect(v.info).toEqual(['Ocorrência aberta no modelo: 1', 'Em manutenção no modelo: 1']);
   mini({ S: {} });
   expect(vereditoModelo('X', rmX([it({ qty: 1 })]), 1).info).toEqual([]);
+});
+
+// ---------- revisão final ----------
+test('na saída nunca troca: item com linha da saída (ou sem linha) não é alvo, entra como extra', () => {
+  mini({ S: U() });
+  const sai = items => rmX(items, { phase: 'CONFERINDO_SAIDA' });
+  expect(vereditoUnidade('NM1', sai([it({ id: 6, unit: 'NM2', cf: { s: { st: 'conf' } } })])).acao.tipo).toBe('extra');
+  expect(vereditoUnidade('NM1', sai([it({ id: 6, unit: 'NM2', cf: { s: { st: 'obs', o: 'x' } } })])).acao.tipo).toBe('extra');
+  expect(vereditoUnidade('NM1', sai([it({ id: 6, unit: 'NM2' })])).acao.tipo).toBe('extra');
+  // preencher continua valendo na saída
+  expect(vereditoUnidade('NM1', sai([it({ id: 5 })])).acao).toEqual({ tipo: 'preencher', tid: 5 });
+});
+
+test('unidade marcada como indisponível é vermelha', () => {
+  mini({ S: U({ ind: [{ eq: 'X', q: 1, motivo: 'm', unit: 'NM1', _id: 'i1' }] }) });
+  const v = vereditoUnidade('NM1', rmX([it()]));
+  expect(ck(v, 'ind')).toEqual({ k: 'ind', ok: 'bad', txt: 'Marcada como indisponível' });
+  expect(v.cor).toBe('bad');
+  expect(ck(vereditoUnidade('NM2', rmX([it()])), 'ind').ok).toBe('ok');
+  expect(situacaoAgora({ tipo: 'u', u: st.S.units.X[0], eq: 'X' })).toMatchObject({ cor: 'bad', txt: 'Marcada como indisponível', onde: 'Indisponível' });
+  expect(sem(st.S.units.X[0])[0]).toBe('bad');
+  expect(sem(st.S.units.X[1])[0]).toBe('ok');
+});
+
+test('outra RM não depende da ordem de S.ex', () => {
+  const x = rmX([it({ unit: 'NM1' })]);
+  const outra = { id: 'e2', rm: '200', job: 'K', phase: 'CONFERINDO_SAIDA', items: [it({ unit: 'NM1' })] };
+  mini({ S: U({ ex: [x, outra] }) });
+  let v = vereditoUnidade('NM1', x);
+  expect(ck(v, 'outraRM')).toMatchObject({ ok: 'bad', txt: 'Já está na RM 200' });
+  expect(outraRMcom('NM1', x)).toBe(outra);
+  // a mesma RM por id (cópia), encerrada ou item cancelado não contam
+  mini({ S: U({ ex: [{ ...x }, { ...outra, phase: 'ENCERRADA' }, { ...outra, id: 'e3', items: [it({ unit: 'NM1', cf: { s: { st: 'canc' } } })] }, { ...outra, id: 'e4', items: [it({ unit: 'NM1', cf: { p: { st: 'canc' } } })] }] }) });
+  v = vereditoUnidade('NM1', x);
+  expect(ck(v, 'outraRM').ok).toBe('ok');
+  expect(outraRMcom('NM1', x)).toBeUndefined();
+});
+
+test('próximas reservas em ordem crescente: o resumo é a próxima', () => {
+  mini({ res: [resRow('RESERVADO', '9', '2027-02-01', '2027-02-02'), resRow('RESERVADO', '7', '2026-12-15', '2026-12-16'), resRow('PRÉ-RESERVA', '8', '2027-01-05', '2027-01-06')], S: U() });
+  const c = cart(ficha({ tipo: 'e', eq: 'X' }, ALL), 'res+');
+  expect(c.itens.map(i => i.t.split(' · ')[0])).toEqual(['RM 7', 'RM 8', 'RM 9']);
+  expect(c.ultimo).toBe(c.itens[0].t);
 });

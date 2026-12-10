@@ -253,7 +253,9 @@ test('Gestão força com motivo', async ({ page }) => {
   expect(await linhaDb(page, '9705', u.n)).toEqual([{ status: 'conf', obs: txt }]);
   const m = await sql(page, `select texto from mensagens where setor_destino = 'Gestão' and texto like 'Liberação forçada por%'`);
   expect(m.length).toBe(1);
+  expect(m[0].texto.startsWith(txt)).toBe(true);
   expect(m[0].texto).toContain('RM 9705');
+  expect(m[0].texto).toContain('Ocorrência aberta');
   // a peça forçada (ainda vermelha) passa pela separação e pela saída
   await page.evaluate(() => close_());
   const fase = async () => (await sql(page, `select fase from expedicoes where rm = '9705'`))[0].fase;
@@ -469,7 +471,7 @@ test('o forçar não cobre vermelho novo: a Gestão força de novo', async ({ pa
   await forcar(page, B, 'cliente aceitou');
   const p1 = await linhaFase(page, '9712', B, 'p');
   expect(p1[0].status).toBe('conf');
-  expect(p1[0].lib).toMatchObject({ conf: false, outraRM: null, mt: [] });
+  expect(p1[0].lib).toMatchObject({ uid: B, conf: false, outraRM: null, mt: [], ind: [] });
   expect(p1[0].lib.bo.length).toBeGreaterThan(0);
   // BO#2 ainda na separação: a Expedição não avança
   await boEm(page, u.n, B, 'quebrou de novo');
@@ -511,6 +513,76 @@ test('o forçar não cobre vermelho novo: a Gestão força de novo', async ({ pa
   await page.evaluate(() => close_());
   await saida(page);
   expect(await faseDe(page, '9712')).toBe('EM_CAMPO');
+  expect(erros).toEqual([]);
+});
+
+// ---------- revisão final ----------
+test('saída: duas unidades extras do mesmo modelo viram dois itens', async ({ page }) => {
+  const erros = await abrir(page);
+  const u = await prepUnidades(page);
+  const k = await modeloQ(page, false, 1);
+  await reservar(page, '9713', [[k.n, 1]]);
+  await iniciarRM(page, 'expedicao', '9713');
+  await page.evaluate(() => confPend());
+  await sincronizado(page);
+  await page.locator('#v button[onclick="advance()"]').click();
+  await sincronizado(page);
+  expect(await faseDe(page, '9713')).toBe('CONFERINDO_SAIDA');
+  const [A, B] = u.ids;
+  // A entra como extra (fora da lista: amarelo); B, já com o modelo na lista, não pode tomar o lugar de A
+  await escanear(page, A);
+  await expect(d(page).locator('.qrf')).toContainText('Atenção');
+  await d(page).getByRole('button', { name: 'Confirmo, separar' }).click();
+  await sincronizado(page);
+  await escanear(page, B);
+  await expect(d(page).locator('.qrf.bad')).toHaveCount(0);
+  await d(page).locator('.qrgo').click();
+  await sincronizado(page);
+  expect((await itemDb(page, '9713', u.n)).map(r => r.unidade_id)).toEqual([A, B]);
+  expect(await page.evaluate(() => EX(cx).items.filter(t => t.unit).map(t => t.unit))).toEqual([A, B]);
+  expect(erros).toEqual([]);
+});
+
+test('unidade indisponível é vermelha para a Expedição; a Gestão força', async ({ page }) => {
+  const erros = await abrir(page);
+  const u = await prepUnidades(page);
+  const B = u.ids[1];
+  await page.evaluate(([n, B]) => { S.ind.unshift({ eq: n, q: 1, motivo: 'teste qr', local: '', ent: td(), unit: B }); save(); }, [u.n, B]);
+  await sincronizado(page);
+  await reservar(page, '9714', [[u.n, 1]]);
+  await iniciarRM(page, 'expedicao', '9714');
+  expect(await page.evaluate(() => EX(cx).items[0].unit)).not.toBe(B);
+  await escanear(page, B);
+  await expect(d(page).locator('.qrf')).toContainText('Não pode sair');
+  await expect(d(page).locator('.qrk.bad')).toContainText('Marcada como indisponível');
+  await expect(separar(page)).toHaveCount(0);
+  await page.evaluate(([B, n]) => qrSeparar(B, n, 1, 'tentativa'), [B, u.n]);
+  expect(await avisos(page)).toContain('Peça bloqueada: só a Gestão pode forçar');
+  expect(await page.evaluate(B => EX(cx).items.some(t => t.unit == B), B)).toBe(false);
+  // a Gestão força: o forçar guarda o registro de indisponível que viu, e a RM avança
+  await entrar(page, 'gestao');
+  await abrirRM(page, '9714');
+  await forcar(page, B, 'cliente aceitou');
+  const p = await linhaFase(page, '9714', B, 'p');
+  expect(p[0].lib.uid).toBe(B);
+  expect(p[0].lib.ind.length).toBeGreaterThan(0);
+  await page.evaluate(() => close_());
+  await page.locator('#v button[onclick="advance()"]').click();
+  await sincronizado(page);
+  expect(await faseDe(page, '9714')).toBe('CONFERINDO_SAIDA');
+  expect(erros).toEqual([]);
+});
+
+test('✓ manual em peça amarela anota os motivos', async ({ page }) => {
+  const erros = await abrir(page);
+  const u = await prepUnidades(page);
+  await page.evaluate(n => { S.units[n].forEach(x => { x.st = 'leve'; }); save(); }, u.n);
+  await sincronizado(page);
+  await reservar(page, '9715', [[u.n, 1]]);
+  await iniciarRM(page, 'expedicao', '9715');
+  await page.evaluate(() => lnConf(EX(cx).items[0].id, 'm'));
+  await sincronizado(page);
+  expect(await linhaDb(page, '9715', u.n)).toEqual([{ status: 'conf', obs: 'separada com atenção: Avaria leve conhecida' }]);
   expect(erros).toEqual([]);
 });
 
