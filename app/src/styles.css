@@ -318,7 +318,7 @@ body.col aside{scrollbar-width:none}body.col aside::-webkit-scrollbar{display:no
 .qrh{margin-bottom:12px}.qrh h2{margin-bottom:2px}.qrs{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}
 .qrcs{display:flex;flex-direction:column;gap:8px}
 .qrc{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;border-radius:var(--r2,14px);background:var(--bg);border:1px solid var(--ln)}
-.qrc:hover,.qrc:focus-visible{border-color:var(--ac)}.qrcm{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.qrcm b{font-weight:700}.qrcm span{font-size:13px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qrc:hover,.qrc:focus-visible{border-color:var(--ac)}.qrc:focus-visible{outline:2px solid var(--ac);outline-offset:2px}.qrcm{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.qrcm b{font-weight:700}.qrcm span{font-size:13px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .qrcn{font-size:22px;font-weight:800;letter-spacing:-.02em;color:var(--mut)}.qrc.wr .qrcn{color:var(--wr)}.qrc.bad{background:var(--bads);border-color:transparent}.qrc.bad .qrcn{color:var(--bad)}
 .qrl{max-height:55vh;overflow:auto}
 .qrq{overflow-x:auto;margin-top:10px}.qrq table{border-collapse:collapse;font-size:13px}.qrq th,.qrq td{padding:8px 10px;text-align:center;border-bottom:1px solid var(--ln)}.qrq thead th{color:var(--mut);font-weight:700;white-space:nowrap}.qrq tbody th{text-align:left;font-weight:600;white-space:nowrap;position:sticky;left:0;background:var(--sf)}.qrq input{width:18px;height:18px}
