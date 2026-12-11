@@ -98,3 +98,37 @@ Comportamento:
 - [ ] **Step 3:** Implemente e rode `node scripts/legacy-names.mjs`.
 - [ ] **Step 4:** Rode um de cada vez: `npx vitest run`, a suíte servidor e2e e a suíte dev e2e. Expected: PASS. A dev e2e precisa de `scripts/import/out/data.json` do protótipo (`npm run extract`).
 - [ ] **Step 5:** Commit `feat(reservas): aba Canceladas; só a Gestão edita ou reabre`.
+
+### Task 3: Duplicar equipamento (pedido do dono em 2026-12-11, aprovado)
+
+**Files:**
+- Modify: `app/src/legacy/app.js`, num bloco novo `/* ===== duplicar equipamento (2026-12-11) ===== */`, mais a ponte regenerada.
+- Test: `tests/servidor-e2e/cadastro.spec.js` (acrescente os testes no arquivo existente).
+
+**Interfaces:**
+- Consumes: `canCad()`, `eqNovoDlg`/`eqNovoSalvar`, `fichaLigada`, `nomeChave`, `eqRepetido` (bloco "cadastro de equipamento (2026-12-10)"), `S.spec[n]`, `kitOf(n)`/`S.kitx` e o salvamento de kit (`kitSave` → rpc `salvar_kit`).
+- Produces: as funções globais `eqDupDlg(i)` e `eqDupSalvar(i)`.
+
+Comportamento:
+- Com `canCad()`, a ficha do equipamento (`eqDlg`) ganha o botão `Duplicar`, ao lado de `Editar cadastro`.
+- `eqDupDlg(i)` abre o mesmo formulário de "Novo equipamento", com título `Duplicar equipamento` e os campos assim:
+  - Nome: `<nome> (cópia)`, com o foco e o texto selecionados;
+  - Patrimônio: vazio;
+  - Tipo e Quantidade: copiados;
+  - "Tem ficha técnica": com o mesmo valor de `fichaLigada(EQ[i], spec)`;
+  - checkbox `Copiar acessórios do kit (N)`, marcado, que só aparece se o original tem kit com N > 0 peças.
+- Ao salvar, valem as mesmas regras de `eqNovoSalvar`: nome vazio é recusado, nome repetido (por `nomeChave`) é recusado, o nome é normalizado e a quantidade é um inteiro ≥ 0. Depois:
+  - copia `S.spec[novo] = {...S.spec[orig]}`;
+  - se a caixa do kit estiver marcada, copia as peças do kit para o novo, pelo mesmo caminho que `kitSave` usa, para que cheguem ao banco por `salvar_kit` depois que o equipamento novo tiver `_id`. Confira no store como `enviarKits` liga o kit ao id;
+  - chama `ev(novo,'Equipamento criado como cópia de '+orig)`, `save()` e `render()`, e abre a ficha do novo;
+  - não copia foto, unidades, histórico, reservas nem modo "por unidade".
+
+- [ ] **Step 1: Write failing e2e** em `cadastro.spec.js`:
+  - `Estoque duplica equipamento com ficha e kit e a cópia chega ao banco`: confira `equipamentos` (nome, tipo, qtd, patrimônio vazio, `extra->'spec'` ou onde a ficha mora) e `kit_itens` do novo;
+  - `duplicar sem copiar o kit`;
+  - `nome da cópia repetido é recusado`;
+  - `Locação não vê Duplicar`.
+- [ ] **Step 2:** Rode o spec. Expected: FAIL.
+- [ ] **Step 3:** Implemente e rode `node scripts/legacy-names.mjs`.
+- [ ] **Step 4:** Rode um de cada vez: o spec, `npx vitest run`, a suíte servidor e a suíte dev. Expected: PASS.
+- [ ] **Step 5:** Commit `feat(equipamentos): duplicar equipamento`.
