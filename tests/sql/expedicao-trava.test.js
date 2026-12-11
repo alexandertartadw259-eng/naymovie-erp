@@ -1,0 +1,230 @@
+// 0015: depois que a RM saiu (reserva ALUGADO/DEVOLVIDO ou expedição em campo, em retorno ou encerrada), só a Gestão altera ou cancela.
+import { test, expect, beforeAll } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { newDb, asUser, commitAs, mkUser, fails } from './harness.js';
+
+const MSG = 'RM já saiu: só a Gestão edita ou cancela';
+const rpc = (tx, plano) => tx.query('select * from public.aplicar_reservas($1::jsonb)', [JSON.stringify(plano)]);
+const vazio = { reservas: [], itens: [], apagar_itens: [], apagar_reservas: [] };
+let db, U, n = 0;
+
+const reg = (id, status, extra = {}) => ({ id, base: null, rm: '7', job: 'Job', vendedor: null, carregamento: '2027-03-10', devolucao: '2027-03-12',
+  status, motivo_cancel: status === 'CANCELADO' ? 'x' : null, ...extra });
+const item = (id, rid, eq, qtd = 2) => ({ id, reserva_id: rid, equipamento: eq, qtd, origem: 'PRÓPRIO', fornecedor: null, extra: {} });
+const um = async p => (await p).rows[0];
+
+// reserva com um item (2×) e, se pedido, a expedição ligada nessa fase com o mesmo item; direto no banco (sem usuário)
+async function mk(status, fase = null) {
+  const eq = 'Eq trava ' + (++n);
+  await db.query('insert into equipamentos(nome, qtd) values ($1, 5)', [eq]);
+  const rid = (await um(db.query(`insert into reservas(rm, job, status, motivo_cancel, carregamento, devolucao) values ('7', 'Job', $1, $2, '2027-03-10', '2027-03-12') returning id`,
+    [status, status === 'CANCELADO' ? 'x' : null]))).id;
+  const iid = (await um(db.query(`insert into reserva_itens(reserva_id, equipamento, qtd) values ($1, $2, 2) returning id`, [rid, eq]))).id;
+  let xid = null, xi = null;
+  if (fase) {
+    xid = (await um(db.query(`insert into expedicoes(reserva_id, codigo, rm, job, fase, saida_prevista, retorno_previsto) values ($1, $2, '7', 'Job', $3, '2027-03-10', '2027-03-12') returning id`,
+      [rid, 'EXP-T' + n, fase]))).id;
+    xi = (await um(db.query(`insert into exp_itens(expedicao_id, codigo, equipamento, qtd) values ($1, '1', $2, 2) returning id`, [xid, eq]))).id;
+  }
+  return { rid, iid, eq, xid, xi };
+}
+async function erro(p) {
+  try { await p; } catch (e) { return e; }
+  throw new Error('esperava falhar, mas passou');
+}
+
+beforeAll(async () => {
+  db = await newDb();
+  U = {
+    locacao: await mkUser(db, { setor: 'Locação', login: 'locacao' }),
+    expedicao: await mkUser(db, { setor: 'Expedição', login: 'expedicao' }),
+    estoque: await mkUser(db, { setor: 'Estoque', login: 'estoque' }),
+    gestao: await mkUser(db, { setor: 'Gestão', login: 'gestao' }),
+  };
+});
+
+test('expedição não muda job de reserva ALUGADO', async () => {
+  const c = await mk('ALUGADO');
+  const e = await erro(asUser(db, U.expedicao, tx => rpc(tx, { ...vazio, reservas: [reg(c.rid, 'ALUGADO', { job: 'Outro' })] })));
+  expect(e.message).toBe(MSG);
+  expect(e.code).toBe('42501');
+});
+
+test('locação não cancela reserva ALUGADO', async () => {
+  const c = await mk('ALUGADO', 'EM_CAMPO');
+  expect(await fails(asUser(db, U.locacao, tx => rpc(tx, { ...vazio, reservas: [reg(c.rid, 'CANCELADO')] })))).toBe(MSG);
+  // nem apaga, nem volta para RESERVADO, nem muda as datas
+  const s = await mk('ALUGADO');   // sem expedição em andamento (com ela, aplicar_reservas já recusa antes)
+  expect(await fails(asUser(db, U.locacao, tx => rpc(tx, { ...vazio, apagar_reservas: [{ id: s.rid, base: null }] })))).toBe(MSG);
+  expect(await fails(asUser(db, U.locacao, tx => rpc(tx, { ...vazio, reservas: [reg(c.rid, 'RESERVADO')] })))).toBe(MSG);
+  expect(await fails(asUser(db, U.locacao, tx => rpc(tx, { ...vazio, reservas: [reg(c.rid, 'ALUGADO', { devolucao: '2027-03-20' })] })))).toBe(MSG);
+});
+
+test('locação não acrescenta item em reserva com expedição EM_CAMPO', async () => {
+  const c = await mk('RESERVADO', 'EM_CAMPO');
+  expect(await fails(asUser(db, U.locacao, tx => rpc(tx, { ...vazio, itens: [item(randomUUID(), c.rid, c.eq, 1)] })))).toBe(MSG);
+  // nem muda a quantidade, nem apaga o item
+  expect(await fails(asUser(db, U.locacao, tx => rpc(tx, { ...vazio, itens: [item(c.iid, c.rid, c.eq, 3)] })))).toBe(MSG);
+  expect(await fails(asUser(db, U.locacao, tx => rpc(tx, { ...vazio, apagar_itens: [c.iid] })))).toBe(MSG);
+  // nem leva o item para outra reserva
+  const livre = await mk('RESERVADO');
+  expect(await fails(asUser(db, U.locacao, tx => rpc(tx, { ...vazio, itens: [item(c.iid, livre.rid, c.eq)] })))).toBe(MSG);
+});
+
+test('expedição não apaga exp_item de expedição EM_CAMPO', async () => {
+  const c = await mk('ALUGADO', 'EM_CAMPO');
+  expect(await fails(asUser(db, U.expedicao, tx => tx.query('delete from exp_itens where id = $1', [c.xi])))).toBe(MSG);
+  expect(await fails(asUser(db, U.expedicao, tx => tx.query(`update exp_itens set equipamento = 'Outro' where id = $1`, [c.xi])))).toBe(MSG);
+  expect(await fails(asUser(db, U.expedicao, tx => tx.query(`update exp_itens set qtd = 3 where id = $1`, [c.xi])))).toBe(MSG);
+  expect(await fails(asUser(db, U.expedicao, tx => tx.query(`insert into exp_itens(expedicao_id, equipamento, qtd) values ($1, $2, 1)`, [c.xid, c.eq])))).toBe(MSG);
+});
+
+test('expedição não muda RM, job, cliente nem datas da expedição EM_CAMPO, nem a apaga', async () => {
+  const c = await mk('ALUGADO', 'EM_CAMPO');
+  for (const set of [`rm = '8'`, `job = 'Outro'`, `cliente = 'Fulano'`, `saida_prevista = '2027-03-09'`, `retorno_previsto = '2027-03-20'`]) {
+    expect(await fails(asUser(db, U.expedicao, tx => tx.query(`update expedicoes set ${set} where id = $1`, [c.xid])))).toBe(MSG);
+  }
+  expect(await fails(asUser(db, U.expedicao, tx => tx.query('delete from expedicoes where id = $1', [c.xid])))).toBe(MSG);
+  // expedição sem reserva ligada, já em campo: vale a fase dela
+  const xid = (await um(db.query(`insert into expedicoes(codigo, rm, job, fase) values ('EXP-SOLTA', '9', 'J', 'EM_CAMPO') returning id`))).id;
+  expect(await fails(asUser(db, U.expedicao, tx => tx.query(`update expedicoes set job = 'Outro' where id = $1`, [xid])))).toBe(MSG);
+});
+
+test('gestão muda job e acrescenta item em reserva ALUGADO', async () => {
+  const c = await mk('ALUGADO', 'EM_CAMPO');
+  const ni = randomUUID();
+  const r = await asUser(db, U.gestao, async tx => {
+    await rpc(tx, { ...vazio, reservas: [reg(c.rid, 'ALUGADO', { job: 'Outro' })], itens: [item(ni, c.rid, c.eq, 1)] });
+    await tx.query(`update expedicoes set job = 'Outro' where id = $1`, [c.xid]);
+    await tx.query(`insert into exp_itens(expedicao_id, equipamento, qtd) values ($1, $2, 1)`, [c.xid, c.eq]);
+    await tx.query('delete from exp_itens where id = $1', [c.xi]);
+    return {
+      job: (await um(tx.query('select job from reservas where id = $1', [c.rid]))).job,
+      itens: (await um(tx.query('select count(*)::int n from reserva_itens where reserva_id = $1', [c.rid]))).n,
+      xjob: (await um(tx.query('select job from expedicoes where id = $1', [c.xid]))).job,
+    };
+  });
+  expect(r).toEqual({ job: 'Outro', itens: 2, xjob: 'Outro' });
+});
+
+test('confirmar saída passa: RESERVADO→ALUGADO via aplicar_reservas com itens iguais', async () => {
+  // como o aparelho manda: reservas primeiro (cada tabela numa transação), depois a expedição, os itens e as linhas
+  const c = await mk('RESERVADO', 'CONFERINDO_SAIDA');
+  await commitAs(db, U.expedicao, tx => rpc(tx, { ...vazio, reservas: [reg(c.rid, 'ALUGADO')], itens: [item(c.iid, c.rid, c.eq)] }));
+  await commitAs(db, U.expedicao, tx => tx.query(`update expedicoes set fase = 'EM_CAMPO', retirou_nome = 'Motorista', retirou_doc = '123', itinerario = '{"a":1}' where id = $1`, [c.xid]));
+  await commitAs(db, U.expedicao, tx => tx.query(`update exp_itens set estado_saida = 'OK', obs_saida = 'ok', qtd = 1, extra = '{"oq":2}' where id = $1`, [c.xi]));   // quantidade baixada na conferência de saída
+  await commitAs(db, U.expedicao, tx => tx.query(`insert into exp_linhas(exp_item_id, idx, fase, status) values ($1, 'm', 's', 'conf')`, [c.xi]));
+  const r = await um(db.query(`select r.status, x.fase, i.qtd from reservas r, expedicoes x, exp_itens i where r.id = $1 and x.id = $2 and i.id = $3`, [c.rid, c.xid, c.xi]));
+  expect(r).toEqual({ status: 'ALUGADO', fase: 'EM_CAMPO', qtd: 1 });
+
+  // na outra ordem (expedição já em campo quando a reserva chega), também passa
+  const d = await mk('RESERVADO', 'CONFERINDO_SAIDA');
+  await commitAs(db, U.expedicao, tx => tx.query(`update expedicoes set fase = 'EM_CAMPO' where id = $1`, [d.xid]));
+  await commitAs(db, U.expedicao, tx => rpc(tx, { ...vazio, reservas: [reg(d.rid, 'ALUGADO')], itens: [item(d.iid, d.rid, d.eq)] }));
+  expect((await um(db.query('select status from reservas where id = $1', [d.rid]))).status).toBe('ALUGADO');
+  // mas a mesma transação não muda os itens
+  const e = await mk('RESERVADO', 'EM_CAMPO');
+  expect(await fails(asUser(db, U.expedicao, tx => rpc(tx, { ...vazio, reservas: [reg(e.rid, 'ALUGADO')], itens: [item(e.iid, e.rid, e.eq, 3)] })))).toBe(MSG);
+});
+
+test('retorno passa pela trava: ALUGADO→DEVOLVIDO, fase CONFERINDO_RETORNO→ENCERRADA, exp_linhas r, estado_retorno', async () => {
+  const c = await mk('ALUGADO', 'EM_CAMPO');
+  const ex = (sql, p) => commitAs(db, U.expedicao, tx => tx.query(sql, p));
+  await ex(`update expedicoes set fase = 'CONFERINDO_RETORNO', devolveu_nome = 'Cliente', devolveu_doc = '456' where id = $1`, [c.xid]);
+  await ex(`insert into retornos(expedicao_id, codigo, trouxe, recebeu, final) values ($1, 'R-T', 'Cliente', 'Expedição', true)`, [c.xid]);
+  await ex(`insert into exp_linhas(exp_item_id, idx, fase, status, qtd_prevista, qtd) values ($1, 'm', 'r', 'qtd', 2, 1)`, [c.xi]);
+  await ex(`update exp_linhas set obs = 'contado' where exp_item_id = $1 and fase = 'r'`, [c.xi]);
+  // voltou 1 de 2: a conferência de retorno baixa a quantidade do item
+  await ex(`update exp_itens set estado_retorno = 'OK', obs_retorno = 'voltou 1', qtd_retornada = 1, retorno_feito = true, bo_feito = true, qtd = 1, extra = '{"oq":2}'
+            where id = $1`, [c.xi]);
+  await ex(`insert into bos(codigo, equipamento, expedicao_id, rm) values ('BO-T', $1, $2, '7')`, [c.eq, c.xid]);
+  await ex(`update expedicoes set fase = 'ENCERRADA' where id = $1`, [c.xid]);
+  await commitAs(db, U.expedicao, tx => rpc(tx, { ...vazio, reservas: [reg(c.rid, 'DEVOLVIDO')], itens: [item(c.iid, c.rid, c.eq)] }));
+  const r = await um(db.query(`select r.status, x.fase, i.estado_retorno, i.qtd from reservas r, expedicoes x, exp_itens i where r.id = $1 and x.id = $2 and i.id = $3`, [c.rid, c.xid, c.xi]));
+  expect(r).toEqual({ status: 'DEVOLVIDO', fase: 'ENCERRADA', estado_retorno: 'OK', qtd: 1 });
+  // depois de devolvida, ainda não reabre
+  expect(await fails(asUser(db, U.locacao, tx => rpc(tx, { ...vazio, reservas: [reg(c.rid, 'ALUGADO')] })))).toBe(MSG);
+});
+
+test('iniciar retorno de reserva ALUGADO: expedição nova já EM_CAMPO recebe os itens da reserva', async () => {
+  const c = await mk('ALUGADO');
+  const xid = (await um(commitAs(db, U.expedicao, tx => tx.query(`insert into expedicoes(reserva_id, codigo, rm, job, fase) values ($1, 'EXP-RET', '7', 'Job', 'EM_CAMPO') returning id`, [c.rid])))).id;
+  // um item por unidade, num envio só, até a quantidade da reserva
+  await commitAs(db, U.expedicao, tx => tx.query(`insert into exp_itens(expedicao_id, codigo, equipamento, qtd, estado_saida) values ($1, '1', $2, 1, 'OK'), ($1, '2', $2, 1, 'OK')`, [xid, c.eq]));
+  // passar do que a reserva tem continua barrado
+  expect(await fails(asUser(db, U.expedicao, tx => tx.query(`insert into exp_itens(expedicao_id, equipamento, qtd) values ($1, $2, 1)`, [xid, c.eq])))).toBe(MSG);
+  expect(await fails(asUser(db, U.expedicao, tx => tx.query(`insert into exp_itens(expedicao_id, equipamento, qtd) values ($1, 'Outro eq', 1)`, [xid])))).toBe(MSG);
+});
+
+test('reserva RESERVADO sem expedição em campo continua livre para locação', async () => {
+  const c = await mk('RESERVADO', 'CONFERINDO_SAIDA');
+  const r = await asUser(db, U.locacao, async tx => {
+    await rpc(tx, { ...vazio, reservas: [reg(c.rid, 'RESERVADO', { job: 'Outro' })], itens: [item(c.iid, c.rid, c.eq, 3), item(randomUUID(), c.rid, c.eq, 1)] });
+    await rpc(tx, { ...vazio, reservas: [reg(c.rid, 'CANCELADO', { job: 'Outro' })] });
+    return (await um(tx.query('select job, status from reservas where id = $1', [c.rid])));
+  });
+  expect(r).toEqual({ job: 'Outro', status: 'CANCELADO' });
+  const d = await mk('RESERVADO');
+  await asUser(db, U.locacao, tx => rpc(tx, { ...vazio, apagar_reservas: [{ id: d.rid, base: null }] }));
+  // e a expedição antes da saída continua livre para a Expedição
+  await asUser(db, U.expedicao, async tx => {
+    await tx.query(`update expedicoes set job = 'Outro', saida_prevista = '2027-03-11' where id = $1`, [c.xid]);
+    await tx.query(`update exp_itens set qtd = 4 where id = $1`, [c.xi]);
+    await tx.query(`insert into exp_itens(expedicao_id, equipamento, qtd) values ($1, 'Outro eq', 1)`, [c.xid]);
+    await tx.query('delete from exp_itens where id = $1', [c.xi]);
+  });
+});
+
+test('update sem mudança em reserva ALUGADO passa', async () => {
+  const c = await mk('ALUGADO', 'EM_CAMPO');
+  for (const u of [U.locacao, U.expedicao, U.estoque]) {
+    await asUser(db, u, tx => rpc(tx, { ...vazio, reservas: [reg(c.rid, 'ALUGADO')], itens: [item(c.iid, c.rid, c.eq)] }));
+  }
+  await asUser(db, U.expedicao, tx => tx.query(`update expedicoes set job = job, rm = rm where id = $1`, [c.xid]));
+});
+
+test('locação grava reserva nova já ALUGADO com os itens', async () => {
+  const eq = 'Eq trava nova';
+  await db.query('insert into equipamentos(nome, qtd) values ($1, 5)', [eq]);
+  const rid = randomUUID();
+  const k = await asUser(db, U.locacao, async tx => {
+    await rpc(tx, { ...vazio, reservas: [reg(rid, 'ALUGADO')], itens: [item(randomUUID(), rid, eq), item(randomUUID(), rid, eq, 1)] });
+    return (await um(tx.query('select count(*)::int n from reserva_itens where reserva_id = $1', [rid]))).n;
+  });
+  expect(k).toBe(2);
+});
+
+test('reserva CANCELADO continua com a regra da 0014', async () => {
+  const c = await mk('CANCELADO', 'ENCERRADA');
+  expect(await fails(asUser(db, U.locacao, tx => rpc(tx, { ...vazio, reservas: [reg(c.rid, 'RESERVADO')] })))).toBe('Reserva cancelada: só a Gestão edita ou reabre');
+  expect(await fails(asUser(db, U.locacao, tx => rpc(tx, { ...vazio, itens: [item(c.iid, c.rid, c.eq, 3)] })))).toBe('Reserva cancelada: só a Gestão edita ou reabre');
+});
+
+test('Estoque renomeia equipamento de reserva ALUGADO e de expedição EM_CAMPO', async () => {
+  const c = await mk('ALUGADO', 'EM_CAMPO');
+  const eid = (await um(db.query('select id from equipamentos where nome = $1', [c.eq]))).id;
+  const r = await asUser(db, U.estoque, async tx => {
+    await tx.query('select renomear_equipamento($1, $2)', [eid, 'Novo ' + c.eq]);
+    return {
+      ri: (await um(tx.query('select equipamento from reserva_itens where id = $1', [c.iid]))).equipamento,
+      xi: (await um(tx.query('select equipamento from exp_itens where id = $1', [c.xi]))).equipamento,
+    };
+  });
+  expect(r).toEqual({ ri: 'Novo ' + c.eq, xi: 'Novo ' + c.eq });
+});
+
+test('rm_saiu_reserva: status ALUGADO/DEVOLVIDO ou expedição em campo, em retorno ou encerrada', async () => {
+  const saiu = async rid => (await um(asUser(db, U.locacao, tx => tx.query('select public.rm_saiu_reserva($1) v', [rid])))).v;
+  expect(await saiu((await mk('RESERVADO')).rid)).toBe(false);
+  expect(await saiu((await mk('RESERVADO', 'CONFERINDO_SAIDA')).rid)).toBe(false);
+  expect(await saiu((await mk('ALUGADO')).rid)).toBe(true);
+  expect(await saiu((await mk('DEVOLVIDO')).rid)).toBe(true);
+  for (const f of ['EM_CAMPO', 'CONFERINDO_RETORNO', 'ENCERRADA']) expect(await saiu((await mk('RESERVADO', f)).rid)).toBe(true);
+});
+
+test('rodar a 0015 duas vezes não dá erro', async () => {
+  const sql = readFileSync('supabase/migrations/0015_expedicao_trava.sql', 'utf8');
+  await db.exec(sql);
+  await db.exec(sql);
+});

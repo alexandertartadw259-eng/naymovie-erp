@@ -1,0 +1,187 @@
+-- Naymovie ERP — RM que já saiu: só a Gestão edita ou cancela.
+-- Pode ser rodado mais de uma vez sem erro.
+--
+-- "Saiu": a reserva está ALUGADO ou DEVOLVIDO, ou uma expedição dela está em EM_CAMPO, CONFERINDO_RETORNO ou ENCERRADA.
+-- Para quem não é Gestão (nem o servidor), depois da saída ficam bloqueados:
+--   reservas:      apagar; mudar rm, job, vendedor, carregamento, devolucao, motivo_cancel; status, menos RESERVADO → ALUGADO e → DEVOLVIDO;
+--   reserva_itens: entrar, sair, mudar equipamento, qtd, origem, fornecedor ou trocar de reserva;
+--   expedicoes:    apagar; mudar rm, job, cliente, saida_prevista, retorno_previsto (vale também a fase da própria expedição);
+--   exp_itens:     sair, mudar equipamento ou unidade, entrar ou mudar qtd além do que a reserva tem.
+-- Continuam livres: a fase andando para frente (0009), retirou_*/devolveu_*, itinerario, as colunas de retorno de exp_itens,
+-- exp_linhas, retornos e bos. Reserva CANCELADO segue a regra da 0014.
+--
+-- Como o aparelho grava: aplicar_reservas faz upsert da reserva e dos itens (o "insert" de uma linha que já existe vira update,
+-- que é conferido coluna a coluna) e depois renova a versão com "set job = job" (update sem mudança: passa).
+-- Reserva nova (id que ainda não existe) gravada já ALUGADO leva os itens na mesma transação: fica marcada em naymovie.saindo.
+-- O aparelho grava cada tabela numa transação, reservas antes da expedição; por isso o item da expedição pode entrar ou
+-- mudar de quantidade depois da saída enquanto couber no que a reserva tem (iniciar retorno de uma reserva alugada, baixar a
+-- quantidade na conferência de saída ou de retorno).
+
+create or replace function public.rm_saiu_reserva(reserva_id uuid) returns boolean
+  language sql stable security definer set search_path = public as $$
+  select exists (select 1 from reservas r where r.id = $1 and r.status in ('ALUGADO','DEVOLVIDO'))
+      or exists (select 1 from expedicoes x where x.reserva_id = $1 and x.fase in ('EM_CAMPO','CONFERINDO_RETORNO','ENCERRADA'))
+$$;
+revoke execute on function public.rm_saiu_reserva(uuid) from public, anon;
+grant execute on function public.rm_saiu_reserva(uuid) to authenticated;
+
+-- reserva marcada nesta transação (criada agora): os itens dela passam
+create or replace function public.saindo_agora(rid uuid) returns boolean
+  language sql stable set search_path = public as $$
+  select rid is not null and position(rid::text || ',' in coalesce(current_setting('naymovie.saindo', true), '')) > 0
+$$;
+
+-- expedição que já saiu: pela fase dela ou pela reserva ligada
+create or replace function public.exp_saiu(xid uuid) returns boolean
+  language sql stable security definer set search_path = public as $$
+  select exists (select 1 from expedicoes x where x.id = xid
+                  and (x.fase in ('EM_CAMPO','CONFERINDO_RETORNO','ENCERRADA')
+                       or (x.reserva_id is not null and public.rm_saiu_reserva(x.reserva_id))))
+$$;
+
+-- o item da expedição cabe no que a reserva ligada tem do mesmo equipamento (contando a linha nova no lugar da antiga)
+create or replace function public.exp_item_cabe(xid uuid, iid uuid, eq text, q int) returns boolean
+  language sql stable security definer set search_path = public as $$
+  select coalesce((select sum(i.qtd) from exp_itens i where i.expedicao_id = xid and i.equipamento = eq and i.id <> iid), 0) + q
+         <= coalesce((select sum(ri.qtd) from expedicoes x join reserva_itens ri on ri.reserva_id = x.reserva_id
+                       where x.id = xid and ri.equipamento = eq), 0)
+$$;
+
+revoke execute on function public.saindo_agora(uuid), public.exp_saiu(uuid), public.exp_item_cabe(uuid, uuid, text, int) from public, anon;
+
+-- ---------- reservas ----------
+create or replace function public.tg_reserva_trava() returns trigger
+  language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'INSERT' then
+    -- id novo: a reserva nasce agora (mesmo já ALUGADO) e os itens dela entram nesta transação.
+    -- id que já existe: é o upsert de aplicar_reservas, conferido no update.
+    if not exists (select 1 from public.reservas x where x.id = new.id) then
+      perform set_config('naymovie.saindo', coalesce(current_setting('naymovie.saindo', true), '') || new.id::text || ',', true);
+    end if;
+    return new;
+  end if;
+  if auth.uid() is null or public.sou_gestao() or old.status = 'CANCELADO' or not public.rm_saiu_reserva(old.id) then
+    if tg_op = 'DELETE' then return old; end if;
+    return new;
+  end if;
+  if tg_op = 'UPDATE'
+     and (new.rm, new.job, new.vendedor, new.carregamento, new.devolucao, new.motivo_cancel)
+         is not distinct from (old.rm, old.job, old.vendedor, old.carregamento, old.devolucao, old.motivo_cancel)
+     and (new.status = old.status or new.status = 'DEVOLVIDO' or (old.status = 'RESERVADO' and new.status = 'ALUGADO')) then
+    return new;
+  end if;
+  raise exception 'RM já saiu: só a Gestão edita ou cancela' using errcode = '42501';
+end $$;
+
+drop trigger if exists reservas_trava on public.reservas;
+create trigger reservas_trava before insert or update or delete on public.reservas
+  for each row execute function public.tg_reserva_trava();
+
+-- ---------- itens da reserva ----------
+create or replace function public.tg_item_reserva_trava() returns trigger
+  language plpgsql security definer set search_path = public as $$
+declare
+  travada boolean;
+begin
+  if auth.uid() is null or public.sou_gestao() then
+    if tg_op = 'DELETE' then return old; end if;
+    return new;
+  end if;
+  if tg_op = 'INSERT' and exists (select 1 from public.reserva_itens x where x.id = new.id) then
+    return new;                                              -- upsert de item que já existe: conferido no update
+  end if;
+  if tg_op = 'UPDATE' and (
+       to_jsonb(new) = to_jsonb(old)
+       or (new.reserva_id = old.reserva_id
+           and (new.equipamento, new.qtd, new.origem, new.fornecedor) is not distinct from (old.equipamento, old.qtd, old.origem, old.fornecedor))
+       or (current_setting('naymovie.renomeando', true) = '1' and public.pode_cadastrar()
+           and new.reserva_id = old.reserva_id
+           and (new.qtd, new.origem, new.fornecedor) is not distinct from (old.qtd, old.origem, old.fornecedor))) then
+    return new;
+  end if;
+  -- a reserva antiga e a nova (o item que troca de reserva sai de uma e entra na outra)
+  select exists (select 1 from public.reservas r
+                  where r.id in (case when tg_op <> 'INSERT' then old.reserva_id end, case when tg_op <> 'DELETE' then new.reserva_id end)
+                    and r.status <> 'CANCELADO'
+                    and not public.saindo_agora(r.id)
+                    and public.rm_saiu_reserva(r.id)) into travada;
+  if travada then
+    raise exception 'RM já saiu: só a Gestão edita ou cancela' using errcode = '42501';
+  end if;
+  if tg_op = 'DELETE' then return old; end if;
+  return new;
+end $$;
+
+drop trigger if exists reserva_itens_trava on public.reserva_itens;
+create trigger reserva_itens_trava before insert or update or delete on public.reserva_itens
+  for each row execute function public.tg_item_reserva_trava();
+
+-- ---------- expedições ----------
+create or replace function public.tg_expedicao_trava() returns trigger
+  language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'INSERT' or auth.uid() is null or public.sou_gestao() or not public.exp_saiu(old.id) then
+    if tg_op = 'DELETE' then return old; end if;
+    return new;
+  end if;
+  if tg_op = 'UPDATE'
+     and (new.rm, new.job, new.cliente, new.saida_prevista, new.retorno_previsto)
+         is not distinct from (old.rm, old.job, old.cliente, old.saida_prevista, old.retorno_previsto) then
+    return new;
+  end if;
+  raise exception 'RM já saiu: só a Gestão edita ou cancela' using errcode = '42501';
+end $$;
+
+drop trigger if exists expedicoes_trava on public.expedicoes;
+create trigger expedicoes_trava before insert or update or delete on public.expedicoes
+  for each row execute function public.tg_expedicao_trava();
+
+-- ---------- itens da expedição ----------
+create or replace function public.tg_exp_item_trava() returns trigger
+  language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null or public.sou_gestao() then
+    if tg_op = 'DELETE' then return old; end if;
+    return new;
+  end if;
+  if tg_op = 'DELETE' then
+    if public.exp_saiu(old.expedicao_id) then
+      raise exception 'RM já saiu: só a Gestão edita ou cancela' using errcode = '42501';
+    end if;
+    return old;
+  end if;
+  if tg_op = 'INSERT' then
+    if public.exp_saiu(new.expedicao_id) and not public.exp_item_cabe(new.expedicao_id, new.id, new.equipamento, new.qtd) then
+      raise exception 'RM já saiu: só a Gestão edita ou cancela' using errcode = '42501';
+    end if;
+    return new;
+  end if;
+  -- update
+  if new.expedicao_id is distinct from old.expedicao_id then
+    if public.exp_saiu(old.expedicao_id) or public.exp_saiu(new.expedicao_id) then
+      raise exception 'RM já saiu: só a Gestão edita ou cancela' using errcode = '42501';
+    end if;
+    return new;
+  end if;
+  if not public.exp_saiu(old.expedicao_id) then return new; end if;
+  if new.equipamento is distinct from old.equipamento
+     and not (current_setting('naymovie.renomeando', true) = '1' and public.pode_cadastrar()) then
+    raise exception 'RM já saiu: só a Gestão edita ou cancela' using errcode = '42501';
+  end if;
+  -- unidade: só some quando a própria unidade é apagada (on delete set null)
+  if new.unidade_id is distinct from old.unidade_id
+     and not (new.unidade_id is null and not exists (select 1 from public.unidades u where u.id = old.unidade_id)) then
+    raise exception 'RM já saiu: só a Gestão edita ou cancela' using errcode = '42501';
+  end if;
+  if new.qtd > old.qtd and not public.exp_item_cabe(new.expedicao_id, new.id, new.equipamento, new.qtd) then
+    raise exception 'RM já saiu: só a Gestão edita ou cancela' using errcode = '42501';
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists exp_itens_trava on public.exp_itens;
+create trigger exp_itens_trava before insert or update or delete on public.exp_itens
+  for each row execute function public.tg_exp_item_trava();
+
+revoke execute on function public.tg_reserva_trava(), public.tg_item_reserva_trava(), public.tg_expedicao_trava(), public.tg_exp_item_trava() from public, anon;

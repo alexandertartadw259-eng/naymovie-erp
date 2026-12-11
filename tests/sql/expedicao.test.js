@@ -54,7 +54,7 @@ test('fase só anda para frente (pode pular fases num envio só, como depois de 
   await commitAs(db, exp, tx => q(tx, `update expedicoes set fase = 'CONFERINDO_SAIDA' where id = $1`, [id2]));
   expect(await fails(asUser(db, exp, tx => q(tx, `update expedicoes set fase = 'SEPARACAO' where id = $1`, [id2])))).toMatch(/fase não permitida/);
   await asUser(db, exp, tx => q(tx, `insert into expedicoes(codigo, rm, job, fase) values ('EXP-F3','1','J','CONFERINDO_RETORNO')`));  // criada e avançada sem internet
-  await asUser(db, exp, tx => q(tx, `update expedicoes set job = 'outro' where id = $1`, [id]));   // sem mudar fase: livre
+  await asUser(db, exp, tx => q(tx, `update expedicoes set job = 'outro' where id = $1`, [id2]));  // sem mudar fase: livre (antes da saída; depois dela vale a trava da 0015)
 });
 
 test('linha de conferência é única por item, idx e fase; update funciona', async () => {
