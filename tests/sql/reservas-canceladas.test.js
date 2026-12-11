@@ -64,10 +64,58 @@ test('Gestão reabre reserva cancelada como RESERVADO', async () => {
 test('Locação cancela reserva ativa (com os itens no mesmo plano)', async () => {
   const c = await mk('RESERVADO');
   const st = await asUser(db, U.locacao, async tx => {
-    await rpc(tx, { ...vazio, reservas: [reg(c.rid, 'CANCELADO')], itens: [item(c.iid, c.rid, c.eq)] });
-    return (await tx.query('select status from reservas where id = $1', [c.rid])).rows[0].status;
+    await rpc(tx, { ...vazio, reservas: [reg(c.rid, 'CANCELADO')], itens: [item(c.iid, c.rid, c.eq, 3)] });
+    const r = (await tx.query('select status from reservas where id = $1', [c.rid])).rows[0].status;
+    const q = (await tx.query('select qtd from reserva_itens where id = $1', [c.iid])).rows[0].qtd;
+    return { r, q };
   });
-  expect(st).toBe('CANCELADO');
+  expect(st).toEqual({ r: 'CANCELADO', q: 3 });   // os itens foram de fato regravados
+});
+
+test('Locação grava reserva nova já CANCELADA com itens e apaga a antiga ativa (muda datas ao cancelar)', async () => {
+  const velha = await mk('RESERVADO');
+  const nova = randomUUID(), ni = randomUUID();
+  const r = await asUser(db, U.locacao, async tx => {
+    await rpc(tx, { ...vazio, reservas: [reg(nova, 'CANCELADO', { carregamento: '2027-04-01', devolucao: '2027-04-02' })],
+      itens: [item(ni, nova, velha.eq, 2)], apagar_reservas: [{ id: velha.rid, base: null }] });
+    return {
+      nova: (await tx.query('select status from reservas where id = $1', [nova])).rows[0].status,
+      itens: (await tx.query('select qtd from reserva_itens where reserva_id = $1', [nova])).rows.length,
+      velha: (await tx.query('select 1 from reservas where id = $1', [velha.rid])).rows.length,
+    };
+  });
+  expect(r).toEqual({ nova: 'CANCELADO', itens: 1, velha: 0 });
+});
+
+test('cancelar A e editar itens de B já cancelada: 42501', async () => {
+  const a = await mk('RESERVADO'), b = await mk('CANCELADO');
+  const msg = await fails(asUser(db, U.locacao, tx => rpc(tx, { ...vazio, reservas: [reg(a.rid, 'CANCELADO')],
+    itens: [item(a.iid, a.rid, a.eq), item(b.iid, b.rid, b.eq, 4)] })));
+  expect(msg).toContain(MSG);
+});
+
+test('cancelar A e editar itens de B já cancelada, B também no plano igual: 42501', async () => {
+  const a = await mk('RESERVADO'), b = await mk('CANCELADO');
+  const msg = await fails(asUser(db, U.locacao, tx => rpc(tx, { ...vazio,
+    reservas: [reg(a.rid, 'CANCELADO'), reg(b.rid, 'CANCELADO', { vendedor: null, motivo_cancel: 'x' })],
+    itens: [item(b.iid, b.rid, b.eq, 4)] })));
+  expect(msg).toContain(MSG);
+});
+
+test('mover item de B cancelada para A recém cancelada: 42501', async () => {
+  const a = await mk('RESERVADO'), b = await mk('CANCELADO');
+  const msg = await fails(asUser(db, U.locacao, tx => rpc(tx, { ...vazio, reservas: [reg(a.rid, 'CANCELADO')],
+    itens: [item(b.iid, a.rid, b.eq)] })));
+  expect(msg).toContain(MSG);
+});
+
+test('reabrir A depois de cancelá-la na mesma transação: 42501', async () => {
+  const a = await mk('RESERVADO');
+  const msg = await fails(asUser(db, U.locacao, async tx => {
+    await rpc(tx, { ...vazio, reservas: [reg(a.rid, 'CANCELADO')] });
+    await rpc(tx, { ...vazio, reservas: [reg(a.rid, 'RESERVADO')] });
+  }));
+  expect(msg).toContain(MSG);
 });
 
 test('Estoque renomeia equipamento presente em reserva cancelada', async () => {

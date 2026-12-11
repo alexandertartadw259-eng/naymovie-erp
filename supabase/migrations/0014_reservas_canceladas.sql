@@ -9,6 +9,14 @@
 create or replace function public.tg_reserva_cancelada() returns trigger
   language plpgsql security definer set search_path = public as $$
 begin
+  if tg_op = 'INSERT' then
+    -- reserva nova já cancelada (ex.: cancelar pelo formulário mudando datas ou job grava uma reserva nova): não mexe no estoque,
+    -- então os itens dela passam nesta transação. Só vale para id que ainda não existe: o upsert de uma reserva cancelada que já existe não libera nada.
+    if new.status = 'CANCELADO' and not exists (select 1 from public.reservas x where x.id = new.id) then
+      perform set_config('naymovie.cancelando', coalesce(current_setting('naymovie.cancelando', true), '') || new.id::text || ',', true);
+    end if;
+    return new;
+  end if;
   if auth.uid() is null or public.sou_gestao() then
     if tg_op = 'DELETE' then return old; end if;
     return new;
@@ -28,7 +36,7 @@ begin
 end $$;
 
 drop trigger if exists reservas_cancelada on public.reservas;
-create trigger reservas_cancelada before update or delete on public.reservas
+create trigger reservas_cancelada before insert or update or delete on public.reservas
   for each row execute function public.tg_reserva_cancelada();
 
 -- Itens: não entram, mudam nem saem de reserva cancelada (confere a reserva antiga e a nova).
