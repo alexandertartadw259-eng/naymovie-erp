@@ -3,7 +3,7 @@
 // Envios e releituras passam por uma fila única: nunca se relê no meio de um envio, nem se troca o snapshot
 // sem entregar às telas o estado correspondente.
 import { montarCache, extrairLinhas } from './adaptadores.js';
-import { planoReservas } from './reservas.js';
+import { planoReservas, idsUnicos } from './reservas.js';
 export { CHAVES_LOCAIS } from './chaves.js';
 
 export const CONFLITO = 'Alguém alterou isto ao mesmo tempo. Os dados foram atualizados — confira.';
@@ -16,6 +16,7 @@ const TXT = { ok: 'Sincronizado', salvando: 'Salvando…', falha: 'Falha ao salv
 const TABELAS = ['equipamentos', 'kit_itens', 'kits_sem_vinculo', 'unidades', 'reservas', 'reserva_itens', 'manutencoes', 'indisponiveis',
   'orcamentos', 'empresa', 'eventos', 'demanda_perdida', 'pedidos_compra',
   'expedicoes', 'exp_itens', 'exp_linhas', 'retornos', 'bos', 'bo_frentes', 'faltas_conhecidas', 'arquivamentos', 'checklist_marcas'];
+const ANTES_DA_SAIDA = ['SEPARACAO', 'CONFERINDO_SAIDA'];
 const EXP = ['expedicoes', 'exp_itens', 'exp_linhas', 'retornos', 'bos'];          // pais antes dos filhos (chaves estrangeiras)
 const EXP_FIM = ['bo_frentes', 'faltas_conhecidas', 'arquivamentos', 'checklist_marcas'];   // frentes depois de manutenções e pedidos (chaves estrangeiras)
 const VERSIONADAS = ['equipamentos', 'unidades', 'manutencoes', 'orcamentos', 'empresa', 'reservas', 'pedidos_compra', 'expedicoes', 'bos', 'bo_frentes'];
@@ -342,12 +343,13 @@ export function criarStore({ client, aviso = () => {}, status = () => {}, espera
     if (foi) adotarReservas(S, perdida, rs.data.filter(r => !plano.apagar_reservas.some(a => a.id === r.id)));
   }
 
-  async function enviarReservas(S, R) {
+  // lista: as linhas de reserva a enviar (S.res, ou uma cópia com as passagens de saída adiadas)
+  async function enviarReservas(S, R, lista = S.res) {
     if (recusados.has('reservas:*')) return;
     if (resPerdida) await conferirReservaPerdida(S);
-    const { plano, vazio, atribuir } = planoReservas(snap.reservaItens, S.res, snap.versoes.reservas);
+    const { plano, vazio, atribuir } = planoReservas(snap.reservaItens, lista, snap.versoes.reservas);
     if (vazio) return;
-    const copia = S.res.map(x => ({ ...x }));
+    const copia = lista.map(x => ({ ...x }));
     await tentar(R, async () => {
       const { data, error } = await client.rpc('aplicar_reservas', { plano });
       if (error) {
@@ -390,14 +392,50 @@ export function criarStore({ client, aviso = () => {}, status = () => {}, espera
     return m;
   }
 
+  // Passagens de saída por último: o banco (0015) trava a RM que saiu, e cada tabela vai numa transação, reservas antes da expedição.
+  // Num envio que junta mudanças de antes da saída (QR lido, quantidade, item apagado, cabeçalho) e a própria saída,
+  // a primeira passada leva a reserva com o status de antes e a expedição com a fase de antes; os itens e as linhas vão em seguida;
+  // só então a segunda passada leva o ALUGADO/DEVOLVIDO e a fase nova. Indo de EM_CAMPO para ENCERRADA, a primeira passada
+  // grava CONFERINDO_RETORNO, onde a conferência de retorno (quantidade baixada) foi feita.
+  function adiarSaida(S, L) {
+    let adiou = false;
+    const ex = new Map(L.expedicoes);
+    for (const [id, r] of L.expedicoes) {
+      const a = snap.expedicoes.get(id);
+      if (!a) continue;                                       // expedição nova: entra como está, antes dos itens
+      const velha = JSON.parse(a).fase;
+      if (velha === r.fase) continue;
+      const f = ANTES_DA_SAIDA.includes(velha) ? velha : r.fase === 'ENCERRADA' ? 'CONFERINDO_RETORNO' : r.fase;
+      if (f !== r.fase) { ex.set(id, { ...r, fase: f }); adiou = true; }
+    }
+    idsUnicos(S.res);                                         // a cópia e S.res com os mesmos ids
+    const A = new Map(snap.reservaItens.map(i => [i._id, i]));
+    const grupo = i => [i.rm, i.job, i.c, i.d, i.s].join('|');
+    const volta = new Map();                                  // grupo com o status novo → status de antes
+    for (const i of S.res) {
+      const a = A.get(i._id);
+      if (a && a.s !== i.s && (i.s === 'ALUGADO' || i.s === 'DEVOLVIDO') && !volta.has(grupo(i))) volta.set(grupo(i), a.s);
+    }
+    if (volta.size) adiou = true;
+    const res = S.res.map(i => (volta.has(grupo(i)) ? { ...i, s: volta.get(grupo(i)) } : { ...i }));
+    return { adiou, res, ex };
+  }
+
   async function enviarTudo() {
     const { S, EQ } = ultimo;
     const L = extrairLinhas(S, EQ), R = [];
     await enviarPlana('equipamentos', L.equipamentos, R);
     await enviarPlana('unidades', L.unidades, R);
     await enviarKits(L, R);
-    await enviarReservas(S, R);
-    for (const t of EXP) await enviarPlana(t, t === 'bos' ? semFechar(L.bos) : L[t], R);
+    const saida = adiarSaida(S, L);
+    await enviarReservas(S, R, saida.res);
+    await enviarPlana('expedicoes', saida.ex, R);
+    for (const t of EXP.slice(1)) await enviarPlana(t, t === 'bos' ? semFechar(L.bos) : L[t], R);
+    if (saida.adiou) {
+      for (const x of R) x.chaves.forEach(c => recusados.add(c));   // o que a primeira passada viu recusado não vai de novo
+      await enviarReservas(S, R);
+      await enviarPlana('expedicoes', L.expedicoes, R);
+    }
     for (const t of ['manutencoes', 'indisponiveis', 'orcamentos']) await enviarPlana(t, L[t], R);
     await enviarEmpresa(L, R);
     await enviarPlana('demanda_perdida', L.demanda_perdida, R);

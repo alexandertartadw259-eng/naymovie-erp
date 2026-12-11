@@ -5,17 +5,18 @@
 -- Para quem não é Gestão (nem o servidor), depois da saída ficam bloqueados:
 --   reservas:      apagar; mudar rm, job, vendedor, carregamento, devolucao, motivo_cancel; status, menos RESERVADO → ALUGADO e → DEVOLVIDO;
 --   reserva_itens: entrar, sair, mudar equipamento, qtd, origem, fornecedor ou trocar de reserva;
---   expedicoes:    apagar; mudar rm, job, cliente, saida_prevista, retorno_previsto (vale também a fase da própria expedição);
---   exp_itens:     sair, mudar equipamento ou unidade, entrar ou mudar qtd além do que a reserva tem.
+--   expedicoes:    apagar; mudar rm, job, cliente, saida_prevista, retorno_previsto, reserva_id (vale também a fase da própria expedição;
+--                  ligar a uma reserva a expedição que ainda não tinha passa: o aparelho liga depois que a reserva nova é gravada);
+--   exp_itens:     sair, mudar equipamento ou unidade, aumentar qtd; baixar qtd só na conferência de retorno (CONFERINDO_RETORNO);
+--                  entrar só em expedição sem conferência de saída (nenhuma linha 's'): "iniciar retorno" de uma reserva já alugada.
 -- Continuam livres: a fase andando para frente (0009), retirou_*/devolveu_*, itinerario, as colunas de retorno de exp_itens,
 -- exp_linhas, retornos e bos. Reserva CANCELADO segue a regra da 0014.
 --
 -- Como o aparelho grava: aplicar_reservas faz upsert da reserva e dos itens (o "insert" de uma linha que já existe vira update,
 -- que é conferido coluna a coluna) e depois renova a versão com "set job = job" (update sem mudança: passa).
 -- Reserva nova (id que ainda não existe) gravada já ALUGADO leva os itens na mesma transação: fica marcada em naymovie.saindo.
--- O aparelho grava cada tabela numa transação, reservas antes da expedição; por isso o item da expedição pode entrar ou
--- mudar de quantidade depois da saída enquanto couber no que a reserva tem (iniciar retorno de uma reserva alugada, baixar a
--- quantidade na conferência de saída ou de retorno).
+-- O aparelho grava cada tabela numa transação; num envio que junta mudanças de antes da saída e a própria saída, o store
+-- manda o ALUGADO/DEVOLVIDO e a fase nova por último, depois dos itens e linhas (store/index.js, adiarSaida).
 
 create or replace function public.rm_saiu_reserva(reserva_id uuid) returns boolean
   language sql stable security definer set search_path = public as $$
@@ -39,15 +40,13 @@ create or replace function public.exp_saiu(xid uuid) returns boolean
                        or (x.reserva_id is not null and public.rm_saiu_reserva(x.reserva_id))))
 $$;
 
--- o item da expedição cabe no que a reserva ligada tem do mesmo equipamento (contando a linha nova no lugar da antiga)
-create or replace function public.exp_item_cabe(xid uuid, iid uuid, eq text, q int) returns boolean
+-- a expedição já teve conferência de saída (alguma linha 's')
+create or replace function public.exp_conferiu_saida(xid uuid) returns boolean
   language sql stable security definer set search_path = public as $$
-  select coalesce((select sum(i.qtd) from exp_itens i where i.expedicao_id = xid and i.equipamento = eq and i.id <> iid), 0) + q
-         <= coalesce((select sum(ri.qtd) from expedicoes x join reserva_itens ri on ri.reserva_id = x.reserva_id
-                       where x.id = xid and ri.equipamento = eq), 0)
+  select exists (select 1 from exp_linhas l join exp_itens i on i.id = l.exp_item_id where i.expedicao_id = xid and l.fase = 's')
 $$;
 
-revoke execute on function public.saindo_agora(uuid), public.exp_saiu(uuid), public.exp_item_cabe(uuid, uuid, text, int) from public, anon;
+revoke execute on function public.saindo_agora(uuid), public.exp_saiu(uuid), public.exp_conferiu_saida(uuid) from public, anon;
 
 -- ---------- reservas ----------
 create or replace function public.tg_reserva_trava() returns trigger
@@ -127,7 +126,8 @@ begin
   end if;
   if tg_op = 'UPDATE'
      and (new.rm, new.job, new.cliente, new.saida_prevista, new.retorno_previsto)
-         is not distinct from (old.rm, old.job, old.cliente, old.saida_prevista, old.retorno_previsto) then
+         is not distinct from (old.rm, old.job, old.cliente, old.saida_prevista, old.retorno_previsto)
+     and (new.reserva_id is not distinct from old.reserva_id or old.reserva_id is null) then
     return new;
   end if;
   raise exception 'RM já saiu: só a Gestão edita ou cancela' using errcode = '42501';
@@ -152,7 +152,7 @@ begin
     return old;
   end if;
   if tg_op = 'INSERT' then
-    if public.exp_saiu(new.expedicao_id) and not public.exp_item_cabe(new.expedicao_id, new.id, new.equipamento, new.qtd) then
+    if public.exp_saiu(new.expedicao_id) and public.exp_conferiu_saida(new.expedicao_id) then
       raise exception 'RM já saiu: só a Gestão edita ou cancela' using errcode = '42501';
     end if;
     return new;
@@ -174,7 +174,9 @@ begin
      and not (new.unidade_id is null and not exists (select 1 from public.unidades u where u.id = old.unidade_id)) then
     raise exception 'RM já saiu: só a Gestão edita ou cancela' using errcode = '42501';
   end if;
-  if new.qtd > old.qtd and not public.exp_item_cabe(new.expedicao_id, new.id, new.equipamento, new.qtd) then
+  -- quantidade: só baixa, e só na conferência de retorno
+  if new.qtd <> old.qtd
+     and not (new.qtd < old.qtd and exists (select 1 from public.expedicoes x where x.id = old.expedicao_id and x.fase = 'CONFERINDO_RETORNO')) then
     raise exception 'RM já saiu: só a Gestão edita ou cancela' using errcode = '42501';
   end if;
   return new;

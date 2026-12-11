@@ -77,7 +77,6 @@ test('expedição não apaga exp_item de expedição EM_CAMPO', async () => {
   expect(await fails(asUser(db, U.expedicao, tx => tx.query('delete from exp_itens where id = $1', [c.xi])))).toBe(MSG);
   expect(await fails(asUser(db, U.expedicao, tx => tx.query(`update exp_itens set equipamento = 'Outro' where id = $1`, [c.xi])))).toBe(MSG);
   expect(await fails(asUser(db, U.expedicao, tx => tx.query(`update exp_itens set qtd = 3 where id = $1`, [c.xi])))).toBe(MSG);
-  expect(await fails(asUser(db, U.expedicao, tx => tx.query(`insert into exp_itens(expedicao_id, equipamento, qtd) values ($1, $2, 1)`, [c.xid, c.eq])))).toBe(MSG);
 });
 
 test('expedição não muda RM, job, cliente nem datas da expedição EM_CAMPO, nem a apaga', async () => {
@@ -109,12 +108,13 @@ test('gestão muda job e acrescenta item em reserva ALUGADO', async () => {
 });
 
 test('confirmar saída passa: RESERVADO→ALUGADO via aplicar_reservas com itens iguais', async () => {
-  // como o aparelho manda: reservas primeiro (cada tabela numa transação), depois a expedição, os itens e as linhas
+  // como o store manda (cada tabela numa transação): a expedição com a fase de antes, os itens e as linhas; por último o ALUGADO e a fase nova
   const c = await mk('RESERVADO', 'CONFERINDO_SAIDA');
-  await commitAs(db, U.expedicao, tx => rpc(tx, { ...vazio, reservas: [reg(c.rid, 'ALUGADO')], itens: [item(c.iid, c.rid, c.eq)] }));
-  await commitAs(db, U.expedicao, tx => tx.query(`update expedicoes set fase = 'EM_CAMPO', retirou_nome = 'Motorista', retirou_doc = '123', itinerario = '{"a":1}' where id = $1`, [c.xid]));
+  await commitAs(db, U.expedicao, tx => tx.query(`update expedicoes set retirou_nome = 'Motorista', retirou_doc = '123', itinerario = '{"a":1}' where id = $1`, [c.xid]));
   await commitAs(db, U.expedicao, tx => tx.query(`update exp_itens set estado_saida = 'OK', obs_saida = 'ok', qtd = 1, extra = '{"oq":2}' where id = $1`, [c.xi]));   // quantidade baixada na conferência de saída
   await commitAs(db, U.expedicao, tx => tx.query(`insert into exp_linhas(exp_item_id, idx, fase, status) values ($1, 'm', 's', 'conf')`, [c.xi]));
+  await commitAs(db, U.expedicao, tx => rpc(tx, { ...vazio, reservas: [reg(c.rid, 'ALUGADO')], itens: [item(c.iid, c.rid, c.eq)] }));
+  await commitAs(db, U.expedicao, tx => tx.query(`update expedicoes set fase = 'EM_CAMPO' where id = $1`, [c.xid]));
   const r = await um(db.query(`select r.status, x.fase, i.qtd from reservas r, expedicoes x, exp_itens i where r.id = $1 and x.id = $2 and i.id = $3`, [c.rid, c.xid, c.xi]));
   expect(r).toEqual({ status: 'ALUGADO', fase: 'EM_CAMPO', qtd: 1 });
 
@@ -150,11 +150,50 @@ test('retorno passa pela trava: ALUGADO→DEVOLVIDO, fase CONFERINDO_RETORNO→E
 test('iniciar retorno de reserva ALUGADO: expedição nova já EM_CAMPO recebe os itens da reserva', async () => {
   const c = await mk('ALUGADO');
   const xid = (await um(commitAs(db, U.expedicao, tx => tx.query(`insert into expedicoes(reserva_id, codigo, rm, job, fase) values ($1, 'EXP-RET', '7', 'Job', 'EM_CAMPO') returning id`, [c.rid])))).id;
-  // um item por unidade, num envio só, até a quantidade da reserva
+  // sem conferência de saída (nenhuma linha 's'): um item por unidade, num envio só
   await commitAs(db, U.expedicao, tx => tx.query(`insert into exp_itens(expedicao_id, codigo, equipamento, qtd, estado_saida) values ($1, '1', $2, 1, 'OK'), ($1, '2', $2, 1, 'OK')`, [xid, c.eq]));
-  // passar do que a reserva tem continua barrado
-  expect(await fails(asUser(db, U.expedicao, tx => tx.query(`insert into exp_itens(expedicao_id, equipamento, qtd) values ($1, $2, 1)`, [xid, c.eq])))).toBe(MSG);
-  expect(await fails(asUser(db, U.expedicao, tx => tx.query(`insert into exp_itens(expedicao_id, equipamento, qtd) values ($1, 'Outro eq', 1)`, [xid])))).toBe(MSG);
+  expect((await um(db.query('select count(*)::int n from exp_itens where expedicao_id = $1', [xid]))).n).toBe(2);
+});
+
+test('expedição EM_CAMPO com conferência de saída (linhas s) não recebe item novo', async () => {
+  const c = await mk('ALUGADO', 'EM_CAMPO');
+  await db.query(`insert into exp_linhas(exp_item_id, idx, fase, status) values ($1, 'm', 's', 'conf')`, [c.xi]);
+  expect(await fails(asUser(db, U.expedicao, tx => tx.query(`insert into exp_itens(expedicao_id, equipamento, qtd) values ($1, $2, 1)`, [c.xid, c.eq])))).toBe(MSG);
+});
+
+test('quantidade depois da saída: aumentar em EM_CAMPO é recusado; baixar só em CONFERINDO_RETORNO', async () => {
+  const c = await mk('ALUGADO', 'EM_CAMPO');
+  expect(await fails(asUser(db, U.expedicao, tx => tx.query('update exp_itens set qtd = 3 where id = $1', [c.xi])))).toBe(MSG);
+  expect(await fails(asUser(db, U.expedicao, tx => tx.query('update exp_itens set qtd = 1 where id = $1', [c.xi])))).toBe(MSG);
+  await db.query(`update expedicoes set fase = 'CONFERINDO_RETORNO' where id = $1`, [c.xid]);
+  const q = await asUser(db, U.expedicao, async tx => (await um(tx.query('update exp_itens set qtd = 1 where id = $1 returning qtd', [c.xi]))).qtd);
+  expect(q).toBe(1);
+  expect(await fails(asUser(db, U.expedicao, tx => tx.query('update exp_itens set qtd = 3 where id = $1', [c.xi])))).toBe(MSG);
+  await db.query(`update expedicoes set fase = 'ENCERRADA' where id = $1`, [c.xid]);
+  expect(await fails(asUser(db, U.expedicao, tx => tx.query('update exp_itens set qtd = 1 where id = $1', [c.xi])))).toBe(MSG);
+});
+
+test('unidade depois da saída: trocar é recusado; apagar a unidade (on delete set null) passa', async () => {
+  const c = await mk('ALUGADO', 'EM_CAMPO');
+  const eid = (await um(db.query('select id from equipamentos where nome = $1', [c.eq]))).id;
+  await db.query(`insert into unidades(id, equipamento_id) values ('NMU' || $1, $2), ('NMV' || $1, $2)`, [String(n), eid]);
+  await db.query(`update exp_itens set unidade_id = 'NMU' || $2 where id = $1`, [c.xi, String(n)]);
+  expect(await fails(asUser(db, U.expedicao, tx => tx.query(`update exp_itens set unidade_id = 'NMV' || $2 where id = $1`, [c.xi, String(n)])))).toBe(MSG);
+  expect(await fails(asUser(db, U.expedicao, tx => tx.query(`update exp_itens set unidade_id = null where id = $1`, [c.xi])))).toBe(MSG);
+  const u = await asUser(db, U.estoque, async tx => {
+    await tx.query(`delete from unidades where id = 'NMU' || $1`, [String(n)]);
+    return (await um(tx.query('select unidade_id from exp_itens where id = $1', [c.xi]))).unidade_id;
+  });
+  expect(u).toBe(null);
+});
+
+test('reserva_id da expedição que saiu: trocar ou desligar é recusado; ligar a que não tinha passa', async () => {
+  const c = await mk('ALUGADO', 'EM_CAMPO');
+  const outra = await mk('RESERVADO');
+  expect(await fails(asUser(db, U.expedicao, tx => tx.query('update expedicoes set reserva_id = $2 where id = $1', [c.xid, outra.rid])))).toBe(MSG);
+  expect(await fails(asUser(db, U.expedicao, tx => tx.query('update expedicoes set reserva_id = null where id = $1', [c.xid])))).toBe(MSG);
+  const solta = (await um(db.query(`insert into expedicoes(codigo, rm, job, fase) values ('EXP-LIGA', '7', 'Job', 'EM_CAMPO') returning id`))).id;
+  await asUser(db, U.expedicao, tx => tx.query('update expedicoes set reserva_id = $2 where id = $1', [solta, outra.rid]));
 });
 
 test('reserva RESERVADO sem expedição em campo continua livre para locação', async () => {

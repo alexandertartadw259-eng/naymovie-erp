@@ -6,15 +6,20 @@ const uuid = () => globalThis.crypto.randomUUID();
 const assin = it => JSON.stringify(reservaDe(it));
 const linha = (it, rid) => JSON.stringify({ ...itemLinha(it), reserva_id: rid });
 
+// ids únicos (uma cópia feita com JSON vira item novo); devolve os ids
+export function idsUnicos(lista) {
+  const vistos = new Set();
+  for (const i of lista) { if (!i._id || vistos.has(i._id)) i._id = uuid(); vistos.add(i._id); }
+  return vistos;
+}
+
 // antes: itens confirmados pelo servidor (cópias); depois: S.res atual; versoes: reserva_id → atualizado_em.
 export function planoReservas(antes, depois, versoes) {
   const A = new Map(antes.map(i => [i._id, i]));
   const sigAntes = new Map();
   for (const i of antes) if (!sigAntes.has(i._rid)) sigAntes.set(i._rid, assin(i));
 
-  // ids únicos (uma cópia feita com JSON vira item novo)
-  const vistos = new Set();
-  for (const i of depois) { if (!i._id || vistos.has(i._id)) i._id = uuid(); vistos.add(i._id); }
+  const vistos = idsUnicos(depois);
 
   // grupos pela assinatura, na ordem em que aparecem
   const grupos = new Map();
