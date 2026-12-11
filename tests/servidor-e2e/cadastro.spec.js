@@ -260,3 +260,90 @@ test('Locação não vê Novo equipamento nem Editar cadastro', async ({ page })
   await expect(d(page).getByRole('switch')).toHaveCount(0);
   expect(erros).toEqual([]);
 });
+
+// Duplicar equipamento: copia nome (cópia), tipo, quantidade, ficha e, se marcado, o kit; não copia patrimônio.
+async function prepararOrig(page, comKit) {
+  const [orig, acessorio] = await nomes(page, 2, 7);
+  await page.evaluate(([n, a, k]) => {
+    const e = EQ.find(x => x.n == n); e.p = 'PAT-ORIG'; e.t = 'Focal'; e.q = 4; e.ft = true;
+    S.spec[n] = { v: 'Bivolt' }; if (k) S.kitx[n] = [[a, 2]]; save();
+  }, [orig, acessorio, comKit]);
+  await sincronizado(page);
+  await page.evaluate(n => { go('eq'); eqDlg(EQ.findIndex(e => e.n == n)); }, orig);
+  return { orig, acessorio };
+}
+
+test('Estoque duplica equipamento com ficha e kit e a cópia chega ao banco', async ({ page }) => {
+  const erros = await abrir(page);
+  await entrar(page, 'estoque');
+  const { orig, acessorio } = await prepararOrig(page, true);
+  await btn(page, 'Duplicar').click();
+  await expect(d(page).locator('h2')).toHaveText('Duplicar equipamento');
+  await expect(d(page).locator('#cn_n')).toHaveValue(orig + ' (cópia)');
+  await expect(d(page).locator('#cn_p')).toHaveValue('');
+  await expect(d(page).locator('#cn_t')).toHaveValue('Focal');
+  await expect(d(page).locator('#cn_q')).toHaveValue('4');
+  await expect(d(page).locator('#cn_ft')).toBeChecked();
+  await expect(d(page).locator('#cn_kit')).toBeChecked();
+  await expect(d(page).getByText('Copiar acessórios do kit (1)')).toBeVisible();
+  await btn(page, 'Criar').click();
+  await expect(d(page).locator('h2')).toContainText(orig + ' (cópia)');
+  await expect(d(page).locator('#sf_v')).toHaveValue('Bivolt');
+  await sincronizado(page);
+  const nome = orig + ' (cópia)';
+  expect(await sql(page, `select patrimonio, tipo, qtd, extra->>'ft' ft, spec->>'v' v from equipamentos where nome = $1`, [nome]))
+    .toEqual([{ patrimonio: '', tipo: 'Focal', qtd: 4, ft: 'true', v: 'Bivolt' }]);
+  expect(await sql(page, `select k.peca, k.qtd from kit_itens k join equipamentos e on e.id = k.equipamento_id where e.nome = $1`, [nome]))
+    .toEqual([{ peca: acessorio, qtd: 2 }]);
+  expect(await sql(page, `select patrimonio from equipamentos where nome = $1`, [orig])).toEqual([{ patrimonio: 'PAT-ORIG' }]);
+  expect(await recusas(page)).toEqual([]);
+  expect(erros).toEqual([]);
+});
+
+test('duplicar sem copiar o kit', async ({ page }) => {
+  const erros = await abrir(page);
+  await entrar(page, 'estoque');
+  const { orig } = await prepararOrig(page, true);
+  await btn(page, 'Duplicar').click();
+  await d(page).locator('#cn_kit').uncheck();
+  await btn(page, 'Criar').click();
+  await expect(d(page).locator('h2')).toHaveText(orig + ' (cópia)');
+  await sincronizado(page);
+  expect(await sql(page, `select count(*)::int n from equipamentos where nome = $1`, [orig + ' (cópia)'])).toEqual([{ n: 1 }]);
+  expect(await sql(page, `select count(*)::int n from kit_itens k join equipamentos e on e.id = k.equipamento_id where e.nome = $1`, [orig + ' (cópia)'])).toEqual([{ n: 0 }]);
+  expect(await recusas(page)).toEqual([]);
+  expect(erros).toEqual([]);
+});
+
+test('equipamento sem kit não oferece copiar acessórios', async ({ page }) => {
+  const erros = await abrir(page);
+  await entrar(page, 'estoque');
+  await prepararOrig(page, false);
+  await btn(page, 'Duplicar').click();
+  await expect(d(page).locator('#cn_kit')).toHaveCount(0);
+  expect(erros).toEqual([]);
+});
+
+test('nome da cópia repetido é recusado', async ({ page }) => {
+  const erros = await abrir(page);
+  await entrar(page, 'estoque');
+  const { orig } = await prepararOrig(page, false);
+  await btn(page, 'Duplicar').click();
+  await d(page).locator('#cn_n').fill(orig.toUpperCase());
+  await btn(page, 'Criar').click();
+  expect(await avisos(page)).toContain('Já existe um equipamento chamado ' + orig);
+  await expect(d(page).locator('h2')).toHaveText('Duplicar equipamento');
+  expect(await page.evaluate(n => EQ.filter(e => e.n.toLowerCase().startsWith(n.toLowerCase())).length, orig)).toBe(1);
+  expect(erros).toEqual([]);
+});
+
+test('Locação não vê Duplicar', async ({ page }) => {
+  const erros = await abrir(page);
+  await entrar(page, 'locacao');
+  await page.evaluate(() => { go('eq'); eqDlg(0); });
+  await expect(d(page).locator('h2')).toBeVisible();
+  await expect(btn(page, 'Duplicar')).toHaveCount(0);
+  await page.evaluate(() => eqDupDlg(0));
+  await expect(d(page).locator('#cn_n')).toHaveCount(0);
+  expect(erros).toEqual([]);
+});
