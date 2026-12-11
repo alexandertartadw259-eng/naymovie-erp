@@ -1,7 +1,8 @@
 // Motor de estoque e disponibilidade (versão final do protótipo, v10).
 import { st } from '../state.js';
-import { td, fd, addDays } from './dates.js';
+import { td, fd, dmm, addDays } from './dates.js';
 import { foraDeUso } from './bo.js';
+import { esc } from './text.js';
 
 export const eqf = n => st.EQ.find(e => e.n == n) || { n, p: '', t: '—', q: 0 };
 export const ovl = (r, a, b) => r.c && (r.c <= b) && ((r.d || r.c) >= a);
@@ -95,7 +96,21 @@ export function livreAte(n) {
     const u = use(n, c, c);
     if (u.free >= livre) continue;
     const r = u.hard.find(h => h.c == c) || u.hard[0] || {};
-    return { livre, ate: addDays(c, 0), desde: c, depois: u.free, rm: String(r.rm || ''), fim: r.d || c };
+    return { livre, ate: addDays(c, 0), desde: c, depois: u.free, rm: String(r.rm || ''), job: String(r.job || ''), fim: r.d || c };
   }
   return null;
+}
+
+// Texto curto para a lista de equipamentos ("3 de 3 · até 10/12"); vazio quando não há prazo ou nada livre hoje.
+export function livreSufixo(n) {
+  const L = livreAte(n);
+  return L && L.livre > 0 ? ' · até ' + dmm(L.ate) : '';
+}
+
+// Linha da ficha do equipamento: até quando o livre vale e o que muda depois.
+export function livreLinha(n) {
+  const L = livreAte(n);
+  if (!L || L.livre <= 0) return '';
+  const quem = L.rm ? 'RM ' + esc(L.rm) : esc(L.job || 'reserva');
+  return `<div class="sub" style="margin-top:6px">Livre ${L.livre} até ${dmm(L.ate)} · a partir de ${dmm(L.desde)}: livre ${Math.max(0, L.depois)} (${quem} até ${dmm(L.fim)})</div>`;
 }
