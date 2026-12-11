@@ -1,0 +1,64 @@
+import { test, expect } from 'vitest';
+import { ABAS, abaDoItem, resumoAbas } from '../../app/src/domain/abas.js';
+
+const P = { st: 'conf' };
+const sep = { phase: 'SEPARACAO' };
+const sai = { phase: 'CONFERINDO_SAIDA' };
+
+test('ABAS tem as cinco abas na ordem', () => {
+  expect(ABAS).toEqual([['sep', 'Separação'], ['sai', 'Conferência de saída'], ['alu', 'Alugado'], ['ret', 'Retorno'], ['dev', 'Devolvido']]);
+});
+
+test('item sem marca p em SEPARACAO fica na separação', () => {
+  expect(abaDoItem(sep, { eq: 'A', cf: {}, ac: {} }, [])).toBe('sep');
+});
+
+test('item com p em todas as linhas vai para a saída', () => {
+  expect(abaDoItem(sep, { eq: 'A', cf: { p: P }, ac: {} }, [])).toBe('sai');
+  expect(abaDoItem(sep, { eq: 'K', cf: { p: P }, ac: { 0: { p: P }, 1: { p: P } } }, ['a', 'b'])).toBe('sai');
+});
+
+test('kit com acessório sem p fica na separação', () => {
+  expect(abaDoItem(sep, { eq: 'K', cf: { p: P }, ac: { 0: { p: P } } }, ['a', 'b'])).toBe('sep');
+});
+
+test('p cancelado vai para a saída', () => {
+  expect(abaDoItem(sep, { eq: 'A', cf: { p: { st: 'canc' } }, ac: {} }, ['a'])).toBe('sai');
+});
+
+test('item antigo sem marca p fica na saída', () => {
+  expect(abaDoItem(sai, { eq: 'A', cf: {}, ac: {} }, [])).toBe('sai');
+});
+
+test('acréscimo (add) em CONFERINDO_SAIDA sem p fica na separação', () => {
+  expect(abaDoItem(sai, { eq: 'A', cf: {}, ac: {}, add: { por: 'x', em: 1 } }, [])).toBe('sep');
+});
+
+test('retirado fica na separação', () => {
+  expect(abaDoItem({ phase: 'EM_CAMPO' }, { eq: 'A', cf: { p: P }, ret: { por: 'x', em: 1 } }, [])).toBe('sep');
+});
+
+test('EM_CAMPO é alugado', () => {
+  expect(abaDoItem({ phase: 'EM_CAMPO' }, { eq: 'A', cf: {}, ac: {} }, [])).toBe('alu');
+});
+
+test('retorno com r vai para devolvido, sem r fica em retorno', () => {
+  const x = { phase: 'CONFERINDO_RETORNO' };
+  expect(abaDoItem(x, { eq: 'A', cf: { r: P } }, [])).toBe('dev');
+  expect(abaDoItem(x, { eq: 'A', cf: {} }, [])).toBe('ret');
+  expect(abaDoItem({ phase: 'ENCERRADA' }, { eq: 'A', cf: {} }, [])).toBe('dev');
+});
+
+test('resumo conta novos, retirados, saiConf e aguardando', () => {
+  const x = {
+    phase: 'CONFERINDO_SAIDA',
+    pend: [{ eq: 'Z', q: 1 }],
+    items: [
+      { eq: 'A', cf: { p: P, s: P }, ac: {} },
+      { eq: 'B', cf: { p: P }, ac: {} },
+      { eq: 'C', cf: {}, ac: {}, add: { por: 'x', em: 1 } },
+      { eq: 'D', cf: { p: P }, ac: {}, ret: { por: 'x', em: 1 } },
+    ],
+  };
+  expect(resumoAbas(x, () => null)).toEqual({ sep: 2, sai: 2, saiConf: 1, alu: 0, ret: 0, dev: 0, novos: 1, retirados: 1, aguardando: 1 });
+});
