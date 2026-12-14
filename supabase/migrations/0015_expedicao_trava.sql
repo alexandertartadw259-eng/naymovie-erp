@@ -219,7 +219,10 @@ begin
     if tg_op = 'DELETE' then return old; end if;
     return new;
   end if;
-  if tg_op = 'UPDATE' and (to_jsonb(new) - 'extra' - 'atualizado_em') = (to_jsonb(old) - 'extra' - 'atualizado_em') then
+  -- só o pedido de parceiro (extra.pend), e só antes da saída
+  if tg_op = 'UPDATE' and not public.exp_saiu(old.id)
+     and (to_jsonb(new) - 'extra' - 'atualizado_em') = (to_jsonb(old) - 'extra' - 'atualizado_em')
+     and (new.extra - 'pend') = (old.extra - 'pend') then
     return new;
   end if;
   raise exception 'Só o setor Expedição (ou a Gestão) altera a expedição' using errcode = '42501';
@@ -236,8 +239,14 @@ begin
     return new;
   end if;
   if tg_op = 'UPDATE' and new.unidade_id is null and old.unidade_id is not null and not exists (select 1 from public.unidades u where u.id = old.unidade_id) then return new; end if;
+  if public.exp_saiu(case when tg_op = 'DELETE' then old.expedicao_id else new.expedicao_id end) then
+    raise exception 'Só o setor Expedição (ou a Gestão) altera os itens da expedição' using errcode = '42501';
+  end if;
   if tg_op = 'INSERT' and new.extra ? 'add' then return new; end if;
-  if tg_op = 'UPDATE' and (to_jsonb(new) - 'extra' - 'atualizado_em') = (to_jsonb(old) - 'extra' - 'atualizado_em') then return new; end if;
+  -- marca de retirada (objeto em extra.ret); ordem muda quando um item do meio sai
+  if tg_op = 'UPDATE' and (to_jsonb(new) - 'extra' - 'atualizado_em' - 'ordem') = (to_jsonb(old) - 'extra' - 'atualizado_em' - 'ordem')
+     and (new.extra - 'ret') = (old.extra - 'ret')
+     and (new.extra -> 'ret' is null or jsonb_typeof(new.extra -> 'ret') = 'object') then return new; end if;
   if tg_op = 'DELETE' and not exists (select 1 from exp_linhas l where l.exp_item_id = old.id) then return old; end if;
   raise exception 'Só o setor Expedição (ou a Gestão) altera os itens da expedição' using errcode = '42501';
 end $$;
