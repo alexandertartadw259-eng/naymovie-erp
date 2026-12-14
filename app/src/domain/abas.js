@@ -2,9 +2,11 @@
 export const ABAS = [['sep', 'Separação'], ['sai', 'Conferência de saída'], ['alu', 'Alugado'], ['ret', 'Retorno'], ['dev', 'Devolvido']];
 
 const marca = (t, k) => !!(t.cf && t.cf[k]);
+// Retirado é t.ret = {por, em}. No retorno, o legado grava t.ret = quantidade devolvida (número), que não é retirada.
+export const retirado = t => !!t.ret && typeof t.ret === 'object';
 
 export function abaDoItem(x, t, kit) {
-  if (t.ret) return 'sep';
+  if (retirado(t)) return 'sep';
   const fase = x && x.phase;
   if (fase === 'EM_CAMPO') return 'alu';
   if (fase === 'CONFERINDO_RETORNO') return marca(t, 'r') ? 'dev' : 'ret';
@@ -23,7 +25,7 @@ export function resumoAbas(x, kitOf) {
     r[a]++;
     if (a === 'sai' && marca(t, 's')) r.saiConf++;
     if (t.add && a === 'sep') r.novos++;
-    if (t.ret) r.retirados++;
+    if (retirado(t)) r.retirados++;
   }
   return r;
 }

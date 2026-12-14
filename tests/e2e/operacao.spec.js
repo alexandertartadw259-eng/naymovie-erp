@@ -31,7 +31,7 @@ test('RM ida e volta com falta de acessório', async ({ page }) => {
 
   await btn(page, 'Mostrar itens').click();
   await btn(page, 'Confirmar todos os pendentes').click();
-  await btn(page, 'Confirmar separação').click();
+  // a Separação ficou vazia: a fase passou sozinha para a Conferência de saída (abas)
   await btn(page, 'Confirmar todos os pendentes').click();
   await btn(page, 'Confirmar saída').click();
   await page.locator('#pn').fill('Motorista Teste');

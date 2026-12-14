@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { ABAS, abaDoItem, resumoAbas } from '../../app/src/domain/abas.js';
+import { ABAS, abaDoItem, resumoAbas, retirado } from '../../app/src/domain/abas.js';
 
 const P = { st: 'conf' };
 const sep = { phase: 'SEPARACAO' };
@@ -61,4 +61,13 @@ test('resumo conta novos, retirados, saiConf e aguardando', () => {
     ],
   };
   expect(resumoAbas(x, () => null)).toEqual({ sep: 2, sai: 2, saiConf: 1, alu: 0, ret: 0, dev: 0, novos: 1, retirados: 1, aguardando: 1 });
+});
+
+test('t.ret numérico (quantidade devolvida no retorno) não é retirado', () => {
+  const x = { phase: 'CONFERINDO_RETORNO', items: [{ eq: 'A', qty: 2, ret: 2, cf: { r: P } }, { eq: 'B', qty: 1, ret: 1, cf: {} }] };
+  expect(abaDoItem(x, x.items[0], [])).toBe('dev');
+  expect(abaDoItem(x, x.items[1], [])).toBe('ret');
+  expect(resumoAbas(x, () => null).retirados).toBe(0);
+  expect(retirado({ ret: 3 })).toBe(false);
+  expect(retirado({ ret: { por: 'x', em: 1 } })).toBe(true);
 });

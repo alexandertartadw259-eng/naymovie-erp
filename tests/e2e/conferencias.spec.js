@@ -46,7 +46,7 @@ test('fluxo completo com observações acompanhando até o retorno e histórico 
   await page.locator('#dlg button', { hasText: 'Cancelado pelo cliente' }).click();
   await fecharAcc(page);
   await btn(page, 'Confirmar todos os pendentes').click();
-  await btn(page, 'Confirmar separação').click();
+  // a Separação ficou vazia: a fase passou sozinha para a Conferência de saída (abas)
   expect(await fase(page)).toBe('CONFERINDO_SAIDA');
 
   // 2. Saída: começa pendente, mas o cancelado da separação já vem pronto e a observação aparece.
@@ -140,7 +140,7 @@ test('quantidade mudada na separação: saída avança e o retorno espera a quan
   await qtd(page, page.locator('#dlg .li.sub').first(), 0);
   await fecharAcc(page);
   await btn(page, 'Confirmar todos os pendentes').click();
-  await btn(page, 'Confirmar separação').click();
+  // a Separação ficou vazia: a fase passou sozinha para a Conferência de saída (abas)
   await btn(page, 'Confirmar todos os pendentes').click();
   await btn(page, 'Confirmar saída').click();
   await page.locator('#pn').fill('Motorista');
@@ -173,7 +173,7 @@ test('item cancelado antes de sair não aparece para conferir no retorno', async
   await segundo.locator('.b-canc').click();
   await page.locator('#dlg button', { hasText: 'Cancelado pelo cliente' }).click();
   await btn(page, 'Confirmar todos os pendentes').click();
-  await btn(page, 'Confirmar separação').click();
+  // a Separação ficou vazia: a fase passou sozinha para a Conferência de saída (abas)
   await btn(page, 'Confirmar todos os pendentes').click();
   await btn(page, 'Confirmar saída').click();
   await page.locator('#pn').fill('M'); await page.locator('#pd').fill('1');
@@ -201,7 +201,7 @@ test('restaurar na saída apaga também os avisos do cancelamento feito na separ
   await page.locator('#v .li:not(.sub)').first().locator('.b-canc').click();
   await page.locator('#dlg button', { hasText: 'Cancelado pelo cliente' }).click();
   expect(await avisos()).toBe(1);
-  await btn(page, 'Confirmar separação').click();
+  // a Separação ficou vazia: a fase passou sozinha para a Conferência de saída (abas)
   await page.locator('#v .li:not(.sub)').first().locator('.b-conf').click();
   expect(await avisos()).toBe(0);
 });

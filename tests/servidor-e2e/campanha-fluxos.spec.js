@@ -205,9 +205,9 @@ test('2. Expedição: da reserva ao encerramento, conferência por linha, retorn
   await sincronizado(page);
   expect(await recusas(page)).toEqual([]);
   expect(await sql(page, `select status, rm, qtd from manutencoes where equipamento = $1`, [B])).toEqual([{ status: 'Entrada', rm: '9802', qtd: 1 }]);
-  expect(await sql(page, `select l.fase, l.status, l.motivo from exp_linhas l join exp_itens i on i.id = l.exp_item_id where i.equipamento = $1 and l.idx = 'm'`, [B])).toEqual([{ fase: 'p', status: 'canc', motivo: 'Manutenção' }]);
+  expect(await sql(page, `select l.fase, l.status, l.motivo from exp_linhas l join exp_itens i on i.id = l.exp_item_id where i.equipamento = $1 and l.idx = 'm' order by l.fase`, [B])).toEqual([{ fase: 'p', status: 'canc', motivo: 'Manutenção' }, { fase: 's', status: 'canc', motivo: 'Manutenção' }]);   // a Separação esvaziou: o cancelado já segue para a saída
   expect(await sql(page, `select count(*)::int n from mensagens where setor_destino = 'Manutenção' and texto like 'Enviado à manutenção%'`)).toEqual([{ n: 1 }]);
-  await page.locator('#v button[onclick="advance()"]').click();
+  // a Separação ficou vazia: a fase passou sozinha para a Conferência de saída (abas)
   await sincronizado(page);
   expect((await exDb())[0].fase).toBe('CONFERINDO_SAIDA');
 

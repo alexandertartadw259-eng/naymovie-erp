@@ -336,3 +336,9 @@ html{touch-action:manipulation}
 @media (max-width:480px){.top{gap:6px}.who{gap:6px}.who .ib{width:36px;height:36px}}
 /* menu recolhido: o espaço que o menu liberou vai para o conteúdo, sem sobrar faixa vazia à direita */
 body.col main{max-width:1280px}
+
+/* ===== expedição em abas (2026-12-11): uma aba por etapa, com a contagem; ponto vermelho para novo, retirado ou aguardando ===== */
+.tabs.abas{display:flex;margin:4px 0 12px}
+.tabs.abas b{display:inline-block;min-width:20px;padding:1px 7px;margin-left:6px;border-radius:999px;background:var(--bg);color:var(--ink);font-size:12px;text-align:center}
+.tabs.abas .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--bad);margin-left:5px}
+.li.retirado .nmx{text-decoration:line-through;color:var(--mut)}

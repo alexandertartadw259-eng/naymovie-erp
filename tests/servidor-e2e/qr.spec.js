@@ -480,20 +480,8 @@ test('o forçar não cobre vermelho novo: a Gestão força de novo', async ({ pa
   await page.locator('#v button[onclick="advance()"]').click();
   await sincronizado(page);
   expect((await avisos(page)).some(m => m.startsWith('1 peça(s) bloqueada(s) na RM'))).toBe(true);
-  expect(await faseDe(page, '9712')).toBe('SEPARACAO');
-  // a Gestão força de novo (agora vendo os dois BOs) e a RM avança
-  await entrar(page, 'gestao');
-  await abrirRM(page, '9712');
-  await forcar(page, B, 'cliente aceitou os dois');
-  expect(await avisos(page)).not.toContain('Já separada nesta RM');
-  await page.evaluate(() => close_());
-  await page.locator('#v button[onclick="advance()"]').click();
-  await sincronizado(page);
+  // forçar a peça esvaziou a Separação: a RM já estava na Conferência de saída (abas) e o BO#2 vale lá
   expect(await faseDe(page, '9712')).toBe('CONFERINDO_SAIDA');
-  // BO#3 na saída: o ✓ e o avanço da Expedição são recusados
-  await boEm(page, u.n, B, 'quebrou na saída');
-  await entrar(page, 'expedicao');
-  await abrirRM(page, '9712');
   await fotoSaida(page, B);
   await page.evaluate(B => lnConf(EX(cx).items.find(t => t.unit == B).id, 'm'), B);
   await sincronizado(page);
@@ -508,7 +496,7 @@ test('o forçar não cobre vermelho novo: a Gestão força de novo', async ({ pa
   await entrar(page, 'gestao');
   await abrirRM(page, '9712');
   await fotoSaida(page, B);
-  await forcar(page, B, 'cliente aceitou mesmo assim');
+  await forcar(page, B, 'cliente aceitou os dois');
   expect((await linhaFase(page, '9712', B, 's'))[0].status).toBe('conf');
   await page.evaluate(() => close_());
   await saida(page);
