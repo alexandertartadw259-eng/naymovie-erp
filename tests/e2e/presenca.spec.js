@@ -108,3 +108,23 @@ test('chat mostra digitando e online', async ({ browser }) => {
   expect(eb).toEqual([]);
   await ctx.close();
 });
+
+// Conversa entre a Gestão e um setor: cada lado a vê pelo nome do outro, e o "digitando" tem de casar nos dois sentidos.
+test('digitando casa entre Gestão e Locação nos dois sentidos', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const a = await ctx.newPage(), b = await ctx.newPage();
+  const ea = await openAs(a, 'admin');
+  const eb = await segundaAba(b, 'locacao');
+  await a.evaluate(() => { CHN = 'Locação'; go('chat'); });
+  await b.evaluate(() => { PCH = 'Gestão'; fabT(1); });
+  await expect(b.locator('#fp .dig')).toHaveAttribute('data-ch', 'Gestão');
+  await a.locator('#cmg').pressSequentially('ola');
+  await expect(b.locator('#fp .dig')).toContainText('Admin Teste está digitando…');
+  await a.locator('#cmg').fill('');
+  await expect(b.locator('#fp .dig')).toHaveText('');
+  await b.locator('#cmp').pressSequentially('oi');
+  await expect(a.locator('#v .dig')).toContainText('Locação Teste está digitando…');
+  expect(ea).toEqual([]);
+  expect(eb).toEqual([]);
+  await ctx.close();
+});

@@ -2260,7 +2260,7 @@ function exPrevia(x){const r=resumoAbas(x,kitOf),L=[];
   const lg=(x.log||[]).slice(-1)[0];
   return (L.length?`<div class="prv">${esc(L.join(' · '))}</div>`:'')
     +(q.length?`<div class="prv on">${q.map(p=>'● '+esc(p.nome)+(p.setor?' ('+esc(p.setor)+')':'')+' '+esc(p.acao||'olhando')).join('   ')}</div>`:'')
-    +(lg?`<div class="prv">Última alteração: ${esc(lg.by)} ${esc(lg.t)} · há ${Math.max(0,Math.floor((Date.now()-lg.ts)/60000))} min</div>`:'')}
+    +(lg?`<div class="prv">Última alteração: ${esc(lg.by)} ${esc(lg.t)}${lg.ts?' · há '+Math.max(0,Math.floor((Date.now()-lg.ts)/60000))+' min':''}</div>`:'')}
 const _exRowP=exRow;exRow=function(x){const s=_exRowP(x);return s.replace('</span></div>','</span>'+exPrevia(x)+'</div>')};
 // em que RM estou: avisa a presença a cada desenho da tela
 function presRm(){if(!PRES)return;const x=view=='exd'&&U?EX(cx):null;
@@ -2273,7 +2273,7 @@ const presOn=()=>PRES?PRESE.online.map(p=>p.nome):[];
 const _msgsHtmlP=msgsHtml;msgsHtml=function(ch){const on=new Set(presOn().map(esc));return _msgsHtmlP(ch).replace(/<small>(.*?)( · | → |<\/small>)/g,(a,n,r)=>on.has(n)?'<small>'+n+'<span class="on"></span>'+r:a)};
 const presOnTxt=()=>PRES?'● '+presOn().length+' online':'';
 // a conversa entre dois setores tem o mesmo nome para os dois lados (cada um vê o canal pelo nome do outro)
-const presCanal=ch=>CH.includes(ch)&&ch!='Geral'&&mySec()?pk(mySec(),ch):ch;
+const presCanal=ch=>ch.startsWith('PAIR:')?ch.slice(5):SEC.includes(ch)&&mySec()?pk(mySec(),ch):ch;
 const presDigHtml=ch=>(PRESE.digitando||[]).filter(d=>d.canal==presCanal(ch)).map(d=>`<div>${esc(d.nome)} está digitando…</div>`).join('');
 const _chatBoxP=chatBox;chatBox=function(ch,s){return _chatBoxP(ch,s)
   .replace('<div class="chat">',`<div class="chat"><div class="chon" data-ch="${esc(ch)}">${presOnTxt()}</div>`)
