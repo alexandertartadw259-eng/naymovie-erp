@@ -108,3 +108,27 @@ test('foco igual ao anterior não é publicado de novo', () => {
   P.foco([f('SKY', 1)]);
   expect(env).toHaveLength(2);                // entrada + primeiro foco
 });
+
+test('rm e digitando chegam ao outro e somem com null', () => {
+  vi.useFakeTimers();
+  const BC = hub();
+  const mk = (uid, nome, setor) => criarPresenca({ transporte: transporteLocal('t', { BC }), eu: { uid, nome, setor } });
+  const ana = mk('a', 'Ana', 'Expedição'), bia = mk('b', 'Bia', 'Gestão');
+  let viu;
+  bia.aoMudar(e => { viu = e; });
+  ana.entrar(); bia.entrar();
+  expect(viu.naRm).toEqual([]);
+  expect(viu.digitando).toEqual([]);
+  ana.rm({ id: 'x1', rm: '100', aba: 'sai', acao: 'conferindo a aba Conferência de saída' });
+  ana.digitando('RM 100');
+  expect(viu.naRm).toEqual([{ uid: 'a', nome: 'Ana', setor: 'Expedição', id: 'x1', rm: '100', aba: 'sai', acao: 'conferindo a aba Conferência de saída' }]);
+  expect(viu.digitando).toEqual([{ uid: 'a', nome: 'Ana', canal: 'RM 100' }]);
+  bia.rm({ id: 'x1', rm: '100', aba: 'sep', acao: 'olhando' });
+  bia.digitando('RM 100');                       // eu não apareço para mim
+  expect(viu.naRm.map(p => p.nome)).toEqual(['Ana']);
+  expect(viu.digitando.map(p => p.nome)).toEqual(['Ana']);
+  ana.digitando(null);
+  ana.rm(null);
+  expect(viu.naRm).toEqual([]);
+  expect(viu.digitando).toEqual([]);
+});

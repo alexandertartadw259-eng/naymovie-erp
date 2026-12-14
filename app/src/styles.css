@@ -342,3 +342,6 @@ body.col main{max-width:1280px}
 .tabs.abas b{display:inline-block;min-width:20px;padding:1px 7px;margin-left:6px;border-radius:999px;background:var(--bg);color:var(--ink);font-size:12px;text-align:center}
 .tabs.abas .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--bad);margin-left:5px}
 .li.retirado .nmx{text-decoration:line-through;color:var(--mut)}
+.row .m .prv{display:block;color:var(--mut);font-size:12px;margin-top:2px;white-space:pre-wrap}.row .m .prv.on{color:var(--ok);font-weight:600}
+.chon{font-size:12px;font-weight:600;color:var(--ok)}.dig{min-height:0;font-size:12px;color:var(--mut);font-style:italic}
+.mb small .on{display:inline-block;width:8px;height:8px;margin-left:5px;border-radius:50%;background:var(--ok);vertical-align:middle}

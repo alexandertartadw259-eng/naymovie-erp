@@ -18,15 +18,18 @@ export function cruzar(meus, outros, livre) {
 }
 
 export function criarPresenca({ transporte, eu }) {
-  let cb = null, foco = [], todos = [], dentro = false;
-  const meu = () => ({ uid: eu.uid, nome: eu.nome, setor: eu.setor || '', foco });
+  let cb = null, foco = [], todos = [], dentro = false, rm = null, dig = null;
+  const meu = () => ({ uid: eu.uid, nome: eu.nome, setor: eu.setor || '', foco, rm, dig });
   function avisar() {
     if (!cb) return;
     const online = new Map();
     online.set(eu.uid, { uid: eu.uid, nome: eu.nome, setor: eu.setor || '', eu: true });
     for (const p of todos) if (p && p.uid && !online.has(p.uid)) online.set(p.uid, { uid: p.uid, nome: p.nome, setor: p.setor || '', eu: false });
     const outros = todos.filter(p => p && p.uid && p.uid !== eu.uid && (p.foco || []).length);
-    cb({ online: [...online.values()], outros });
+    const dele = todos.filter(p => p && p.uid && p.uid !== eu.uid);
+    const naRm = dele.filter(p => p.rm).map(p => ({ uid: p.uid, nome: p.nome, setor: p.setor || '', id: p.rm.id, rm: p.rm.rm, aba: p.rm.aba, acao: p.rm.acao }));
+    const digitando = dele.filter(p => p.dig).map(p => ({ uid: p.uid, nome: p.nome, canal: p.dig }));
+    cb({ online: [...online.values()], outros, naRm, digitando });
   }
   // sem presença (sem rede, sem permissão), o app segue normal: só não mostra ninguém
   function entrar() {
@@ -44,11 +47,19 @@ export function criarPresenca({ transporte, eu }) {
     foco = novo;
     if (dentro) try { transporte.enviar(meu()); } catch (e) { /* idem */ }
   }
+  // rm({id, rm, aba, acao}|null): em que RM estou; digitando(canal|null): em que chat estou escrevendo
+  function mudar(set, igual) {
+    if (igual) return;
+    set();
+    if (dentro) { try { transporte.enviar(meu()); } catch (e) { /* idem */ } avisar(); }
+  }
+  const definirRm = info => { const n = info || null; mudar(() => { rm = n; }, JSON.stringify(n) === JSON.stringify(rm)); };
+  const definirDig = canal => { const n = canal || null; mudar(() => { dig = n; }, n === dig); };
   function sair() {
-    dentro = false; todos = []; foco = [];
+    dentro = false; todos = []; foco = []; rm = null; dig = null;
     try { transporte.desligar(); } catch (e) { /* idem */ }
   }
-  return { entrar, foco: definir, aoMudar: fn => { cb = fn; }, sair };
+  return { entrar, foco: definir, rm: definirRm, digitando: definirDig, aoMudar: fn => { cb = fn; }, sair };
 }
 
 export function transporteLocal(nome = 'nm-presenca', { BC = globalThis.BroadcastChannel, agora = () => Date.now(), pulsoMs = 4000, validadeMs = 12000 } = {}) {
