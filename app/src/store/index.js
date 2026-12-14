@@ -10,6 +10,7 @@ export const CONFLITO = 'Alguém alterou isto ao mesmo tempo. Os dados foram atu
 // a troca de nome foi feita no banco, mas a releitura falhou (rede caiu no meio)
 export const RENOMEADO_SEM_RELEITURA = 'Nome alterado; a tela atualiza quando a conexão voltar.';
 const SEM_PERMISSAO = 'Você não tem permissão para alterar isto.';
+const COMPLEMENTO_REPETIDO = 'Outra pessoa acabou de criar essa letra de complemento da RM. Tente de novo: a próxima letra livre será usada.';
 const INVALIDO = 'Não foi possível salvar: dado inválido. As informações foram recarregadas.';
 const TXT = { ok: 'Sincronizado', salvando: 'Salvando…', falha: 'Falha ao salvar — tentando de novo', carregando: 'Carregando dados…' };
 
@@ -41,6 +42,7 @@ function classificar0(error, chaves) {
     r.texto = msg.slice(9); r.eq = error.details || ''; r.livre = Math.max(0, parseInt(error.hint, 10) || 0);
     return r;
   }
+  if (code === '23505' && /reservas_rm_complemento_uq/.test(msg)) return new Recusa('complemento', chaves);
   if (/conflito/.test(msg)) return new Recusa('conflito', chaves);
   if (code === '42501' || error.status === 401 || error.status === 403 || /permission|row-level security/i.test(msg)) return new Recusa('permissao', chaves);
   if (/^(22|23)/.test(code)) return new Recusa('invalido', chaves);
@@ -464,7 +466,7 @@ export function criarStore({ client, aviso = () => {}, status = () => {}, espera
     if (recusas.length) {
       for (const x of recusas) diag('recusado pelo banco: ' + x.tipo, x.chaves.join(' ') + (x.detalhe ? ' · ' + x.detalhe : ''));
       const r = recusas[0];
-      aviso(r.tipo === 'estoque' ? r.texto : r.tipo === 'conflito' ? CONFLITO : r.tipo === 'permissao' ? SEM_PERMISSAO : INVALIDO);
+      aviso(r.tipo === 'estoque' ? r.texto : r.tipo === 'complemento' ? COMPLEMENTO_REPETIDO : r.tipo === 'conflito' ? CONFLITO : r.tipo === 'permissao' ? SEM_PERMISSAO : INVALIDO);
       for (const x of recusas) x.chaves.forEach(c => recusados.add(c));
       // as telas recebem o dado do servidor pelo aplicar() (quando não houver janela aberta)
       TABELAS.forEach(t => sujas.add(t));

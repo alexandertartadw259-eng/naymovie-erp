@@ -327,3 +327,22 @@ test('locação retira item que não é o último: a ordem dos outros muda', asy
   });
   expect((await db.query('select ordem from exp_itens where id = $1', [e2])).rows[0].ordem).toBe(0);
 });
+
+test('RM de complemento é única: segunda /B recusada, cancelada também ocupa a letra', async () => {
+  const ins = (rm, st = 'RESERVADO') => db.query(`insert into reservas(rm, job, status, motivo_cancel) values ($1, 'Job', $2, $3)`, [rm, st, st === 'CANCELADO' ? 'x' : null]);
+  await ins('55001/B');
+  expect(await fails(ins('55001/B'))).toMatch(/reservas_rm_complemento_uq|duplicate|unique/i);
+  await ins('55001/C', 'CANCELADO');
+  expect(await fails(ins('55001/C'))).toMatch(/duplicate|unique/i);
+  await ins('55002'); await ins('55002'); await ins('55002/A'); await ins('55002/A');                       // RM sem sufixo e /A (da planilha) continuam podendo repetir
+  const sql = readFileSync('supabase/migrations/0015_expedicao_trava.sql', 'utf8');
+  await db.exec(sql);                                            // reexecução com o índice já criado
+});
+
+test('com RM de sufixo repetida a 0015 não cria o índice e não falha', async () => {
+  const sql = readFileSync('supabase/migrations/0015_expedicao_trava.sql', 'utf8');
+  await db.query('drop index public.reservas_rm_complemento_uq');
+  await db.query(`insert into reservas(rm, job, status) values ('55003/B','J','RESERVADO'), ('55003/B','J','RESERVADO')`);
+  await db.exec(sql);
+  expect((await db.query(`select 1 from pg_indexes where indexname = 'reservas_rm_complemento_uq'`)).rows.length).toBe(0);
+});

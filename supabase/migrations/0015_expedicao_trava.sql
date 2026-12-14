@@ -255,3 +255,16 @@ create trigger exp_itens_acrescenta before insert or update or delete on public.
   for each row execute function public.tg_exp_item_acrescenta();
 
 revoke execute on function public.tg_expedicao_acrescenta(), public.tg_exp_item_acrescenta() from public, anon;
+
+-- RM de complemento (<N>/B a <N>/Z) é única (a planilha repete <N>/A, por isso só B a Z): duas pessoas não criam a mesma letra.
+-- Cancelada também conta (a letra não volta), igual ao que a tela considera ocupado.
+-- Se a planilha já trouxe RM com sufixo repetida, o índice não é criado (aviso) para a migration não falhar.
+do $$
+begin
+  if exists (select 1 from pg_indexes where schemaname = 'public' and indexname = 'reservas_rm_complemento_uq') then return; end if;
+  if exists (select 1 from public.reservas where rm ~ '/[B-Z]$' group by rm having count(*) > 1) then
+    raise notice 'reservas_rm_complemento_uq não criado: há RM com sufixo repetida em reservas';
+  else
+    create unique index reservas_rm_complemento_uq on public.reservas (rm) where rm ~ '/[B-Z]$';
+  end if;
+end $$;

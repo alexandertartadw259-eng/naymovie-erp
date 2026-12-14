@@ -2233,9 +2233,10 @@ const _exdT=V.exd;V.exd=function(){const x=EX(cx),h=_exdT();if(!x||!rmSaiu(x)||i
 const compBase=rm=>String(rm||'').split('/')[0];
 function compRMs(rm){const b=compBase(rm),p=b+'/',v=new Set();
   RESA().forEach(r=>{if(r.rm&&String(r.rm).startsWith(p))v.add(String(r.rm))});S.ex.forEach(e=>{if(e.rm&&String(e.rm).startsWith(p))v.add(String(e.rm))});return [...v].sort()}
-function compLetra(rm){const u=compRMs(rm).map(r=>r.split('/')[1]);let c=66;while(u.includes(String.fromCharCode(c)))c++;return String.fromCharCode(c)}
+function compLetra(rm){const u=compRMs(rm).map(r=>r.split('/')[1]);let c=66;while(u.includes(String.fromCharCode(c)))c++;return c>90?'':String.fromCharCode(c)}
 function compDlg(){const x=EX(cx);if(!x||!canLoc())return;
-  RN={rm:compBase(x.rm)+'/'+compLetra(x.rm),job:x.job,v:x.cli||'',c:td(),d:x.rp||td(),s:'RESERVADO',l:[{eq:'',q:1,o:'PRÓPRIO',fn:''}],orig:null,fx:true};resR()}
+  if(!compLetra(x.rm)){say('Acabaram as letras de complemento desta RM (B a Z)');return}
+  RN={rm:compBase(x.rm)+'/'+compLetra(x.rm),job:x.job,v:x.cli||'',c:td(),d:x.rp&&x.rp>=td()?x.rp:td(),s:'RESERVADO',l:[{eq:'',q:1,o:'PRÓPRIO',fn:''}],orig:null,fx:true};resR()}
 function compAbre(rm){const e=S.ex.find(z=>String(z.rm)==rm);if(e){openEx(e.id);return}
   RGL=resGroups();const i=RGL.findIndex(g=>String(g.rm)==rm);if(i>=0)resOpen(i)}
 const _abasCardT=abasCard;abasCard=function(x){let h=_abasCardT(x);
@@ -2243,7 +2244,7 @@ const _abasCardT=abasCard;abasCard=function(x){let h=_abasCardT(x);
   let t='';
   if(sf)t=`<div class="sub">Complemento de ${lk(b)}</div>`;
   else{const L=compRMs(x.rm);if(L.length)t=`<div class="sub">Complementos: ${L.map(lk).join(', ')}</div>`}
-  const bt=rmSaiu(x)&&x.phase!='ENCERRADA'&&canLoc()?`<div class="act" style="justify-content:flex-start"><button class="btn s" onclick="compDlg()">+ Criar complemento RM ${esc(b)}/${compLetra(x.rm)}</button></div>`:'';
+  const bt=rmSaiu(x)&&x.phase!='ENCERRADA'&&canLoc()&&compLetra(x.rm)?`<div class="act" style="justify-content:flex-start"><button class="btn s" onclick="compDlg()">+ Criar complemento RM ${esc(b)}/${compLetra(x.rm)}</button></div>`:'';
   const lock=rmSaiu(x)&&!isG();
   if(lock)h=h.replace(/<div class="act" style="justify-content:flex-start"><button class="btn s p" onclick="parcAprovar\(\d+\)">Aprovar parceiro<\/button><button class="btn s" onclick="parcRecusar\(\d+\)">Recusar<\/button><\/div>/g,'');
   return t+bt+h};
