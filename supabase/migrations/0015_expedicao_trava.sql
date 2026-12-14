@@ -212,17 +212,31 @@ create policy exp_itens_acrescentar_alterar on public.exp_itens for update to au
 drop policy if exists exp_itens_acrescentar_apagar on public.exp_itens;
 create policy exp_itens_acrescentar_apagar on public.exp_itens for delete to authenticated using (public.pode_acrescentar());
 
+-- pedidos de parceiro (extra.pend): lista de objetos {eq: texto, q: número > 0, ...}
+create or replace function public.pend_valido(p jsonb) returns boolean
+  language sql immutable set search_path = public as $$
+  select jsonb_typeof(p) = 'array'
+     and not exists (select 1 from jsonb_array_elements(case when jsonb_typeof(p) = 'array' then p else '[]'::jsonb end) e
+                      where jsonb_typeof(e) <> 'object'
+                         or jsonb_typeof(e -> 'eq') is distinct from 'string'
+                         or jsonb_typeof(e -> 'q') is distinct from 'number'
+                         or (case when jsonb_typeof(e -> 'q') = 'number' then (e ->> 'q')::numeric <= 0 else true end))
+$$;
+revoke execute on function public.pend_valido(jsonb) from public, anon;
+
 create or replace function public.tg_expedicao_acrescenta() returns trigger
   language plpgsql security definer set search_path = public as $$
 begin
-  if auth.uid() is null or public.pode_expedir() or not public.pode_acrescentar() or current_setting('naymovie.renomeando', true) = '1' then
+  if auth.uid() is null or public.pode_expedir() or not public.pode_acrescentar()
+     or (current_setting('naymovie.renomeando', true) = '1' and public.pode_cadastrar()) then
     if tg_op = 'DELETE' then return old; end if;
     return new;
   end if;
-  -- só o pedido de parceiro (extra.pend), e só antes da saída
+  -- só o pedido de parceiro (extra.pend), e só antes da saída; cada pedido é {eq: texto, q: número > 0, ...}
   if tg_op = 'UPDATE' and not public.exp_saiu(old.id)
      and (to_jsonb(new) - 'extra' - 'atualizado_em') = (to_jsonb(old) - 'extra' - 'atualizado_em')
-     and (new.extra - 'pend') = (old.extra - 'pend') then
+     and (new.extra - 'pend') = (old.extra - 'pend')
+     and (new.extra -> 'pend' is null or public.pend_valido(new.extra -> 'pend')) then
     return new;
   end if;
   raise exception 'Só o setor Expedição (ou a Gestão) altera a expedição' using errcode = '42501';
@@ -234,7 +248,8 @@ create trigger expedicoes_acrescenta before insert or update or delete on public
 create or replace function public.tg_exp_item_acrescenta() returns trigger
   language plpgsql security definer set search_path = public as $$
 begin
-  if auth.uid() is null or public.pode_expedir() or not public.pode_acrescentar() or current_setting('naymovie.renomeando', true) = '1' then
+  if auth.uid() is null or public.pode_expedir() or not public.pode_acrescentar()
+     or (current_setting('naymovie.renomeando', true) = '1' and public.pode_cadastrar()) then
     if tg_op = 'DELETE' then return old; end if;
     return new;
   end if;
@@ -242,7 +257,8 @@ begin
   if public.exp_saiu(case when tg_op = 'DELETE' then old.expedicao_id else new.expedicao_id end) then
     raise exception 'Só o setor Expedição (ou a Gestão) altera os itens da expedição' using errcode = '42501';
   end if;
-  if tg_op = 'INSERT' and new.extra ? 'add' then return new; end if;
+  -- item novo: extra só com a marca do acréscimo (objeto)
+  if tg_op = 'INSERT' and (new.extra - 'add') = '{}'::jsonb and jsonb_typeof(new.extra -> 'add') = 'object' then return new; end if;
   -- marca de retirada (objeto em extra.ret); ordem muda quando um item do meio sai
   if tg_op = 'UPDATE' and (to_jsonb(new) - 'extra' - 'atualizado_em' - 'ordem') = (to_jsonb(old) - 'extra' - 'atualizado_em' - 'ordem')
      and (new.extra - 'ret') = (old.extra - 'ret')

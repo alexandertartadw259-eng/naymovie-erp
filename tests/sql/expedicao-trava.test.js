@@ -346,3 +346,37 @@ test('com RM de sufixo repetida a 0015 não cria o índice e não falha', async 
   await db.exec(sql);
   expect((await db.query(`select 1 from pg_indexes where indexname = 'reservas_rm_complemento_uq'`)).rows.length).toBe(0);
 });
+
+// revisão final: pedido de parceiro bem formado, item novo só com extra.add, renomear só com pode_cadastrar
+test('locação: cada pedido de parceiro é objeto com eq texto e q número > 0', async () => {
+  const c = await mk('RESERVADO', 'SEPARACAO');
+  const ok = (q, p) => asUser(db, U.locacao, tx => tx.query(q, p));
+  await ok(`update expedicoes set extra = '{"pend":[{"eq":"X","q":2,"por":"A","em":1}]}' where id = $1`, [c.xid]);
+  for (const pend of ['[{"eq":"X","q":"<img src=x onerror=alert(1)>"}]', '[{"eq":"X","q":0}]', '[{"eq":"X","q":-1}]', '[{"eq":1,"q":1}]',
+    '[{"q":1}]', '["texto"]', '[{"eq":"X"}]', '{"eq":"X","q":1}', '"x"'])
+    expect((await erro(ok(`update expedicoes set extra = jsonb_build_object('pend', $2::jsonb) where id = $1`, [c.xid, pend]))).code).toBe('42501');
+  // Expedição grava como antes (a tela escapa)
+  await asUser(db, U.expedicao, tx => tx.query(`update expedicoes set extra = '{"pend":[{"eq":"X","q":"1"}]}' where id = $1`, [c.xid]));
+});
+
+test('locação: item novo só leva extra.add (objeto)', async () => {
+  const c = await mk('RESERVADO', 'SEPARACAO');
+  const ins = extra => asUser(db, U.locacao, tx => tx.query(`insert into exp_itens(expedicao_id, codigo, equipamento, qtd, extra) values ($1, '9', $2, 1, $3::jsonb)`, [c.xid, c.eq, extra]));
+  for (const ex of ['{"add":{"por":"A"},"ret":2}', '{"add":{"por":"A"},"ck_r":{"a":1}}', '{"add":1}', '{"add":"x"}'])
+    expect((await erro(ins(ex))).code).toBe('42501');
+  await ins('{"add":{"por":"A","em":1}}');
+});
+
+test('locação com naymovie.renomeando ligado não passa a trava do acréscimo (sem pode_cadastrar)', async () => {
+  const c = await mk('RESERVADO', 'SEPARACAO');
+  const e = await erro(asUser(db, U.locacao, async tx => {
+    await tx.query(`select set_config('naymovie.renomeando', '1', true)`);
+    return tx.query(`update expedicoes set rm = '99' where id = $1`, [c.xid]);
+  }));
+  expect(e.code).toBe('42501');
+  const e2 = await erro(asUser(db, U.locacao, async tx => {
+    await tx.query(`select set_config('naymovie.renomeando', '1', true)`);
+    return tx.query(`update exp_itens set qtd = 7 where id = $1`, [c.xi]);
+  }));
+  expect(e2.code).toBe('42501');
+});
