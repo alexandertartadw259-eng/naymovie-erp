@@ -267,3 +267,39 @@ test('rodar a 0015 duas vezes não dá erro', async () => {
   await db.exec(sql);
   await db.exec(sql);
 });
+
+// Locação e Comercial: acrescentam, retiram e aprovam parceiro (só extra da expedição, item novo, marca de retirada)
+test('locação e comercial mexem só em extra, item novo e marca de retirada', async () => {
+  const cm = await mkUser(db, { setor: 'Comercial', login: 'comercial' + (++n) });
+  const co = await mkUser(db, { setor: 'Compras', login: 'compras' + n });
+  for (const u of [U.locacao, cm]) {
+    const c = await mk('RESERVADO', 'SEPARACAO');
+    await asUser(db, u, tx => tx.query(`update expedicoes set extra = '{"pend":[{"eq":"X","q":1}]}' where id = $1`, [c.xid]));
+    await asUser(db, u, tx => tx.query(`update expedicoes set extra = '{}' where id = $1`, [c.xid]));
+    const novo = (await asUser(db, u, tx => tx.query(`insert into exp_itens(expedicao_id, codigo, equipamento, qtd, extra) values ($1, '9', $2, 1, '{"add":{"por":"A"}}') returning id`, [c.xid, c.eq]))).rows[0].id;
+    await asUser(db, u, tx => tx.query(`update exp_itens set extra = '{"add":{"por":"A"},"ret":{"por":"A"}}' where id = $1`, [c.xi]));
+    await asUser(db, u, tx => tx.query('delete from exp_itens where id = $1', [novo]));     // sem conferência: pode sair
+    // o que não pode
+    for (const q of [`update expedicoes set fase = 'CONFERINDO_SAIDA' where id = $1`, `update expedicoes set rm = '99' where id = $1`,
+      `update expedicoes set cliente = 'Outro' where id = $1`])
+      expect((await erro(asUser(db, u, tx => tx.query(q, [c.xid])))).code).toBe('42501');
+    await asUser(db, u, tx => tx.query('delete from expedicoes where id = $1', [c.xid]));   // a política não deixa: nenhuma linha some
+    expect((await db.query('select 1 from expedicoes where id = $1', [c.xid])).rows.length).toBe(1);
+    expect((await erro(asUser(db, u, tx => tx.query(`update exp_itens set qtd = 5 where id = $1`, [c.xi])))).code).toBe('42501');
+    expect((await erro(asUser(db, u, tx => tx.query(`insert into exp_itens(expedicao_id, codigo, equipamento, qtd) values ($1, '8', $2, 1)`, [c.xid, c.eq])))).code).toBe('42501');
+    expect((await erro(asUser(db, u, tx => tx.query(`insert into exp_linhas(exp_item_id, idx, fase, status) values ($1, 'm', 'p', 'conf')`, [c.xi])))).code).toBe('42501');
+    await db.query(`insert into exp_linhas(exp_item_id, idx, fase, status) values ($1, 'm', 'p', 'conf')`, [c.xi]);
+    expect((await erro(asUser(db, u, tx => tx.query('delete from exp_itens where id = $1', [c.xi])))).code).toBe('42501');   // já separado: só marca
+  }
+  // outro setor segue recusado
+  const c = await mk('RESERVADO', 'SEPARACAO');
+  await asUser(db, co, tx => tx.query(`update expedicoes set extra = '{"x":1}' where id = $1`, [c.xid]));   // a política não deixa: nenhuma linha muda
+  expect((await db.query('select extra from expedicoes where id = $1', [c.xid])).rows[0].extra).toEqual({});
+  await erro(asUser(db, co, tx => tx.query(`insert into exp_itens(expedicao_id, codigo, equipamento, qtd, extra) values ($1, '9', $2, 1, '{"add":{}}')`, [c.xid, c.eq])));
+});
+
+test('locação não acrescenta nem aprova depois da saída', async () => {
+  const c = await mk('ALUGADO', 'EM_CAMPO');
+  await db.query(`insert into exp_linhas(exp_item_id, idx, fase, status) values ($1, 'm', 's', 'conf')`, [c.xi]);
+  expect((await erro(asUser(db, U.locacao, tx => tx.query(`insert into exp_itens(expedicao_id, codigo, equipamento, qtd, extra) values ($1, '9', $2, 1, '{"add":{}}')`, [c.xid, c.eq])))).code).toBe('42501');
+});

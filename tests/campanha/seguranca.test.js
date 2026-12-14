@@ -247,14 +247,18 @@ test('[ok] chat: só admin apaga mensagem; apagar_avisos recusa Locação e Expe
 });
 
 test('[ok] expedição: Locação/Compras não alteram nem apagam expedição, itens, linhas e retornos', async () => {
+  // 0015: Locação só mexe em extra, item novo e marca de retirada; o resto o gatilho recusa
+  await fails(asUser(db, U.locacao, tx => q(tx, `update expedicoes set job = 'x' where id = $1`, [EX1])));
+  await fails(asUser(db, U.locacao, tx => q(tx, `update exp_itens set qtd = 9 where id = $1`, [EI1])));
+  await fails(asUser(db, U.locacao, tx => q(tx, `delete from exp_itens`)));   // item já conferido: só a marca de retirada
   for (const uid of [U.locacao, U.compras]) {
     const r = await asUser(db, uid, async tx => [
-      (await q(tx, `update expedicoes set job = 'x' where id = $1`, [EX1])).affectedRows,
-      (await q(tx, `update exp_itens set qtd = 9 where id = $1`, [EI1])).affectedRows,
+      uid == U.locacao ? 0 : (await q(tx, `update expedicoes set job = 'x' where id = $1`, [EX1])).affectedRows,
+      uid == U.locacao ? 0 : (await q(tx, `update exp_itens set qtd = 9 where id = $1`, [EI1])).affectedRows,
       (await q(tx, `update exp_linhas set status = 'canc' where id = $1`, [L1])).affectedRows,
       (await q(tx, `update retornos set trouxe = 'x' where id = $1`, [RT1])).affectedRows,
       (await q(tx, `delete from exp_linhas`)).affectedRows, (await q(tx, `delete from retornos`)).affectedRows,
-      (await q(tx, `delete from exp_itens`)).affectedRows, (await q(tx, `delete from expedicoes`)).affectedRows,
+      uid == U.locacao ? 0 : (await q(tx, `delete from exp_itens`)).affectedRows, (await q(tx, `delete from expedicoes`)).affectedRows,
     ]);
     expect(r).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
   }

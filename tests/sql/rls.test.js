@@ -43,7 +43,9 @@ test('Locação lê expedições mas não altera', async () => {
   await db.exec(`insert into expedicoes(id, job) values ('00000000-0000-0000-0000-00000000e001', 'J')`);
   const r = await asUser(db, U.locacao, tx => q(tx, `select count(*)::int n from expedicoes`));
   expect(r.rows[0].n).toBeGreaterThan(0);
-  const up = await asUser(db, U.locacao, tx => q(tx, `update expedicoes set fase = 'EM_CAMPO' where id = '00000000-0000-0000-0000-00000000e001'`));
+  // 0015: Locação só mexe em extra (pedido de parceiro); a fase segue com a Expedição
+  await fails(asUser(db, U.locacao, tx => q(tx, `update expedicoes set fase = 'EM_CAMPO' where id = '00000000-0000-0000-0000-00000000e001'`)));
+  const up = await asUser(db, U.compras, tx => q(tx, `update expedicoes set fase = 'EM_CAMPO' where id = '00000000-0000-0000-0000-00000000e001'`));
   expect(up.affectedRows).toBe(0);
 });
 

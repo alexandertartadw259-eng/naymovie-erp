@@ -187,3 +187,62 @@ create trigger exp_itens_trava before insert or update or delete on public.exp_i
   for each row execute function public.tg_exp_item_trava();
 
 revoke execute on function public.tg_reserva_trava(), public.tg_item_reserva_trava(), public.tg_expedicao_trava(), public.tg_exp_item_trava() from public, anon;
+
+-- ---------- Locação e Comercial acrescentam, retiram e aprovam parceiro ----------
+-- (A trava só vale para quem entra pela política acima, isto é, Locação e Comercial; as outras mudanças vêm de funções do servidor, como renomear, ou de cascatas.)
+-- Quem não é Gestão nem Expedição só mexe no que o app grava nessas ações:
+--   expedicoes: só extra (pedidos de parceiro em x.pend) — o histórico vai para a tabela de eventos;
+--   exp_itens:  entrar item novo (com a marca extra.add), gravar a marca de retirada (só extra) e apagar item que ainda não tem conferência (nenhuma linha).
+-- Nada em exp_linhas, retornos nem apagar expedição. A trava depois da saída (acima) continua valendo por cima.
+create or replace function public.pode_acrescentar() returns boolean
+  language sql stable security definer set search_path = public as $$
+  select coalesce((select admin or setor in ('Gestão','Expedição','Locação','Comercial') from perfis where id = auth.uid() and ativo), false)
+$$;
+revoke execute on function public.pode_acrescentar() from public, anon;
+grant execute on function public.pode_acrescentar() to authenticated;
+
+drop policy if exists expedicoes_acrescentar_alterar on public.expedicoes;
+create policy expedicoes_acrescentar_alterar on public.expedicoes for update to authenticated
+  using (public.pode_acrescentar()) with check (public.pode_acrescentar());
+drop policy if exists exp_itens_acrescentar_criar on public.exp_itens;
+create policy exp_itens_acrescentar_criar on public.exp_itens for insert to authenticated with check (public.pode_acrescentar());
+drop policy if exists exp_itens_acrescentar_alterar on public.exp_itens;
+create policy exp_itens_acrescentar_alterar on public.exp_itens for update to authenticated
+  using (public.pode_acrescentar()) with check (public.pode_acrescentar());
+drop policy if exists exp_itens_acrescentar_apagar on public.exp_itens;
+create policy exp_itens_acrescentar_apagar on public.exp_itens for delete to authenticated using (public.pode_acrescentar());
+
+create or replace function public.tg_expedicao_acrescenta() returns trigger
+  language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null or public.pode_expedir() or not public.pode_acrescentar() or current_setting('naymovie.renomeando', true) = '1' then
+    if tg_op = 'DELETE' then return old; end if;
+    return new;
+  end if;
+  if tg_op = 'UPDATE' and (to_jsonb(new) - 'extra' - 'atualizado_em') = (to_jsonb(old) - 'extra' - 'atualizado_em') then
+    return new;
+  end if;
+  raise exception 'Só o setor Expedição (ou a Gestão) altera a expedição' using errcode = '42501';
+end $$;
+drop trigger if exists expedicoes_acrescenta on public.expedicoes;
+create trigger expedicoes_acrescenta before insert or update or delete on public.expedicoes
+  for each row execute function public.tg_expedicao_acrescenta();
+
+create or replace function public.tg_exp_item_acrescenta() returns trigger
+  language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null or public.pode_expedir() or not public.pode_acrescentar() or current_setting('naymovie.renomeando', true) = '1' then
+    if tg_op = 'DELETE' then return old; end if;
+    return new;
+  end if;
+  if tg_op = 'UPDATE' and new.unidade_id is null and old.unidade_id is not null and not exists (select 1 from public.unidades u where u.id = old.unidade_id) then return new; end if;
+  if tg_op = 'INSERT' and new.extra ? 'add' then return new; end if;
+  if tg_op = 'UPDATE' and (to_jsonb(new) - 'extra' - 'atualizado_em') = (to_jsonb(old) - 'extra' - 'atualizado_em') then return new; end if;
+  if tg_op = 'DELETE' and not exists (select 1 from exp_linhas l where l.exp_item_id = old.id) then return old; end if;
+  raise exception 'Só o setor Expedição (ou a Gestão) altera os itens da expedição' using errcode = '42501';
+end $$;
+drop trigger if exists exp_itens_acrescenta on public.exp_itens;
+create trigger exp_itens_acrescenta before insert or update or delete on public.exp_itens
+  for each row execute function public.tg_exp_item_acrescenta();
+
+revoke execute on function public.tg_expedicao_acrescenta(), public.tg_exp_item_acrescenta() from public, anon;

@@ -28,16 +28,16 @@ const avisos = page => page.evaluate(() => globalThis.__avisos || []);
 const recusas = page => page.evaluate(() => (globalThis.__avisos || []).filter(m => /permiss|alterou|Não foi possível|Falha|inválido|Só há/i.test(m)));
 
 // Grava no banco (como outro aparelho) os equipamentos e uma reserva com um de cada; entra como Expedição e abre a RM.
-async function rmEmSeparacao(page, rm, eqs) {
-  await page.evaluate(async ({ rm, eqs }) => {
+async function rmEmSeparacao(page, rm, eqs, qtd = 3) {
+  await page.evaluate(async ({ rm, eqs, qtd }) => {
     const ins = async (tab, row) => {
       const cols = Object.keys(row).map(c => '"' + c + '"').join(', ');
       return (await __pg.query(`insert into public.${tab} (${cols}) select ${cols} from jsonb_populate_record(null::public.${tab}, $1::jsonb) returning to_jsonb(${tab}.*) j`, [JSON.stringify(row)])).rows[0].j;
     };
-    for (const n of eqs) await ins('equipamentos', { nome: n, tipo: 'Teste', qtd: 3 });
+    for (const n of eqs) await ins('equipamentos', { nome: n, tipo: 'Teste', qtd });
     const r = await ins('reservas', { rm, job: 'ABAS ' + rm, vendedor: 'Ana', carregamento: '2031-06-10', devolucao: '2031-06-12', status: 'RESERVADO' });
     for (const n of eqs.slice(0, 2)) await ins('reserva_itens', { reserva_id: r.id, equipamento: n, qtd: 1, extra: {} });
-  }, { rm, eqs });
+  }, { rm, eqs, qtd });
   await entrar(page, 'expedicao');
   await expect.poll(() => page.evaluate(rm => RESA().some(r => r.rm == rm), rm)).toBe(true);
   await page.evaluate(rm => exFromRes(rk(RESA().find(r => r.rm == rm)), 's'), rm);
@@ -154,5 +154,150 @@ test('conferido não muda quando um item é acrescentado', async ({ page }) => {
   expect(await sql(page, `select i.equipamento eq, l.status from exp_linhas l join exp_itens i on i.id = l.exp_item_id join expedicoes e on e.id = i.expedicao_id where e.rm = '9805' and l.fase = 's' order by i.equipamento`))
     .toEqual([{ eq: 'Abas Spot A5', status: 'conf' }]);
   expect(await recusas(page)).toEqual([]);
+  expect(erros).toEqual([]);
+});
+
+// ---- acrescentar, retirar, guardar e parceiro ----
+const acrPreencher = async (page, eq, q) => { await page.locator('#acr_eq').fill(eq); await page.locator('#acr_q').fill(String(q)); };
+const reservaItem = (page, rm, eq) => sql(page, `select ri.qtd, ri.origem, ri.fornecedor from reserva_itens ri join reservas r on r.id = ri.reserva_id where r.rm = '${rm}' and ri.equipamento = '${eq}' order by ri.origem`);
+const livre = (page, eq) => page.evaluate(eq => { const x = EX(cx); return use(eq, x.sp, x.rp).free; }, eq);
+const abrirRM = (page, rm) => page.evaluate(rm => { openEx(S.ex.find(e => e.rm == rm).id); }, rm);
+
+test('acrescentar com estoque entra NOVO e soma na reserva', async ({ page }) => {
+  const erros = await abrir(page);
+  await rmEmSeparacao(page, '9806', ['Abas Spot A6', 'Abas Spot B6', 'Abas Spot C6']);
+  await page.locator('#v button', { hasText: '+ Acrescentar item' }).click();
+  await acrPreencher(page, 'Abas Spot B6', 2);
+  await page.locator('#dlg button', { hasText: 'Acrescentar' }).click();
+  await expect(page.locator('#dlg')).toBeHidden();
+  const it = (await page.evaluate(() => EX(cx).items.map(t => [t.eq, t.qty, !!t.add]))).sort((a, b) => a[0].localeCompare(b[0]) || a[1] - b[1]);
+  expect(it).toEqual([['Abas Spot A6', 1, false], ['Abas Spot B6', 1, false], ['Abas Spot B6', 2, true]]);
+  expect(await contagens(page)).toEqual(['Separação 3', 'Conferência de saída 0', 'Alugado 0', 'Retorno 0', 'Devolvido 0']);
+  await expect(linha(page, 'Abas Spot B6').locator('.chip', { hasText: 'NOVO' })).toHaveCount(1);
+  await sincronizado(page);
+  expect(await reservaItem(page, '9806', 'Abas Spot B6')).toEqual([{ qtd: 3, origem: 'PRÓPRIO', fornecedor: null }]);
+  expect(await recusas(page)).toEqual([]);
+  expect(erros).toEqual([]);
+});
+
+test('acrescentar sem estoque recusa e locação pega de parceiro', async ({ page }) => {
+  const erros = await abrir(page);
+  await rmEmSeparacao(page, '9807', ['Abas Spot A7', 'Abas Spot B7'], 1);
+  await page.evaluate(() => acrDlg());
+  await acrPreencher(page, 'Abas Spot A7', 1);
+  await page.locator('#dlg button', { hasText: 'Acrescentar' }).click();
+  await expect(page.locator('#dlg')).toContainText('Sem estoque próprio de ');
+  await expect(page.locator('#dlg')).toContainText('Recomendar parceiro');
+  expect(await page.evaluate(() => EX(cx).items.length)).toBe(2);
+  await page.locator('#dlg button', { hasText: 'Cancelar' }).click();
+  await sincronizado(page);
+  await entrar(page, 'locacao');
+  await abrirRM(page, '9807');
+  await page.evaluate(() => acrDlg());
+  await acrPreencher(page, 'Abas Spot A7', 1);
+  await page.locator('#dlg button', { hasText: 'Acrescentar' }).click();
+  await expect(page.locator('#dlg')).toContainText('Pegar de parceiro');
+  await page.locator('#acr_fn').fill('Parceiro Luz');
+  await page.locator('#dlg button', { hasText: 'Pegar de parceiro' }).click();
+  expect(await page.evaluate(() => EX(cx).items.length)).toBe(2);   // parceiro não cria item na expedição
+  await sincronizado(page);
+  expect(await reservaItem(page, '9807', 'Abas Spot A7')).toEqual([
+    { qtd: 1, origem: 'PARCEIRO', fornecedor: 'Parceiro Luz' }, { qtd: 1, origem: 'PRÓPRIO', fornecedor: null }]);
+  expect(await recusas(page)).toEqual([]);
+  expect(erros).toEqual([]);
+});
+
+test('expedição recomenda parceiro e locação aprova', async ({ page }) => {
+  const erros = await abrir(page);
+  await rmEmSeparacao(page, '9808', ['Abas Spot A8', 'Abas Spot B8'], 1);
+  await page.evaluate(() => acrDlg());
+  await acrPreencher(page, 'Abas Spot A8', 1);
+  await page.locator('#dlg button', { hasText: 'Acrescentar' }).click();
+  await page.locator('#dlg button', { hasText: 'Recomendar parceiro' }).click();
+  expect(await page.evaluate(() => EX(cx).pend.map(p => [p.eq, p.q]))).toEqual([['Abas Spot A8', 1]]);
+  await expect(page.locator('#v')).toContainText('Aguardando Locação: pegar de parceiro');
+  await expect(page.locator('#v button', { hasText: 'Aprovar parceiro' })).toHaveCount(0);   // a Expedição não aprova
+  expect(await page.evaluate(() => saidaBloqueio({ ...EX(cx), phase: 'CONFERINDO_SAIDA' }))).toBe('Há item aguardando a Locação: aprove ou recuse antes da saída');
+  await sincronizado(page);
+  await entrar(page, 'locacao');
+  await abrirRM(page, '9808');
+  await expect(page.locator('#v')).toContainText('Aguardando Locação: pegar de parceiro');
+  await page.locator('#v button', { hasText: 'Aprovar parceiro' }).click();
+  await page.locator('#pa_fn').fill('Parceiro Sol');
+  await page.locator('#dlg button', { hasText: 'Aprovar parceiro' }).click();
+  expect(await page.evaluate(() => EX(cx).pend.length)).toBe(0);
+  await sincronizado(page);
+  expect(await reservaItem(page, '9808', 'Abas Spot A8')).toEqual([
+    { qtd: 1, origem: 'PARCEIRO', fornecedor: 'Parceiro Sol' }, { qtd: 1, origem: 'PRÓPRIO', fornecedor: null }]);
+  expect(await page.evaluate(() => EX(cx).log.map(l => l.t).filter(t => /parceiro/i.test(t)).length)).toBeGreaterThanOrEqual(2);
+  expect(await recusas(page)).toEqual([]);
+  expect(erros).toEqual([]);
+});
+
+test('recusar pedido de parceiro tira o pendente', async ({ page }) => {
+  const erros = await abrir(page);
+  await rmEmSeparacao(page, '9809', ['Abas Spot A9', 'Abas Spot B9'], 1);
+  await page.evaluate(() => { EX(cx).pend = [{ eq: 'Abas Spot A9', q: 1, por: 'Ana', em: Date.now() }]; save(); });
+  await sincronizado(page);
+  await entrar(page, 'locacao');
+  await abrirRM(page, '9809');
+  await page.locator('#v button', { hasText: 'Recusar' }).click();
+  expect(await page.evaluate(() => EX(cx).pend.length)).toBe(0);
+  expect(await page.evaluate(() => EX(cx).log.at(-1).t)).toContain('Abas Spot A9');
+  expect(erros).toEqual([]);
+});
+
+test('retirar antes de separar some e libera', async ({ page }) => {
+  const erros = await abrir(page);
+  await rmEmSeparacao(page, '9810', ['Abas Spot A10', 'Abas Spot B10', 'Abas Spot C10']);
+  await page.evaluate(() => acrDlg());
+  await acrPreencher(page, 'Abas Spot C10', 1);
+  await page.locator('#dlg button', { hasText: 'Acrescentar' }).click();
+  const antes = await livre(page, 'Abas Spot C10');
+  expect(await page.evaluate(() => EX(cx).items.length)).toBe(3);
+  await linha(page, 'Abas Spot C10').locator('button', { hasText: 'Retirar' }).click();
+  expect(await page.evaluate(() => EX(cx).items.map(t => t.eq).sort())).toEqual(['Abas Spot A10', 'Abas Spot B10']);
+  expect(await livre(page, 'Abas Spot C10')).toBe(antes + 1);
+  await sincronizado(page);
+  expect(await reservaItem(page, '9810', 'Abas Spot C10')).toEqual([]);
+  expect(await recusas(page)).toEqual([]);
+  expect(erros).toEqual([]);
+});
+
+test('retirado só libera no guardei', async ({ page }) => {
+  const erros = await abrir(page);
+  await rmEmSeparacao(page, '9811', ['Abas Spot A11', 'Abas Spot B11']);
+  await linha(page, 'Abas Spot A11').locator('.b-conf').click();   // separado
+  const antes = await livre(page, 'Abas Spot A11');
+  await aba(page, 'Conferência de saída').click();
+  await linha(page, 'Abas Spot A11').locator('button', { hasText: 'Retirar' }).click();
+  const t = await page.evaluate(() => EX(cx).items.find(i => i.eq == 'Abas Spot A11').ret);
+  expect(t).toMatchObject({ por: expect.any(String), em: expect.any(Number) });
+  expect(await livre(page, 'Abas Spot A11')).toBe(antes);           // ainda ocupa
+  await aba(page, 'Separação').click();
+  await expect(linha(page, 'Abas Spot A11').locator('.chip', { hasText: 'RETIRADO' })).toBeVisible();
+  await linha(page, 'Abas Spot A11').locator('button', { hasText: 'Guardei na prateleira' }).click();
+  expect(await livre(page, 'Abas Spot A11')).toBe(antes + 1);
+  expect(await page.evaluate(() => EX(cx).items.map(i => i.eq))).toEqual(['Abas Spot B11']);
+  expect(await page.evaluate(() => EX(cx).log.map(l => l.t))).toContain('Guardado na prateleira: Abas Spot A11 ×1');
+  await sincronizado(page);
+  expect(await reservaItem(page, '9811', 'Abas Spot A11')).toEqual([]);
+  expect(await recusas(page)).toEqual([]);
+  expect(erros).toEqual([]);
+});
+
+test('saída bloqueada com pedido pendente', async ({ page }) => {
+  const erros = await abrir(page);
+  await rmEmSeparacao(page, '9812', ['Abas Spot A12', 'Abas Spot B12']);
+  await page.locator('#v button', { hasText: 'Confirmar todos os pendentes' }).first().click();
+  await expect.poll(() => fase(page)).toBe('CONFERINDO_SAIDA');
+  await page.evaluate(() => acrDlg());
+  await acrPreencher(page, 'Abas Spot A12', 3);
+  await page.locator('#dlg button', { hasText: 'Acrescentar' }).click();
+  await page.locator('#dlg button', { hasText: 'Recomendar parceiro' }).click();
+  await page.evaluate(() => { globalThis.__avisos = []; });
+  await page.locator('#v button', { hasText: 'Confirmar saída' }).click();
+  await expect.poll(() => avisos(page)).toContain('Há item aguardando a Locação: aprove ou recuse antes da saída');
+  expect(await fase(page)).toBe('CONFERINDO_SAIDA');
   expect(erros).toEqual([]);
 });

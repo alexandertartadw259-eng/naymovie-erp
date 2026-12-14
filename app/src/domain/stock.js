@@ -46,7 +46,7 @@ export function use(n, a, b) {
     x.items.forEach(i => {
       if (i.eq != n || i.ext || cancS(i)) return;
       if (!x.rk && RA.some(r => r.rm && r.rm == x.rm && r.eq == n && !isExt(r))) return;
-      const left = i.qty - (i.ret || 0);
+      const left = i.qty - (typeof i.ret === 'number' ? i.ret : 0);
       if (left <= 0) return;
       if (ovl({ c: x.sp, d: x.rp }, a, b)) hard.push({ rm: x.rm, job: x.job, q: left, c: x.sp, d: x.rp, s: 'EXPEDIÇÃO' });
     });
