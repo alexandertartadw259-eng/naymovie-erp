@@ -417,3 +417,157 @@ test('links entre RM e complemento', async ({ page }) => {
   expect(await page.evaluate(() => EX(cx).rm)).toBe('9825');
   expect(erros).toEqual([]);
 });
+
+// ---- revisão final: caminhos antigos de acrescentar, trava das reservas, pedido por chave e XSS ----
+// o diálogo antigo de "Adicionar item" (equipamento por quantidade) e o botão Adicionar
+const adicionarAntigo = (page, eq, q) => page.evaluate(([eq, q]) => {
+  dlg(`<h2>Adicionar item</h2><select id="ie"><option value="${esc(eq)}">${esc(eq)}</option></select><div id="iu"></div><div id="iqw"><input id="iq" type="number" value="${q}"></div>`);
+  itemSave();
+}, [eq, q]);
+
+test('Adicionar item e QR na Conferência de saída entram NOVO na Separação, com a reserva', async ({ page }) => {
+  const erros = await abrir(page);
+  await rmEmSeparacao(page, '9830', ['Abas Spot A30', 'Abas Spot B30', 'Abas Spot C30', 'Abas Spot D30']);
+  await expect(page.locator('#v button', { hasText: 'Adicionar item' })).toHaveCount(1);   // antes da conferência: monta a lista
+  await page.locator('#v button', { hasText: 'Confirmar todos os pendentes' }).first().click();
+  await expect.poll(() => fase(page)).toBe('CONFERINDO_SAIDA');
+  await expect(page.locator('#v button', { hasText: /^Adicionar item$/ })).toHaveCount(0);   // depois: só o "+ Acrescentar item"
+  await adicionarAntigo(page, 'Abas Spot C30', 2);
+  // separação por QR de um modelo que não está na RM
+  await page.evaluate(() => qrSeparar(null, 'Abas Spot D30', 1, null));
+  await page.evaluate(() => { stopCam(); close_(); });
+  const its = await page.evaluate(() => EX(cx).items.filter(t => t.add).map(t => [t.eq, t.qty, typeof t.add.em]).sort());
+  expect(its).toEqual([['Abas Spot C30', 2, 'number'], ['Abas Spot D30', 1, 'number']]);
+  expect(await contagens(page)).toEqual(['Separação 2', 'Conferência de saída 2', 'Alugado 0', 'Retorno 0', 'Devolvido 0']);
+  await aba(page, 'Separação').click();
+  await expect(linha(page, 'Abas Spot C30').locator('.chip', { hasText: 'NOVO' })).toBeVisible();
+  await expect(linha(page, 'Abas Spot D30').locator('.chip', { hasText: 'NOVO' })).toBeVisible();
+  expect(await page.evaluate(() => saidaBloqueio(EX(cx)))).toBe('Separe ou guarde os itens da aba Separação antes de confirmar a saída');
+  expect(await page.evaluate(() => EX(cx).log.map(l => l.t))).toEqual(expect.arrayContaining(['Item acrescentado: Abas Spot C30 ×2', 'Item acrescentado: Abas Spot D30 ×1']));
+  await sincronizado(page);
+  expect(await reservaItem(page, '9830', 'Abas Spot C30')).toEqual([{ qtd: 2, origem: 'PRÓPRIO', fornecedor: null }]);
+  expect(await reservaItem(page, '9830', 'Abas Spot D30')).toEqual([{ qtd: 1, origem: 'PRÓPRIO', fornecedor: null }]);
+  expect(await recusas(page)).toEqual([]);
+  expect(erros).toEqual([]);
+});
+
+test('Adicionar item antes da conferência: dentro da reserva não é NOVO; além dela é NOVO e soma', async ({ page }) => {
+  const erros = await abrir(page);
+  await rmEmSeparacao(page, '9831', ['Abas Spot A31', 'Abas Spot B31', 'Abas Spot C31']);
+  // como se a unidade tivesse faltado ao iniciar: o item A sai da lista e volta pelo Adicionar item
+  await page.evaluate(() => { const x = EX(cx); x.items = x.items.filter(t => t.eq != 'Abas Spot A31'); save(); render(); });
+  await adicionarAntigo(page, 'Abas Spot A31', 1);
+  await adicionarAntigo(page, 'Abas Spot C31', 1);
+  const its = await page.evaluate(() => EX(cx).items.map(t => [t.eq, !!t.add]).sort());
+  expect(its).toEqual([['Abas Spot A31', false], ['Abas Spot B31', false], ['Abas Spot C31', true]]);
+  await sincronizado(page);
+  expect(await reservaItem(page, '9831', 'Abas Spot A31')).toEqual([{ qtd: 1, origem: 'PRÓPRIO', fornecedor: null }]);
+  expect(await reservaItem(page, '9831', 'Abas Spot C31')).toEqual([{ qtd: 1, origem: 'PRÓPRIO', fornecedor: null }]);
+  expect(await recusas(page)).toEqual([]);
+  expect(erros).toEqual([]);
+});
+
+test('Adicionar item sem estoque cai no caminho do parceiro', async ({ page }) => {
+  const erros = await abrir(page);
+  await rmEmSeparacao(page, '9832', ['Abas Spot A32', 'Abas Spot B32'], 1);
+  await page.locator('#v button', { hasText: 'Confirmar todos os pendentes' }).first().click();
+  await expect.poll(() => fase(page)).toBe('CONFERINDO_SAIDA');
+  await adicionarAntigo(page, 'Abas Spot A32', 1);
+  await expect(page.locator('#dlg')).toContainText('Sem estoque próprio de ');
+  await expect(page.locator('#dlg')).toContainText('Recomendar parceiro');
+  expect(await page.evaluate(() => EX(cx).items.length)).toBe(2);
+  expect(erros).toEqual([]);
+});
+
+test('retirar item com marca s (sem p) fica RETIRADO e Separação vazia anda a fase', async ({ page }) => {
+  const erros = await abrir(page);
+  await rmEmSeparacao(page, '9833', ['Abas Spot A33', 'Abas Spot B33']);
+  // item antigo: marca s sem p (como a saída antiga gravava)
+  await page.evaluate(() => { const t = EX(cx).items.find(i => i.eq == 'Abas Spot A33'); t.cf = { s: { st: 'conf', by: 'X', ts: Date.now() } }; save(); render(); });
+  await page.evaluate(() => retirar(EX(cx).items.find(i => i.eq == 'Abas Spot A33').id));
+  expect(await page.evaluate(() => typeof EX(cx).items.find(i => i.eq == 'Abas Spot A33').ret)).toBe('object');
+  await aba(page, 'Separação').click();
+  await expect(linha(page, 'Abas Spot A33').locator('.chip', { hasText: 'RETIRADO' })).toBeVisible();
+  await linha(page, 'Abas Spot B33').locator('.b-conf').click();
+  expect(await fase(page)).toBe('SEPARACAO');                                  // o retirado ainda está na Separação
+  await linha(page, 'Abas Spot A33').locator('button', { hasText: 'Guardei na prateleira' }).click();
+  await expect.poll(() => fase(page)).toBe('CONFERINDO_SAIDA');               // Separação vazia: a fase anda
+  // retirar o último pendente (sem marca) também anda a fase
+  await rmEmSeparacao(page, '9834', ['Abas Spot A34', 'Abas Spot B34']);
+  await linha(page, 'Abas Spot A34').locator('.b-conf').click();
+  await linha(page, 'Abas Spot B34').locator('button', { hasText: 'Retirar' }).click();
+  await expect.poll(() => fase(page)).toBe('CONFERINDO_SAIDA');
+  expect(await page.evaluate(() => EX(cx).log.map(l => l.t))).toContain('Separação conferida · Fase: Conferência de saída');
+  await sincronizado(page);
+  expect(await recusas(page)).toEqual([]);
+  expect(erros).toEqual([]);
+});
+
+test('pedido de parceiro: quantidade não vira HTML e aprovar acha o pedido pela chave', async ({ page }) => {
+  const erros = await abrir(page);
+  await rmEmSeparacao(page, '9835', ['Abas Spot A35', 'Abas Spot B35'], 1);
+  await page.evaluate(() => {
+    globalThis.__xss = 0;
+    EX(cx).pend = [{ eq: 'Abas Spot A35', q: '<img src=x onerror="__xss++">', por: '<b id=xp>Ana</b>', em: 1 }, { eq: 'Abas Spot B35', q: 1, por: 'Bia', em: 2 }];
+    save();
+  });
+  await sincronizado(page);
+  await entrar(page, 'locacao');
+  await abrirRM(page, '9835');
+  await expect(page.locator('#v')).toContainText('Aguardando Locação: pegar de parceiro');
+  await expect(page.locator('#v img[src="x"]')).toHaveCount(0);
+  await expect(page.locator('#v #xp')).toHaveCount(0);
+  // abre a aprovação do segundo; antes de tocar, o primeiro some (outro aparelho resolveu)
+  await page.locator('#v button', { hasText: 'Aprovar parceiro' }).nth(1).click();
+  await expect(page.locator('#dlg')).toContainText('Abas Spot B35');
+  await page.evaluate(() => { EX(cx).pend.shift(); });
+  await page.locator('#pa_fn').fill('Parceiro Lua');
+  await page.locator('#dlg button', { hasText: 'Aprovar parceiro' }).click();
+  expect(await page.evaluate(() => EX(cx).pend)).toEqual([]);
+  expect(await page.evaluate(() => EX(cx).log.at(-1).t)).toContain('Abas Spot B35');
+  expect(await page.evaluate(() => globalThis.__xss)).toBe(0);
+  // chave que não existe mais: avisa e não mexe
+  await page.evaluate(() => { globalThis.__avisos = []; parcRecusar('1|Abas Spot A35'); });
+  await expect.poll(() => avisos(page)).toContain('Esse pedido já foi resolvido: a tela foi atualizada');
+  expect(erros).toEqual([]);
+});
+
+test('reserva que já saiu: Editar e Cancelar da lista antiga só para a Gestão', async ({ page }) => {
+  const erros = await abrir(page);
+  await rmSaiu(page, '9836', ['Abas Spot A36', 'Abas Spot B36']);
+  await entrar(page, 'locacao');
+  const k = await page.evaluate(() => rk(RESA().find(r => r.rm == '9836')));
+  for (const f of ['resEdit', 'resCancG', 'resCancGG']) {
+    await page.evaluate(() => { globalThis.__avisos = []; close_(); });
+    await page.evaluate(([f, k]) => globalThis[f](k), [f, k]);
+    await expect.poll(() => avisos(page)).toContain(TRAVA);
+    await expect(page.locator('#dlg')).toBeHidden();
+  }
+  expect(await page.evaluate(() => RESA().filter(r => r.rm == '9836').map(r => r.s))).toEqual(['ALUGADO', 'ALUGADO']);
+  await entrar(page, 'gestao');
+  await page.evaluate(k => resCancG(k), k);
+  await expect(page.locator('#dlg')).toContainText('Cancelar reserva');
+  expect(erros).toEqual([]);
+});
+
+test('complemento: RM /A da planilha não é complemento e criar complemento entra no histórico da original', async ({ page }) => {
+  const erros = await abrir(page);
+  await rmSaiu(page, '9837', ['Abas Spot A37', 'Abas Spot B37']);
+  await page.evaluate(() => { const x = EX(cx); S.ex.push({ id: 'pla9837', rm: '9837/A', job: x.job, cli: x.cli, sp: x.sp, rp: x.rp, phase: 'SEPARACAO', items: [], log: [], rets: [] }); render(); });
+  await expect(page.locator('#v')).not.toContainText('Complementos: RM 9837/A');
+  await page.evaluate(() => openEx('pla9837'));
+  await expect(page.locator('#v')).not.toContainText('Complemento de RM 9837');
+  await page.evaluate(() => { S.ex = S.ex.filter(x => x.id != 'pla9837'); save(); });
+  await sincronizado(page);
+  await entrar(page, 'locacao');
+  await abrirRM(page, '9837');
+  await page.locator('#v button', { hasText: '+ Criar complemento RM 9837/B' }).click();
+  await page.evaluate(() => { RN.l[0].eq = 'Abas Spot A37'; resR(); });
+  await page.locator('#dlg button', { hasText: 'Salvar reserva' }).click();
+  await expect(page.locator('#dlg')).toBeHidden();
+  await sincronizado(page);
+  expect(await page.evaluate(() => S.ex.find(x => x.rm == '9837').log.map(l => l.t).some(t => t.startsWith('Complemento criado: RM 9837/B')))).toBe(true);
+  expect(await page.evaluate(() => S.ev.some(e => e.eq == 'RM 9837' && e.txt == 'Complemento RM 9837/B criado'))).toBe(true);
+  expect(await recusas(page)).toEqual([]);
+  expect(erros).toEqual([]);
+});
