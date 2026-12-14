@@ -364,4 +364,4 @@ body.col .logo i{display:block;width:34px;height:14px;border-radius:0;box-shadow
 :root[data-theme="dark"] body.col .logo i{background-image:url(./assets/marca/marca-escuro.png)}
 
 /* aba do menu ativa: marquinha vermelha da marca */
-.nb.on{box-shadow:inset 3px 0 0 var(--mk),var(--sh1)}
+.nb.on{box-shadow:inset 3px 0 0 var(--mk)}
