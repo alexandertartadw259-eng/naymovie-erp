@@ -301,3 +301,119 @@ test('saída bloqueada com pedido pendente', async ({ page }) => {
   expect(await fase(page)).toBe('CONFERINDO_SAIDA');
   expect(erros).toEqual([]);
 });
+
+// ---- trava depois da saída e complemento N°/B ----
+const TRAVA = 'RM já saiu: só a Gestão edita ou cancela.';
+const pessoaOk = async (page, nome) => {
+  await page.locator('#dlg #pn').fill(nome);
+  await page.locator('#dlg #pd').fill('123');
+  await page.locator('#dlg button', { hasText: 'Confirmar' }).click();
+};
+// separa, confere e libera a saída como Expedição; deixa a RM em EM_CAMPO
+async function rmSaiu(page, rm, eqs) {
+  await rmEmSeparacao(page, rm, eqs);
+  await page.locator('#v button', { hasText: 'Confirmar todos os pendentes' }).first().click();
+  await expect.poll(() => fase(page)).toBe('CONFERINDO_SAIDA');
+  await page.locator('#v button', { hasText: 'Confirmar todos os pendentes' }).first().click();
+  await page.locator('#v button[onclick="advance()"]').click();
+  await pessoaOk(page, 'JOÃO RETIRA');
+  await expect.poll(() => fase(page)).toBe('EM_CAMPO');
+  await sincronizado(page);
+}
+
+test('depois da saída, expedição não vê Editar e Cancelar', async ({ page }) => {
+  const erros = await abrir(page);
+  await rmSaiu(page, '9820', ['Abas Spot A20', 'Abas Spot B20']);
+  await expect(page.locator('#v button[onclick="exEdit()"]')).toHaveCount(0);
+  await expect(page.locator('#v button[onclick="exCanc()"]')).toHaveCount(0);
+  await expect(page.locator('#v button', { hasText: '+ Acrescentar item' })).toHaveCount(0);
+  await expect(page.locator('#v button', { hasText: 'Retirar' })).toHaveCount(0);
+  await expect(page.locator('#v button[onclick="advance()"]')).toBeVisible();   // o retorno continua
+  await entrar(page, 'gestao');
+  await abrirRM(page, '9820');
+  await expect(page.locator('#v button[onclick="exEdit()"]')).toHaveCount(1);
+  await expect(page.locator('#v button[onclick="exCanc()"]')).toHaveCount(1);
+  expect(erros).toEqual([]);
+});
+
+test('exEdit direto mostra a mensagem da trava', async ({ page }) => {
+  const erros = await abrir(page);
+  await rmSaiu(page, '9821', ['Abas Spot A21', 'Abas Spot B21']);
+  for (const f of ['exEdit()', 'exCanc()', 'acrDlg()', `retirar(EX(cx).items[0].id)`]) {
+    await page.evaluate(() => { globalThis.__avisos = []; });
+    await page.evaluate(f => eval(f), f);
+    await expect.poll(() => avisos(page)).toContain(TRAVA);
+    await expect(page.locator('#dlg')).toBeHidden();
+  }
+  expect(await page.evaluate(() => EX(cx).items.length)).toBe(2);
+  // reserva ALUGADO: editar direto também recusa
+  await page.evaluate(() => { globalThis.__avisos = []; });
+  await page.evaluate(() => { const k = rk(RESA().find(r => r.rm == '9821')); resGroups(); RGL = resGroups(); resEditar(RGL.findIndex(g => g.k == k)); });
+  await expect.poll(() => avisos(page)).toContain(TRAVA);
+  await expect(page.locator('#dlg')).toBeHidden();
+  expect(erros).toEqual([]);
+});
+
+test('gestão edita RM que já saiu', async ({ page }) => {
+  const erros = await abrir(page);
+  await rmSaiu(page, '9822', ['Abas Spot A22', 'Abas Spot B22']);
+  await entrar(page, 'gestao');
+  await abrirRM(page, '9822');
+  await page.locator('#v button[onclick="exEdit()"]').click();
+  await page.locator('#ej').fill('ABAS EDITADA 9822');
+  await page.locator('#dlg button', { hasText: 'Salvar alterações' }).click();
+  await sincronizado(page);
+  expect(await sql(page, `select job from expedicoes where rm = '9822'`)).toEqual([{ job: 'ABAS EDITADA 9822' }]);
+  expect(await recusas(page)).toEqual([]);
+  expect(erros).toEqual([]);
+});
+
+test('retorno passa pela trava', async ({ page }) => {
+  const erros = await abrir(page);
+  await rmSaiu(page, '9823', ['Abas Spot A23', 'Abas Spot B23']);
+  await page.locator('#v button[onclick="advance()"]').click();
+  await pessoaOk(page, 'MARIA DEVOLVE');
+  await expect.poll(() => fase(page)).toBe('CONFERINDO_RETORNO');
+  await page.locator('#v button', { hasText: 'Confirmar todos os pendentes' }).first().click();
+  await sincronizado(page);
+  await page.evaluate(() => exClose());
+  await page.locator('#dlg button', { hasText: /Encerrar/ }).last().click();
+  await sincronizado(page);
+  expect(await sql(page, `select fase from expedicoes where rm = '9823'`)).toEqual([{ fase: 'ENCERRADA' }]);
+  expect(await recusas(page)).toEqual([]);
+  expect(await avisos(page)).not.toContain(TRAVA);
+  expect(erros).toEqual([]);
+});
+
+test('locação cria complemento 13614/B e depois /C', async ({ page }) => {
+  const erros = await abrir(page);
+  await rmSaiu(page, '13614', ['Abas Spot A24', 'Abas Spot B24']);
+  await entrar(page, 'locacao');
+  await abrirRM(page, '13614');
+  expect(await page.evaluate(() => compLetra('13614'))).toBe('B');
+  for (const l of ['B', 'C']) {
+    await page.locator('#v button', { hasText: `+ Criar complemento RM 13614/${l}` }).click();
+    await expect(page.locator('#dlg')).toBeVisible();
+    expect(await page.evaluate(() => [RN.rm, RN.job, RN.s])).toEqual([`13614/${l}`, 'ABAS 13614', 'RESERVADO']);
+    await page.evaluate(() => { RN.l[0].eq = 'Abas Spot A24'; resR(); });
+    await page.locator('#dlg button', { hasText: 'Salvar reserva' }).click();
+    await expect(page.locator('#dlg')).toBeHidden();
+    await sincronizado(page);
+  }
+  expect(await sql(page, `select rm from reservas where rm like '13614/%' order by rm`)).toEqual([{ rm: '13614/B' }, { rm: '13614/C' }]);
+  expect(await recusas(page)).toEqual([]);
+  expect(erros).toEqual([]);
+});
+
+test('links entre RM e complemento', async ({ page }) => {
+  const erros = await abrir(page);
+  await rmSaiu(page, '9825', ['Abas Spot A25', 'Abas Spot B25']);
+  await page.evaluate(() => { const x = EX(cx); S.ex.push({ ...JSON.parse(JSON.stringify(x)), id: 'cmp9825', rm: '9825/B', phase: 'SEPARACAO', items: [] }); render(); });
+  await expect(page.locator('#v')).toContainText('Complementos: RM 9825/B');
+  await page.locator('#v a', { hasText: 'RM 9825/B' }).click();
+  expect(await page.evaluate(() => EX(cx).rm)).toBe('9825/B');
+  await expect(page.locator('#v')).toContainText('Complemento de RM 9825');
+  await page.locator('#v a', { hasText: 'RM 9825' }).first().click();
+  expect(await page.evaluate(() => EX(cx).rm)).toBe('9825');
+  expect(erros).toEqual([]);
+});
