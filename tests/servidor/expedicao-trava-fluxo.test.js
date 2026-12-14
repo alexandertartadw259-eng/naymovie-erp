@@ -79,3 +79,28 @@ test('depois da saída, a Expedição não muda a unidade (envio próprio): recu
   expect(r.map(e => e.tipo)).toEqual(['permissao']);
   expect((await linha('select unidade_id from exp_itens where expedicao_id = $1', [c.xid])).unidade_id).toBe(null);
 }, 60000);
+
+// revisão final: o acréscimo leva a linha da reserva junto; recusada a reserva (sem estoque), o item NOVO não vai sozinho
+test('reserva recusada por estoque: o item acrescentado não entra na expedição', async () => {
+  const c = await cenario('RESERVADO', 'SEPARACAO');                 // equipamento com 2, reserva com os 2
+  const p = await entrar(exp);
+  const x = p.S.ex.find(e => e.id === 'EXP-TF' + n);
+  x.items.push({ id: Date.now(), eq: c.eq, qty: 1, es: '', er: '', os_o: '', or_o: '', add: { por: 'Exp', em: Date.now() } });
+  for (const r of p.S.res) if (r.rm === c.rm) r.q += 1;              // resMexe: a reserva passa para 3 (só há 2)
+  const r = await p.enviar();
+  expect(r.map(e => e.tipo)).toEqual(['estoque']);
+  expect((await db.query('select qtd from exp_itens where expedicao_id = $1', [c.xid])).rows).toEqual([{ qtd: 2 }]);
+  expect((await db.query('select qtd from reserva_itens where reserva_id = $1', [c.rid])).rows).toEqual([{ qtd: 2 }]);
+}, 60000);
+
+test('acréscimo com estoque: o item NOVO e a reserva vão juntos', async () => {
+  const c = await cenario('RESERVADO', 'SEPARACAO');
+  await db.query('update equipamentos set qtd = 3 where nome = $1', [c.eq]);
+  const p = await entrar(exp);
+  const x = p.S.ex.find(e => e.id === 'EXP-TF' + n);
+  x.items.push({ id: Date.now(), eq: c.eq, qty: 1, es: '', er: '', os_o: '', or_o: '', add: { por: 'Exp', em: Date.now() } });
+  for (const r of p.S.res) if (r.rm === c.rm) r.q += 1;
+  const r = await p.enviar();
+  expect(resumo(r, p.avisos)).toEqual({ recusas: [], avisos: [] });
+  expect((await db.query('select qtd from exp_itens where expedicao_id = $1 order by qtd', [c.xid])).rows).toEqual([{ qtd: 1 }, { qtd: 2 }]);
+}, 60000);

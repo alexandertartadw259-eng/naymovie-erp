@@ -423,14 +423,28 @@ export function criarStore({ client, aviso = () => {}, status = () => {}, espera
     return { adiou, res, ex };
   }
 
+  // Reserva recusada (sem estoque, por exemplo): o item acrescentado (extra.add) que ainda não está no banco, de expedição ligada
+  // a uma reserva, não vai sem a linha da reserva que o acompanha. Fica como recusado, e a releitura o tira da tela.
+  function segurarAcrescimos(L) {
+    const ids = new Set();
+    for (const [id, r] of L.exp_itens) {
+      if (snap.exp_itens.has(id) || !r.extra || !r.extra.add) continue;
+      const x = L.expedicoes.get(r.expedicao_id);
+      if (!x || !x.reserva_id) continue;
+      ids.add(id); recusados.add('exp_itens:' + id);
+    }
+    if (ids.size) for (const [id, l] of L.exp_linhas) if (ids.has(l.exp_item_id)) recusados.add('exp_linhas:' + id);
+  }
+
   async function enviarTudo() {
     const { S, EQ } = ultimo;
     const L = extrairLinhas(S, EQ), R = [];
     await enviarPlana('equipamentos', L.equipamentos, R);
     await enviarPlana('unidades', L.unidades, R);
     await enviarKits(L, R);
-    const saida = adiarSaida(S, L);
+    const saida = adiarSaida(S, L), r0 = R.length;
     await enviarReservas(S, R, saida.res);
+    if (recusados.has('reservas:*') || R.slice(r0).some(x => x.chaves.includes('reservas:*'))) segurarAcrescimos(L);
     await enviarPlana('expedicoes', saida.ex, R);
     for (const t of EXP.slice(1)) await enviarPlana(t, t === 'bos' ? semFechar(L.bos) : L[t], R);
     if (saida.adiou) {
