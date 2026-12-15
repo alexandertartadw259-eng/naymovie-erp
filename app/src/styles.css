@@ -345,3 +345,32 @@ body.col main{max-width:1280px}
 .row .m .prv{display:block;color:var(--mut);font-size:12px;margin-top:2px;white-space:pre-wrap}.row .m .prv.on{color:var(--ok);font-weight:600}
 .chon{font-size:12px;font-weight:600;color:var(--ok)}.dig{min-height:0;font-size:12px;color:var(--mut);font-style:italic}
 .mb small .on{display:inline-block;width:8px;height:8px;margin-left:5px;border-radius:50%;background:var(--ok);vertical-align:middle}
+
+/* ===== Marca Naymovie (2026-12-11): grafite do logo, vermelho só nos detalhes, marcas "NM" no fundo ===== */
+:root{--bg:#F6F6F7;--sf:#FFFFFF;--ink:#2B2B30;--mut:#6E6E76;--ln:#E4E4E8;--ac:#3A3A40;--acs:#EDEDF0;--acf:#FFFFFF;--mk:#E8343F;--mks:#FDE9EA}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121215;--sf:#1C1C21;--ink:#EEEEF2;--mut:#A0A0AA;--ln:#2C2C33;--ac:#EEEEF2;--acs:#2A2A31;--acf:#121215;--mk:#FF5C64;--mks:#3A1D21}}
+:root[data-theme="dark"]{--bg:#121215;--sf:#1C1C21;--ink:#EEEEF2;--mut:#A0A0AA;--ln:#2C2C33;--ac:#EEEEF2;--acs:#2A2A31;--acf:#121215;--mk:#FF5C64;--mks:#3A1D21}
+/* chat e ajuda abrem com o tema invertido */
+#fp,#hpp{--bg:#121215;--sf:#1C1C21;--ink:#EEEEF2;--mut:#A0A0AA;--ln:#2C2C33;--ac:#EEEEF2;--acs:#2A2A31;--acf:#121215;--mk:#FF5C64}
+:root[data-theme="dark"] :is(#fp,#hpp){--bg:#F6F6F7;--sf:#FFFFFF;--ink:#2B2B30;--mut:#6E6E76;--ln:#E4E4E8;--ac:#3A3A40;--acs:#EDEDF0;--acf:#FFFFFF;--mk:#E8343F}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) :is(#fp,#hpp){--bg:#F6F6F7;--sf:#FFFFFF;--ink:#2B2B30;--mut:#6E6E76;--ln:#E4E4E8;--ac:#3A3A40;--acs:#EDEDF0;--acf:#FFFFFF;--mk:#E8343F}}
+
+/* fundo com as marcas NM, bem suave */
+body,#lg{background:var(--bg) url(./assets/marca/fundo-claro.png) repeat;background-size:360px auto;background-attachment:fixed}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) :is(body,#lg){background-image:url(./assets/marca/fundo-escuro.png)}}
+:root[data-theme="dark"] :is(body,#lg){background-image:url(./assets/marca/fundo-escuro.png)}
+@media print{body{background:#fff!important}}
+
+/* logo */
+.logo i{display:none}
+.logo span{display:block;width:136px;height:22px;background:url(./assets/marca/logo-claro.png) no-repeat left center/contain;color:transparent;overflow:hidden;white-space:nowrap;font-size:1px}
+.lc .logo span{width:210px;height:34px;margin-bottom:6px}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .logo span{background-image:url(./assets/marca/logo-escuro.png)}}
+:root[data-theme="dark"] .logo span{background-image:url(./assets/marca/logo-escuro.png)}
+/* menu recolhido: só a marca NM */
+body.col .logo i{display:block;width:34px;height:14px;border-radius:0;box-shadow:none;background:url(./assets/marca/marca-claro.png) no-repeat center/contain}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) body.col .logo i{background-image:url(./assets/marca/marca-escuro.png)}}
+:root[data-theme="dark"] body.col .logo i{background-image:url(./assets/marca/marca-escuro.png)}
+
+/* aba do menu ativa: marquinha vermelha da marca */
+.nb.on{box-shadow:inset 3px 0 0 var(--mk)}
