@@ -41,3 +41,19 @@ tudo isso num lugar só, organizado, para corrigir pelo Editar reserva.
 ## Decisões do construtor
 - Desempenho: sobre-reserva só testa os dias em que algo começa (o máximo de ocupação está em hoje ou num início).
 - Agrupar por RM nos tipos de reserva para a lista não repetir 15 linhas da mesma RM.
+
+## Revisão aprovada (2026-12-15, mesmo dia): resolver com um clique, por equipamento e busca
+O dono pediu ver cada equipamento em conflito, resolver com um clique e busca inteligente. Aprovado:
+- Alternância **Por tipo | Por equipamento** (por equipamento: cada modelo com todos os conflitos dele; conflitos de RM
+  entram em cada modelo da RM).
+- **Busca inteligente** com o `buscar()` do app (aceita erro de digitação e parte do nome) sobre equipamento, RM e job.
+- Botões (só Gestão/admin; os outros setores só veem):
+  | Conflito | Botão | Efeito |
+  |---|---|---|
+  | Devolução vencida | Marcar devolvido | todas as linhas da RM (mesma chave rk) → DEVOLVIDO |
+  | Saída não registrada | Marcar alugado | todas as linhas da RM → ALUGADO |
+  | Fora do cadastro | Trocar para "<nome>" | troca o equipamento da linha pelo nome mais próximo do cadastro (1º do `buscar`); sem sugestão: Abrir reserva |
+  | Linha duplicada | Juntar | apaga a linha repetida (fica uma) |
+  | Acima do estoque / Período / Pré-reserva | Abrir reserva | abre a reserva (decisão do dono) |
+- Depois de cada clique: aviso com **Desfazer** por 10 segundos (volta S.res/S.rx ao que eram e salva).
+- Linhas que ainda estão só na planilha local (modo sem nuvem) são copiadas para S.res com a chave em S.rx, como o Editar já faz.

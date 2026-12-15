@@ -95,3 +95,24 @@ Regras (cópia da spec):
 - [ ] **Step 4: Run** `npx playwright test tests/e2e/conflitos.spec.js` e `npx vitest run tests/unit/legacy-bridge.test.js` — Expected: PASS.
 - [ ] **Step 5: Run suites completas** `npx vitest run` e `npx playwright test` — Expected: tudo verde.
 - [ ] **Step 6: Commit** `feat(conflitos): aba Conflitos em Equipamentos e aviso no modelo`.
+
+### Task 3: Por equipamento, busca e resolver com um clique (revisão aprovada da spec)
+
+**Files:**
+- Modify: `app/src/domain/conflitos.js` (+ `sugerirNome(nome) → string|''`, `porEquipamento(lista) → Array<{ eq, itens }>`; cada conflito de reserva ganha `eqs: string[]` com os modelos da RM)
+- Modify: `app/src/legacy/app.js`, `tests/unit/conflitos.test.js`, `tests/e2e/conflitos.spec.js`
+
+**Interfaces:**
+- Produces: estado `EQV` (`'tipo' | 'equip'`), `EQQ` (texto da busca); `confAcao(i)`, `confDesfazer()`, `confBusca(v)`, `confVista(v)`.
+
+- [ ] **Step 1: Failing tests**
+  - unit: `sugerirNome('PAINEL GEM 2X1')` devolve o nome cadastrado mais próximo; `sugerirNome('zzzz')` → `''`.
+  - unit: `porEquipamento` agrupa o conflito `vencida` de uma RM com 2 modelos nos dois modelos.
+  - e2e `'Marcar devolvido resolve e Desfazer volta'`: ALUGADO vencida semeada → clique **Marcar devolvido** → linha some, reserva DEVOLVIDO; clique **Desfazer** → volta ALUGADO e a linha reaparece.
+  - e2e `'Marcar alugado'`, `'Trocar para nome sugerido'`, `'Juntar duplicada deixa uma linha'`.
+  - e2e `'setor sem Gestão não vê botões'` (login locacao).
+  - e2e `'busca com erro de digitação acha o modelo'` e `'Por equipamento junta os conflitos do modelo'`.
+- [ ] **Step 2: Run** — FAIL.
+- [ ] **Step 3: Implement** conforme a revisão da spec (ações só com `isG()`; antes de mudar, guarda cópia de `S.res`/`S.rx`; depois `save(); render()` e aviso com Desfazer 10 s).
+- [ ] **Step 4: Run** unit + e2e de conflitos — PASS; suites completas verdes.
+- [ ] **Step 5: Commit** `feat(conflitos): resolver com um clique, por equipamento e busca`.
