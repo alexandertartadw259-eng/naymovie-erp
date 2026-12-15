@@ -380,3 +380,11 @@ body.col .logo i{display:block;width:34px;height:14px;border-radius:0;box-shadow
 .cfdesf .btn{background:var(--sf);color:var(--ink)}
 .cfdesf[hidden]{display:none}
 .cfsec .row .btn{flex:none}
+
+/* importar pedido (2026-12-15) */
+.pdl,.pdd{padding:12px 0;border-top:1px solid var(--ln)}.pdl:first-of-type,.pdd:first-of-type{border-top:0}
+.pdt1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.pdt1 input[type=number]{width:76px;flex:none}.pdt1 .pdt{flex:1;min-width:160px}
+.pdn{flex:1;min-width:150px;overflow-wrap:anywhere}.pdn b,.pdn .sub{display:block}
+.pdl .ep,.pdl .steps,.pdd .steps{margin-top:8px}.pdl .btn{white-space:normal;text-align:left}
+.pdimg img{display:block;max-width:100%;max-height:420px;margin-top:10px;border:1px solid var(--ln);border-radius:var(--r1)}
+.pderr{color:var(--bad);background:var(--bads)}.pdfim{flex-wrap:wrap}
