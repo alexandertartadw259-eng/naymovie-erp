@@ -18,5 +18,9 @@ export default defineConfig(({ command, mode }) => ({
   build: { outDir: '../dist', emptyOutDir: true },
   server: { port: 5173, strictPort: true, ...(mode === 'servidor' ? { fs: { allow: ['..'] } } : {}) },
   // modo servidor local (testes): Postgres no navegador
-  optimizeDeps: mode === 'servidor' ? { exclude: ['@electric-sql/pglite'] } : {},
+  optimizeDeps: {
+    // já preparadas: achar uma delas só no primeiro uso faz o servidor de desenvolvimento recarregar a página
+    include: ['xlsx', 'tesseract.js', 'mammoth/mammoth.browser.min.js', 'pdfjs-dist/legacy/build/pdf.min.mjs'],
+    ...(mode === 'servidor' ? { exclude: ['@electric-sql/pglite'] } : {}),
+  },
 }));
