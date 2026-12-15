@@ -16,6 +16,8 @@ export const TIPOS_CONFLITO = [
 const NIVEL = Object.fromEntries(TIPOS_CONFLITO.map(t => [t.k, t.nivel]));
 const JANELA = 120;
 const ativa = r => r.s != 'CANCELADO' && r.s != 'DEVOLVIDO';
+// linhas iguais em tudo (fornecedor também) são repetição
+export const chaveLinha = x => [x.eq, x.q, x.o || 'PRÓPRIO', x.o == 'PARCEIRO' || x.o == 'TERCEIRO' ? x.fn || '' : '', x.s].join('|');
 const passou = (a, b) => dias(a, b) - 1;          // dias corridos de a até b
 const plural = n => n + (n == 1 ? ' dia' : ' dias');
 
@@ -41,12 +43,13 @@ export function conflitos(hoje = td()) {
   // por RM: vencida, saída, período, cadastro, duplicada
   for (const [k, L] of grupos) {
     const r = L[0], prop = L.filter(x => !isExt(x));
-    if (r.s == 'ALUGADO' && r.d && r.d < hoje && !exAtiva.has(k) && prop.length) {
+    const alug = prop.filter(x => x.s == 'ALUGADO'), reserv = prop.filter(x => x.s == 'RESERVADO');   // a RM pode ter situações misturadas
+    if (alug.length && r.d && r.d < hoje && !exAtiva.has(k)) {
       const n = passou(r.d, hoje);
-      daRM(L, 'vencida', `Devolução era ${dmm(r.d)} (${plural(n)}). O sistema já conta como livre.`);
+      daRM(alug, 'vencida', `Devolução era ${dmm(r.d)} (${plural(n)}). O sistema já conta como livre.`);
     }
-    if (r.s == 'RESERVADO' && r.c && r.c < hoje && !exSaiu.has(k) && prop.length)
-      daRM(L, 'saida', `Saída era ${dmm(r.c)} e a reserva continua RESERVADO.`);
+    if (reserv.length && r.c && r.c < hoje && !exSaiu.has(k))
+      daRM(reserv, 'saida', `Saída era ${dmm(r.c)} e a reserva continua RESERVADO.`, exAtiva.has(k) ? { exId: exAtiva.get(k).id } : {});
     if (!r.c || !r.d) daRM(L, 'periodo', 'Data de carregamento ou de devolução vazia.');
     else if (r.d < r.c) daRM(L, 'periodo', 'Devolução antes do carregamento.');
     else if (passou(r.c, r.d) > JANELA) daRM(L, 'periodo', `Período de ${plural(passou(r.c, r.d))}.`);
@@ -54,7 +57,7 @@ export function conflitos(hoje = td()) {
     prop.forEach(x => { if (!cad.has(x.eq) && !fora.has(x.eq)) { fora.add(x.eq);
       daRM([x], 'cadastro', 'Nome não existe no cadastro: não desconta estoque.', { eq: x.eq, q: x.q }); } });
     const vistos = new Map();
-    L.forEach(x => { const c = [x.eq, x.q, x.o || '', x.s].join('|'); vistos.set(c, (vistos.get(c) || 0) + 1); });
+    L.forEach(x => { const c = chaveLinha(x); vistos.set(c, (vistos.get(c) || 0) + 1); });
     for (const [c, n] of vistos) if (n > 1) {
       const eq = c.split('|')[0];
       daRM(L.filter(x => x.eq == eq), 'duplicada', `${eq} aparece ${n} vezes nesta reserva.`, { eq });

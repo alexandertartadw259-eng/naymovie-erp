@@ -132,3 +132,49 @@ test('Por equipamento junta os conflitos do modelo', async ({ page }) => {
   await expect(g).toContainText('99016');
   await expect(g).toContainText('99017');
 });
+
+// ---- achados da revisão final (2026-12-15) ----
+const linhas = (page, rm) => page.evaluate(rm => S.res.filter(r => r.rm == rm).map(r => [r.s, r.o, r.eq]), rm);
+const acao = (page, rm, nome) => linhaRM(page, rm).locator('button', { hasText: nome }).first().click();
+
+test('Marcar alugado não mexe na linha cancelada nem na pré-reserva da mesma RM', async ({ page }) => {
+  await openAs(page, 'gestao');
+  const h = await hoje(page), c = await somar(page, h, -1), d = await somar(page, h, 3), b = { rm: '99101', job: 'MISTA', eq: ITEM, q: 1, c, d };
+  await semear(page, [{ ...b, s: 'CANCELADO' }, { ...b, s: 'RESERVADO' }, { ...b, s: 'PRÉ-RESERVA', q: 2 }]);
+  await abrirConflitos(page);
+  await acao(page, '99101', 'Marcar alugado');
+  expect((await linhas(page, '99101')).map(l => l[0])).toEqual(['CANCELADO', 'ALUGADO', 'PRÉ-RESERVA']);
+});
+
+test('Desfazer funciona mesmo depois de os dados serem recarregados', async ({ page }) => {
+  await openAs(page, 'gestao');
+  const h = await hoje(page), c = await somar(page, h, -5), d = await somar(page, h, -2);
+  await semear(page, [{ s: 'ALUGADO', rm: '99102', job: 'RECARGA', eq: ITEM, q: 1, c, d }]);
+  await abrirConflitos(page);
+  await acao(page, '99102', 'Marcar devolvido');
+  expect((await linhas(page, '99102'))[0][0]).toBe('DEVOLVIDO');
+  await page.evaluate(() => { S.res = JSON.parse(JSON.stringify(S.res)); });
+  await page.locator('#cfdesf button').click();
+  expect((await linhas(page, '99102'))[0][0]).toBe('ALUGADO');
+});
+
+test('Desfazer avisa quando outra pessoa já mudou a reserva, sem sobrescrever', async ({ page }) => {
+  await openAs(page, 'gestao');
+  const h = await hoje(page), c = await somar(page, h, -5), d = await somar(page, h, -2);
+  await semear(page, [{ s: 'ALUGADO', rm: '99103', job: 'OUTRA', eq: ITEM, q: 1, c, d }]);
+  await abrirConflitos(page);
+  await acao(page, '99103', 'Marcar devolvido');
+  await page.evaluate(() => { S.res.find(r => r.rm == '99103').s = 'CANCELADO'; });
+  await page.locator('#cfdesf button').click();
+  expect((await linhas(page, '99103'))[0][0]).toBe('CANCELADO');
+  await expect(page.locator('body')).toContainText('Não deu para desfazer');
+});
+
+test('clique duplo não resolve duas RMs', async ({ page }) => {
+  await openAs(page, 'gestao');
+  const h = await hoje(page), c = await somar(page, h, -5), d = await somar(page, h, -2);
+  await semear(page, ['99104', '99105'].map(rm => ({ s: 'ALUGADO', rm, job: 'DUPLO', eq: ITEM, q: 1, c, d })));
+  await abrirConflitos(page);
+  await page.evaluate(() => { const i = () => CFL.findIndex(c => c.job == 'DUPLO' && c.k == 'vencida'); confAcao(i()); confAcao(i()); });
+  expect((await page.evaluate(() => S.res.filter(r => r.job == 'DUPLO').map(r => r.s))).sort()).toEqual(['ALUGADO', 'DEVOLVIDO']);
+});
