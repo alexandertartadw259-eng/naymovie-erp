@@ -765,7 +765,9 @@ resR=function(){const E=!!RN.orig,d=dias(RN.c,RN.d),act=['RESERVADO','ALUGADO'].
   if(RN.fx){RN.fx=false;const e=[...document.querySelectorAll('.epl')].pop();if(e&&!e.value)e.focus()}};
 resSave=function(){const R=RN;if(!R.job.trim()||!R.c||!R.d){say('Informe job e as duas datas');return}if(R.d<R.c){say('A devolução precisa ser depois do carregamento');return}
   const ls=R.l.filter(x=>String(x.eq||'').trim());if(!ls.length){say('Adicione ao menos um equipamento');return}
-  for(const x of ls){if(x.o=='PRÓPRIO'&&!EQ.some(e=>e.n==x.eq)){say('Escolha na lista o equipamento: '+x.eq);return}}
+  // fechar a reserva (DEVOLVIDO/CANCELADO) não mexe no estoque: nome antigo da planilha não barra
+  const fecha=R.orig&&['DEVOLVIDO','CANCELADO'].includes(R.s);
+  if(!fecha)for(const x of ls){if(x.o=='PRÓPRIO'&&!EQ.some(e=>e.n==x.eq)){say('Escolha na lista o equipamento: '+x.eq);return}}
   if(['RESERVADO','ALUGADO'].includes(R.s)){const tot={};ls.filter(x=>x.o=='PRÓPRIO').forEach(x=>tot[x.eq]=(tot[x.eq]||0)+x.q);for(const n in tot){const f=tmpOut(()=>use(n,R.c,R.d).free);if(f<tot[n]){say('Só há '+Math.max(0,f)+' de '+n+' no período');return}}}
   const o=R.orig;if(o){if(o.own)S.res=S.res.filter(r=>rk(r)!=o.key);if(o.imp&&!S.rx.includes(o.key))S.rx.push(o.key)}
   ls.forEach(x=>S.res.push({s:R.s,rm:R.rm.trim(),job:R.job.trim(),v:R.v||me(),eq:x.eq,q:x.q,c:R.c,d:R.d,o:x.o,fn:x.o=='PRÓPRIO'?'':(x.fn||''),...(R.s=='CANCELADO'&&R.mot?{mot:R.mot}:{})}));
