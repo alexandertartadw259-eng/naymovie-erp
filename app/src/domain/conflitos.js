@@ -114,3 +114,20 @@ export function conflitos(hoje = td()) {
 export function conflitosDoEquip(n, lista = conflitos()) {
   return lista.filter(c => c.eq == n || (c.eqs || []).includes(n));
 }
+
+// Nome do cadastro para trocar com um clique: só quando todas as palavras do nome (sem acento, maiúscula ou pontuação)
+// estão num único equipamento do cadastro. Na dúvida, '' (o botão vira "Abrir reserva").
+const palavrasDe = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+export function sugerirNome(nome) {
+  const w = palavrasDe(nome);
+  if (!w.length) return '';
+  const C = st.EQ.filter(e => { const p = new Set(palavrasDe(e.n)); return w.every(x => p.has(x)); });
+  return C.length == 1 ? C[0].n : '';
+}
+
+// Conflitos agrupados por modelo: cada conflito entra em todos os modelos que cita (eq e eqs), modelos em ordem alfabética.
+export function porEquipamento(lista) {
+  const m = new Map();
+  lista.forEach(c => new Set([c.eq, ...(c.eqs || [])].filter(Boolean)).forEach(e => { if (!m.has(e)) m.set(e, []); m.get(e).push(c); }));
+  return [...m].sort((a, b) => a[0].localeCompare(b[0], 'pt')).map(([eq, itens]) => ({ eq, itens }));
+}

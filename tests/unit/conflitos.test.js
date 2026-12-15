@@ -1,7 +1,7 @@
 import { test, expect, beforeEach } from 'vitest';
 import { st, loadCatalog, fix } from '../../app/src/state.js';
 import { setToday } from '../../app/src/domain/dates.js';
-import { conflitos, conflitosDoEquip, TIPOS_CONFLITO } from '../../app/src/domain/conflitos.js';
+import { conflitos, conflitosDoEquip, TIPOS_CONFLITO, sugerirNome, porEquipamento } from '../../app/src/domain/conflitos.js';
 
 // catálogo: X (10 un), Y (4 un), Z (0 un); res = linhas [s,rm,job,v,eq,q,c,d]
 function base({ res = [], ex = [], eq, sres = [] } = {}) {
@@ -105,4 +105,27 @@ test('desempenho: 700 modelos e 1500 linhas em menos de 300 ms', () => {
     '2026-12-' + String(10 + (i % 15)).padStart(2, '0'), '2027-01-' + String(1 + (i % 20)).padStart(2, '0')]);
   base({ eq, res });
   const t = performance.now(); conflitos(); expect(performance.now() - t).toBeLessThan(300);
+});
+
+test('sugerirNome acha o nome cadastrado mais próximo', () => {
+  base({ eq: [{ n: 'PAINEL GEM 2x1 MX - LED COM BANDOOR', p: '1', t: 'Painel', q: 8 }, { n: 'KINO FLO LED CELEB 200W', p: '2', t: 'Painel', q: 5 }] });
+  expect(sugerirNome('PAINEL GEM 2X1')).toBe('PAINEL GEM 2x1 MX - LED COM BANDOOR');
+  expect(sugerirNome('zzzz')).toBe('');
+});
+
+test('sugerirNome não chuta: potência diferente ou dois candidatos dão vazio', () => {
+  base({ eq: [{ n: 'HMI FRESNEL 18.000W ARRI', p: '1', t: 'Refletor', q: 2 }, { n: 'TRILHO PANTHER CURVO', p: '2', t: 'Maq', q: 2 },
+    { n: 'PAINEL GEM 2x1 MX', p: '3', t: 'Painel', q: 1 }, { n: 'PAINEL GEM 2x1 RGB', p: '4', t: 'Painel', q: 1 }] });
+  expect(sugerirNome('FRESNEL 1.000W ARRI')).toBe('');
+  expect(sugerirNome('TRILHO CURVO 45º')).toBe('');
+  expect(sugerirNome('PAINEL GEM 2X1')).toBe('');
+  expect(sugerirNome('painel gem 2x1 mx')).toBe('PAINEL GEM 2x1 MX');
+});
+
+test('porEquipamento junta o conflito da RM em cada modelo dela', () => {
+  base({ res: [['ALUGADO', '7', 'J', 'v', 'X', 1, '2026-12-01', '2026-12-10'], ['ALUGADO', '7', 'J', 'v', 'Y', 1, '2026-12-01', '2026-12-10']] });
+  const G = porEquipamento(conflitos());
+  expect(G.map(g => g.eq)).toEqual(['X', 'Y']);
+  expect(G[0].itens.map(c => c.k)).toEqual(['vencida']);
+  expect(G[1].itens.map(c => c.k)).toEqual(['vencida']);
 });
