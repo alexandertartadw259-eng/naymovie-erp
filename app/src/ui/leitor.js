@@ -25,24 +25,26 @@ export function textoDe(b) {
   try { return new TextDecoder('utf-8', { fatal: true }).decode(b); } catch { return new TextDecoder('windows-1252').decode(b); }
 }
 
-const COL_Q = /^(qtde?|quant|quantidade|quantia|qt|q)\.?$/i, COL_D = /^(descri[çc][ãa]o|itens?|equipamentos?|produtos?|materia(l|is)|nome)\b/i;
+const COL_Q = /^(qtde?s?|quant\p{L}*|qt|q)(?!\p{L})/iu, COL_M = /^(modelo|marca|vers[ãa]o|tamanho|medidas?|complemento)(?!\p{L})/iu;
+// da mais certa para a menos certa: "Item" muitas vezes é só o número da linha
+const COL_D = [/^descri/i, /^(equipamentos?|produtos?|materia(l|is))(?!\p{L})/iu, /^nome(?!\p{L})/iu, /^ite(m|ns)(?!\p{L})/iu];
 const cel = v => String(v ?? '').replace(/\s+/g, ' ').trim();
 const inteiro = v => { const m = cel(v).match(/^(\d{1,4})(?:[.,]0+)?\s*(?:x|un|und|unid|unidades?|p[çc]s?)?\.?$/i); return m ? +m[1] : 0; };
 export function linhasPlanilha(A) {
-  let q = -1, d = -1;
+  let q = -1, d = -1, mais = [];
   const out = [];
   for (const linha of A) {
     const L = (linha || []).map(cel);
-    const iq = L.findIndex(c => COL_Q.test(c)), id = L.findIndex(c => COL_D.test(c));
-    if (iq >= 0 && id >= 0) { q = iq; d = id; continue; }
+    const iq = L.findIndex(c => COL_Q.test(c)), id = COL_D.map(r => L.findIndex((c, i) => i !== iq && r.test(c))).find(i => i >= 0) ?? -1;
+    if (iq >= 0 && id >= 0) { q = iq; d = id; mais = L.flatMap((c, i) => i !== d && COL_M.test(c) ? [i] : []); continue; }
     const cheias = L.filter(Boolean);
     if (!cheias.length) continue;
-    if (d >= 0 && L[d]) { const n = inteiro(L[q]); out.push(n ? n + ' - ' + L[d] : L[d]); continue; }
+    if (d >= 0 && L[d]) { const n = inteiro(L[q]), nome = [L[d], ...mais.map(i => L[i])].filter(Boolean).join(' '); out.push(n ? n + ' - ' + nome : nome); continue; }
     if (cheias.length === 2) {                                   // sem cabeçalho: um número inteiro e um texto
       const i = cheias.findIndex(inteiro);
       if (i >= 0 && !inteiro(cheias[1 - i])) { out.push(inteiro(cheias[i]) + ' - ' + cheias[1 - i]); continue; }
     }
-    out.push(cheias.join(' '));
+    out.push(cheias.join(cheias.length > 2 && cheias.filter(inteiro).length > 1 ? ' | ' : ' '));   // dois números: não dá para saber qual é a quantidade
   }
   return out;
 }
@@ -74,7 +76,7 @@ async function lerDocx(b) {
   const D = new DOMParser().parseFromString(value, 'text/html');       // documento solto: nada é executado nem mostrado
   const tabelas = [...D.querySelectorAll('table')].flatMap(t => { const A = [...t.rows].map(r => [...r.cells].map(c => c.textContent)); t.remove(); return linhasPlanilha(A); });
   D.querySelectorAll('br').forEach(x => x.replaceWith('\n'));
-  return [...[...D.querySelectorAll('p,li,h1,h2,h3,h4,h5,h6')].map(p => p.textContent), ...tabelas].join('\n');
+  return [...[...D.querySelectorAll('p,li,h1,h2,h3,h4,h5,h6')].map(p => { const c = p.cloneNode(true); c.querySelectorAll('ul,ol,p').forEach(x => x.remove()); return c.textContent; }), ...tabelas].join('\n');
 }
 
 const url = u => new URL(u, document.baseURI).href;

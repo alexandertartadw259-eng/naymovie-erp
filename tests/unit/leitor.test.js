@@ -32,3 +32,13 @@ it('linhasPdf remonta as linhas pela posição', () => {
   const t = (str, x, y, w = 10) => ({ str, transform: [10, 0, 0, 10, x, y], width: w, height: 10 });
   expect(linhasPdf([t('Sky 60', 40, 700, 30), t('2 -', 20, 700.8, 14), t('15 -', 20, 680, 16), t('Saco de', 40, 680, 35), t('Areia', 79, 680, 20), t(' ', 5, 5)])).toEqual(['2 - Sky 60', '15 - Saco de Areia']);
 });
+
+describe('planilhas reais', () => {
+  it('Qtd. solicitada, número da linha e modelo em coluna separada', () => {
+    expect(linhasPlanilha([['Item', 'Descrição', 'Modelo', 'Qtd. solicitada'], [1, 'Skypanel', 'S60-C', 2], [2, 'Saco de Areia', '', 15]])).toEqual(['2 - Skypanel S60-C', '15 - Saco de Areia']);
+  });
+  it('sem cabeçalho e com dois números: não adivinha', () => {
+    const r = lerPedido(linhasPlanilha([[1, 'Skypanel S60', 2]]).join('\n'));
+    expect(r.itens).toEqual([]); expect(r.duvidas).toHaveLength(1);
+  });
+});

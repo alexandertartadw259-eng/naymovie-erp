@@ -27,17 +27,25 @@ function campo(t) {                                              // undefined = 
 }
 
 const UN = '(?:unidades?|unid|und|un|pe[çc]as?|p[çc]s?)\\.?';
-const ANTES = new RegExp('^[•*·▪\\-–—]?\\s*(\\d{1,4})\\s*(?:[x×]\\s+|' + UN + '\\s+(?:de\\s+)?|[-–—:]\\s*|\\s)(.+)$', 'i');
+const ANTES = new RegExp('^[•*·▪\\-–—]?\\s*(\\d{1,4})\\s*(?:[x×]\\s+|' + UN + '\\s+(?:de\\s+)?|[-–—:=]+\\s*|\\s)(.+)$', 'i');
 const DEPOIS = [/^(.+?)\s*\((\d{1,4})\)$/, /^(.+?)\s+[x×]\s*(\d{1,4})$/i, new RegExp('^(.+?)\\s*[-–—:]?\\s+(\\d{1,4})\\s*' + UN + '$', 'i')];
 const MEDIDA = /^(?:m|mm|cm|mts?|metros?|kg|w|kw|v|amp[eè]res?)\b/i;
 const MES = /^de (?:janeiro|fevereiro|março|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)/i;
 
+// duas quantidades na linha ("2 X e 3 Y", "12 x 12", "1 - 2x X") ou colunas sem título: uma pessoa decide
+const OUTRO = /(?:\s(?:e|mais)\s+|[,;]\s+|\+\s*)\d{1,4}\s*(?:x\s*)?[-–—]?\s*\p{L}{2,}/iu;
+const ehDuvidosa = (d, vezes, depois) => OUTRO.test(d) || /^\d{1,4}\s*x\s/i.test(d) || (vezes && /^\d+(?:[.,]\d+)?\s*(?:mm|cm|mts?|m)?(?:\s|$)/i.test(d)) || (depois && /\sx\s?\d+\b/i.test(d));
+
 function item(t) {
-  let q, d;
+  let q, d, vezes = false, depois = false;
+  if (t.includes('|')) return;
+  const par = t.match(/^\((\d{1,4})\)\s*(.+)$/);
+  if (par) t = par[1] + ' - ' + par[2];
   const a = t.match(ANTES);
-  if (a) { q = +a[1]; d = a[2]; if (MEDIDA.test(d) || MES.test(d)) return; }
-  else for (const re of DEPOIS) { const m = t.match(re); if (m) { q = +m[2]; d = m[1].replace(/\s*[-–—:]$/, ''); break; } }
+  if (a) { q = +a[1]; d = a[2]; vezes = /^\D*\d+\s*[x×]\s/i.test(t); if (MEDIDA.test(d) || MES.test(d)) return; }
+  else for (const re of DEPOIS) { const m = t.match(re); if (m) { q = +m[2]; d = m[1].replace(/\s*[-–—:]$/, ''); depois = true; if (/\s\d+$/.test(d) && (/[x×]\s+\d+$/i.test(t) || q >= 10)) return; break; } }
   d = limpa(d || '');
+  if (ehDuvidosa(d, vezes, depois)) return;
   if (q > 0 && /\p{L}/u.test(d) && d.replace(/[^\p{L}\p{N}]/gu, '').length >= 3) return { q, d };
 }
 
@@ -45,10 +53,10 @@ export function lerPedido(texto) {
   const r = { cab: {}, itens: [], duvidas: [] };
   let sec = '';
   for (const linha of String(texto || '').split(/\r?\n/)) {
-    const t = linha.trim(), n = so(t);
+    const t = linha.trim().replace(/^\d{1,3}[.)]\s+(?=\S*\p{L}|\d|\()/u, ''), n = so(t);   // "3) 2x Tripé": o 3 é da lista
     if (!n || (n.length < 3 && !/\d/.test(n))) continue;         // sujeira de 1 ou 2 letras
     if (/lista confeccionada usando|cineequipamentos|saiba como obter o app/.test(nz(t))) continue;
-    const s = t.match(/^\w{0,2}[-–—=]{2,}\s*(.+?)[\s\-–—=.|]*$/);
+    const s = t.match(/^\w{0,2}[-–—=]{2,}\s*(.+?)\s*[-–—=|][\s\-–—=.|]*$/);
     if (s && !item(s[1])) { sec = /^fim$/i.test(s[1]) ? '' : limpa(s[1]); continue; }
     const c = campo(t);
     if (c) { if (c.k && c.v && !r.cab[c.k]) r.cab[c.k] = c.v; continue; }

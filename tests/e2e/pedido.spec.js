@@ -144,3 +144,49 @@ test('celular: sem rolagem para o lado', async ({ page }) => {
   await abrir(page, `JOB: D\n2 - ${ITEM}\n1 - Nome Muito Comprido De Equipamento Que Nao Existe No Cadastro Zzz\nlinha solta`);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });
+
+// ---- achados da revisão (2026-12-15) ----
+test('corrigir um apelido errado para o próprio nome do cadastro fica memorizado', async ({ page }) => {
+  await openAs(page, 'locacao');
+  await page.evaluate(n => { S.ape = [{ chave: chaveApelido(n), eq: EQ.find(e => e.n != n).n }]; save(); }, ITEM);
+  await go(page, 'orc');
+  await page.getByRole('button', { name: 'Importar pedido' }).click();
+  await page.fill('#pd_txt', `1 - ${ITEM}`);
+  await page.getByRole('button', { name: 'Ler pedido' }).click();
+  await porDatas(page);
+  await page.evaluate(n => pedEscolhe(0, n), ITEM);
+  await criar(page);
+  expect(await page.evaluate(() => S.ape.at(-1).eq)).toBe(ITEM);
+});
+
+test('mudar a quantidade e tocar direto em Criar funciona no primeiro toque', async ({ page }) => {
+  await abrir(page, `JOB: Q\n1 - ${ITEM}`);
+  await page.locator('.pdl input[type=number]').fill('3');
+  await criar(page);
+  expect(await page.evaluate(() => S.orc[0].items)).toEqual([{ q: 3, d: ITEM }]);
+});
+
+test('atualização de outra pessoa espera quem está digitando', async ({ page }) => {
+  await abrir(page, '1 - Luz Zzz');
+  await page.locator('input.pdep').pressSequentially('sky');
+  await page.evaluate(() => { window.__ap = 0; PEND4 = async () => { window.__ap++; throw 0; }; return aplicar4(); });
+  await expect(page.locator('input.pdep')).toHaveValue('sky');
+  expect(await page.evaluate(() => window.__ap)).toBe(0);
+  await page.locator('input.pdep').blur();
+  await expect.poll(() => page.evaluate(() => window.__ap)).toBe(1);
+});
+
+test('setor que não opera não vê o botão nem cria', async ({ page }) => {
+  await openAs(page, 'gestao');
+  await page.evaluate(() => { U = { ...U, admin: false, f: 'Financeiro' }; view = 'orc'; document.querySelector('#v').innerHTML = V.orc(); });
+  await expect(page.locator('#v h1')).toContainText('Orçamentos');
+  await expect(page.locator('#v').getByRole('button', { name: 'Importar pedido' })).toHaveCount(0);
+});
+
+test('escolher de novo não desfaz a parte passada para terceiro; sair do sistema limpa o pedido', async ({ page }) => {
+  await abrir(page, `JOB: T\n2 - ${ITEM}\n3 - ${ITEM}`);
+  await page.evaluate(n => { PI.L[1].como = 'terceiro'; pedEscolhe(0, n); }, ITEM);
+  expect(await page.evaluate(() => PI.L.map(l => l.como))).toEqual(['', 'terceiro']);
+  await page.evaluate(() => logout());
+  await expect.poll(() => page.evaluate(() => PI)).toBeNull();
+});

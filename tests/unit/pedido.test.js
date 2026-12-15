@@ -154,3 +154,20 @@ describe('associar', () => {
     expect(ver('Pano Prelo Grende', { apelidos }).cor).toBe('nao');
   });
 });
+
+describe('achados da revisão: nada some e quantidade duvidosa não passa', () => {
+  const duv = t => { const r = lerPedido(t); return [r.itens.map(i => [i.q, i.d]), r.duvidas.map(d => d.txt)]; };
+  it('traços no começo sem fechar não viram título', () => {
+    expect(duv('-- Skypanel S60')).toEqual([[], ['-- Skypanel S60']]);
+    expect(duv('15-- Saco de Areia')).toEqual([[[15, 'Saco de Areia']], []]);
+    expect(duv('1-— Tripé')).toEqual([[[1, 'Tripé']], []]);
+  });
+  it.each(['2 Skypanel S60 e 3 Aputure 600', '2 tripés, 3 bandeiras', '2 tripés + 3 bandeiras', '12 x 12 Butterfly', 'Bandeira 40 x 60', '1 - 2x Skypanel', 'Skypanel x2 e Aputure x3', '1 | Skypanel S60 | 2'])('vira dúvida: %s', t => {
+    expect(duv(t)).toEqual([[], [t]]);
+  });
+  it('lista numerada: o número da lista não é quantidade nem fica no nome', () => {
+    expect(duv('1. Skypanel S60')).toEqual([[], ['Skypanel S60']]);
+    expect(duv('3) 2x Tripé Century')).toEqual([[[2, 'Tripé Century']], []]);
+    expect(duv('(2) Tripé Century')).toEqual([[[2, 'Tripé Century']], []]);
+  });
+});

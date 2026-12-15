@@ -20,8 +20,8 @@ function base() {
 }
 
 let fake, store, avisos, status;
-async function abrir(t = base()) {
-  fake = criarFake(t);
+async function abrir(t = base(), preparo = () => {}) {
+  fake = criarFake(t); preparo(fake);
   avisos = []; status = [];
   store = criarStore({ client: fake, aviso: m => avisos.push(m), status: s => status.push(s) });
   const C = await store.carregar();
@@ -210,6 +210,17 @@ test('apelido de pedido novo é gravado pelo id do equipamento e volta com o nom
   expect(store.pendente()).toBe(false);
   expect(fake.db.pedido_apelidos).toHaveLength(1);
   expect(fake.db.pedido_apelidos[0]).toMatchObject({ chave: 'refletor xis', equipamento_id: C.DATA.eq.find(e => e.n == 'Refletor X')._id });
+});
+
+test('banco ainda sem a tabela de apelidos: o sistema abre, salva o resto e não tenta gravar apelido', async () => {
+  const C = await abrir(undefined, f => { f.falhar = ({ tabela }) => tabela === 'pedido_apelidos' ? { message: "Could not find the table 'public.pedido_apelidos'", code: 'PGRST205' } : null; });
+  expect(C.S.ape).toEqual([]);
+  C.S.ape.push({ chave: 'x', eq: 'Refletor X' });
+  C.S.mt[0].qty = 2;
+  store.salvar(C.S, C.DATA.eq);
+  await vi.advanceTimersByTimeAsync(700);
+  expect(store.pendente()).toBe(false);
+  expect(escritas().map(e => e.tabela)).toEqual(['manutencoes']);
 });
 
 test('indisponível e demanda novos são inseridos (tabelas sem atualizado_em)', async () => {

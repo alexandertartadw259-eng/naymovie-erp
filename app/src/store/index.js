@@ -78,7 +78,13 @@ export function criarStore({ client, aviso = () => {}, status = () => {}, espera
   }
 
   // ---------- leitura ----------
+  // Tabela nova que o banco ainda não tem (o site foi publicado antes da migração): o sistema abre sem ela, em vez de parar.
+  const OPCIONAIS = ['pedido_apelidos'], ausentes = new Set();
   async function ler(tabela) {
+    if (OPCIONAIS.includes(tabela)) {
+      try { const r = await paginar(tabela); ausentes.delete(tabela); return r; }
+      catch (e) { if (!['42P01', 'PGRST205'].includes(String(e && e.code))) throw e; ausentes.add(tabela); return []; }
+    }
     if (tabela === 'eventos') {
       const gerais = await client.from('eventos').select('*').eq('tipo', 'geral').order('id', { ascending: false }).limit(400);
       if (gerais.error) throw gerais.error;
@@ -455,7 +461,7 @@ export function criarStore({ client, aviso = () => {}, status = () => {}, espera
     for (const t of ['manutencoes', 'indisponiveis', 'orcamentos']) await enviarPlana(t, L[t], R);
     await enviarEmpresa(L, R);
     await enviarPlana('demanda_perdida', L.demanda_perdida, R);
-    await enviarPlana('pedido_apelidos', L.pedido_apelidos, R);
+    if (!ausentes.has('pedido_apelidos')) await enviarPlana('pedido_apelidos', L.pedido_apelidos, R);
     await enviarPlana('pedidos_compra', L.pedidos_compra, R);
     for (const t of EXP_FIM) await enviarPlana(t, L[t], R);
     await enviarPlana('bos', L.bos, R);             // BO que está sendo fechado: depois das frentes (o banco confere se todas terminaram)
@@ -544,7 +550,7 @@ export function criarStore({ client, aviso = () => {}, status = () => {}, espera
   function ligarTempoReal() {
     if (canal || !client.channel) return;
     canal = client.channel('dados-etapa4');
-    for (const t of TABELAS) canal.on('postgres_changes', { event: '*', schema: 'public', table: t }, p => aoEvento(t, p));
+    for (const t of TABELAS) if (!ausentes.has(t)) canal.on('postgres_changes', { event: '*', schema: 'public', table: t }, p => aoEvento(t, p));
     canal.subscribe(st => {
       if (st !== 'SUBSCRIBED') return;
       if (conectouAntes) ressincronizar();
