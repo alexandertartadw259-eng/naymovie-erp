@@ -15,13 +15,13 @@ const INVALIDO = 'Não foi possível salvar: dado inválido. As informações fo
 const TXT = { ok: 'Sincronizado', salvando: 'Salvando…', falha: 'Falha ao salvar — tentando de novo', carregando: 'Carregando dados…' };
 
 const TABELAS = ['equipamentos', 'kit_itens', 'kits_sem_vinculo', 'unidades', 'reservas', 'reserva_itens', 'manutencoes', 'indisponiveis',
-  'orcamentos', 'empresa', 'eventos', 'demanda_perdida', 'pedidos_compra',
+  'orcamentos', 'empresa', 'eventos', 'demanda_perdida', 'pedido_apelidos', 'pedidos_compra',
   'expedicoes', 'exp_itens', 'exp_linhas', 'retornos', 'bos', 'bo_frentes', 'faltas_conhecidas', 'arquivamentos', 'checklist_marcas'];
 const ANTES_DA_SAIDA = ['SEPARACAO', 'CONFERINDO_SAIDA'];
 const EXP = ['expedicoes', 'exp_itens', 'exp_linhas', 'retornos', 'bos'];          // pais antes dos filhos (chaves estrangeiras)
 const EXP_FIM = ['bo_frentes', 'faltas_conhecidas', 'arquivamentos', 'checklist_marcas'];   // frentes depois de manutenções e pedidos (chaves estrangeiras)
 const VERSIONADAS = ['equipamentos', 'unidades', 'manutencoes', 'orcamentos', 'empresa', 'reservas', 'pedidos_compra', 'expedicoes', 'bos', 'bo_frentes'];
-const PLANAS = ['equipamentos', 'unidades', 'manutencoes', 'indisponiveis', 'orcamentos', 'demanda_perdida', 'pedidos_compra', ...EXP, ...EXP_FIM];
+const PLANAS = ['equipamentos', 'unidades', 'manutencoes', 'indisponiveis', 'orcamentos', 'demanda_perdida', 'pedido_apelidos', 'pedidos_compra', ...EXP, ...EXP_FIM];
 const PAGINA = 1000;
 const IMG_SEG = 86400;
 
@@ -455,6 +455,7 @@ export function criarStore({ client, aviso = () => {}, status = () => {}, espera
     for (const t of ['manutencoes', 'indisponiveis', 'orcamentos']) await enviarPlana(t, L[t], R);
     await enviarEmpresa(L, R);
     await enviarPlana('demanda_perdida', L.demanda_perdida, R);
+    await enviarPlana('pedido_apelidos', L.pedido_apelidos, R);
     await enviarPlana('pedidos_compra', L.pedidos_compra, R);
     for (const t of EXP_FIM) await enviarPlana(t, L[t], R);
     await enviarPlana('bos', L.bos, R);             // BO que está sendo fechado: depois das frentes (o banco confere se todas terminaram)

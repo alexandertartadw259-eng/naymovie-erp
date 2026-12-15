@@ -201,6 +201,17 @@ test('reserva nova vai pela RPC e o item recebe a reserva', async () => {
   expect(fake.db.reservas).toHaveLength(2);
 });
 
+test('apelido de pedido novo é gravado pelo id do equipamento e volta com o nome', async () => {
+  const C = await abrir();
+  C.S.ape.push({ chave: 'refletor xis', eq: 'Refletor X' });
+  store.salvar(C.S, C.DATA.eq);
+  await vi.advanceTimersByTimeAsync(700);
+  expect(avisos).toEqual([]);
+  expect(store.pendente()).toBe(false);
+  expect(fake.db.pedido_apelidos).toHaveLength(1);
+  expect(fake.db.pedido_apelidos[0]).toMatchObject({ chave: 'refletor xis', equipamento_id: C.DATA.eq.find(e => e.n == 'Refletor X')._id });
+});
+
 test('indisponível e demanda novos são inseridos (tabelas sem atualizado_em)', async () => {
   const C = await abrir();
   C.S.ind.unshift({ eq: 'Refletor X', q: 1, motivo: 'Guardado', local: 'Almox', ent: '2026-12-03' });

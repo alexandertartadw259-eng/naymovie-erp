@@ -6,7 +6,7 @@ const VERSIONADAS = ['equipamentos', 'unidades', 'reservas', 'manutencoes', 'orc
 export function criarFake(tabelas = {}) {
   const db = {};
   for (const k of ['equipamentos', 'kit_itens', 'kits_sem_vinculo', 'unidades', 'reservas', 'reserva_itens', 'manutencoes', 'indisponiveis',
-    'orcamentos', 'empresa', 'eventos', 'demanda_perdida', 'pedidos_compra', 'mensagens',
+    'orcamentos', 'empresa', 'eventos', 'demanda_perdida', 'pedido_apelidos', 'pedidos_compra', 'mensagens',
     'expedicoes', 'exp_itens', 'exp_linhas', 'retornos', 'bos', 'bo_frentes', 'faltas_conhecidas', 'arquivamentos', 'checklist_marcas', 'fotos']) db[k] = (tabelas[k] || []).map(r => ({ ...r }));
   let relogio = Date.UTC(2026, 11, 3, 12), evId = 1000;
   const carimbo = () => new Date(++relogio).toISOString();
