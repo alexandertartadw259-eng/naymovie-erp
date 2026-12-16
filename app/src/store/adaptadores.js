@@ -23,7 +23,7 @@ export function montarCache(T) {
   const tab = n => T[n] || [];
   const nomeEq = new Map(tab('equipamentos').map(e => [e.id, e.nome]));
   const DATA = { eq: [], spec: {}, kit: {}, unm: {}, bo: [], ppl: [], chk: structuredClone(CHECKLISTS), res: [], ind: [], mt: [], canc: [], ex: [] };
-  const S = { res: [], rx: [], ind: [], mt: [], orc: [], spec: {}, mode: {}, units: {}, kitx: {}, kmap: {}, co: {}, ev: [], dem: [], po: [] };
+  const S = { res: [], rx: [], ind: [], mt: [], orc: [], spec: {}, mode: {}, units: {}, kitx: {}, kmap: {}, co: {}, ev: [], dem: [], po: [], ape: [] };
   const EI_PATHS = {};
 
   for (const e of [...tab('equipamentos')].sort((a, b) => a.nome.localeCompare(b.nome, 'pt'))) {
@@ -104,6 +104,11 @@ export function montarCache(T) {
     S.dem.push(o);
   }
 
+  // nomes que os clientes usam nos pedidos: do mais antigo para o mais novo (vale o último)
+  for (const a of [...tab('pedido_apelidos')].sort((a, b) => (ms(a.em) || 0) - (ms(b.em) || 0))) {
+    const n = nomeEq.get(a.equipamento_id); if (n) S.ape.push({ _id: a.id, chave: a.chave, eq: n });
+  }
+
   Object.assign(S, montarExp(T, hist));
   return { DATA, S, EI_PATHS };
 }
@@ -133,7 +138,7 @@ export function extrairLinhas(S, EQ) {
   ids(EQ, vistos);
   const idEq = new Map(EQ.map(e => [e.n, e._id]));
   const L = { equipamentos: new Map(), unidades: new Map(), manutencoes: new Map(), indisponiveis: new Map(), orcamentos: new Map(), pedidos_compra: new Map(),
-    demanda_perdida: new Map(), empresa: null, kits: new Map(), vinculos: new Map(), eventos: [], reservaItens: [] };
+    demanda_perdida: new Map(), pedido_apelidos: new Map(), empresa: null, kits: new Map(), vinculos: new Map(), eventos: [], reservaItens: [] };
   const novo = (obj, linha) => { if (!obj._id) L.eventos.push({ linha, obj }); };
 
   for (const e of EQ) {
@@ -183,6 +188,9 @@ export function extrairLinhas(S, EQ) {
   ids(S.dem || [], vistos);
   for (const d of S.dem || []) L.demanda_perdida.set(d._id, { id: d._id, equipamento: d.eq, qtd: d.q || 1, motivo: nul(d.mot), job: nul(d.job),
     inicio: dt(d.a), fim: dt(d.b), extra: sem(d, ['ts', 'eq', 'q', 'mot', 'job', 'a', 'b']) });
+
+  ids(S.ape || [], vistos);
+  for (const a of S.ape || []) { const e = idEq.get(a.eq); if (e) L.pedido_apelidos.set(a._id, { id: a._id, chave: a.chave, equipamento_id: e }); }
 
   extrairExp(S, L, novo, lista => ids(lista, vistos));
 
