@@ -128,7 +128,7 @@ describe('lerPedido', () => {
   });
   it('quantidade zero vira dúvida', () => { expect(lerPedido('0 - Sky 60').itens).toEqual([]); expect(lerPedido('0 - Sky 60').duvidas.length).toBe(1); });
   it('duas listas coladas: lê a segunda depois do FIM', () => { expect(lerPedido(LIMPO + '\n' + LIMPO).itens.length).toBe(48); });
-  it('vazio', () => { expect(lerPedido(' \n')).toEqual({ cab: {}, itens: [], duvidas: [] }); });
+  it('vazio', () => { expect(lerPedido(' \n')).toEqual({ cab: {}, itens: [], duvidas: [], conversa: [], datas: { a: '', b: '', txt: '' } }); });
 });
 
 describe('associar', () => {
@@ -170,4 +170,80 @@ describe('achados da revisão: nada some e quantidade duvidosa não passa', () =
     expect(duv('3) 2x Tripé Century')).toEqual([[[2, 'Tripé Century']], []]);
     expect(duv('(2) Tripé Century')).toEqual([[[2, 'Tripé Century']], []]);
   });
+});
+
+// Pedido por e-mail salvo em PDF, a forma mais usada pelos clientes (nomes fictícios; formato do e-mail real de 2026-12-16)
+const EMAIL = `Gmail - [URGENTE] COTAÇÃO - Aluguel de Equipamento - Filme... https://mail.google.com/mail/u/0/?ik=abc&view=pt&search=...
+fulana exemplo <contato@exemplo.com>
+[URGENTE] COTAÇÃO - Aluguel de Equipamento - Filme Exemplo Verão -
+18/12 - Eventos - XX
+Beltrano de Tal <beltrano@exemplo.com> 16 de dezembro de 2026 às 15:36
+Prezados, boa tarde!
+Favor orçar e nos retornar até dia 17/12, às 12hs.
+Considerar o Prazo Padrão de Pagamentos, cujos detalhes seguem em anexo.
+ PROJETO : FILME EXEMPLO VERÃO
+ PERÍODO: 18/12
+ HORÁRIO ESTIMADO DE JORNADA:
+o 10h às 21h
+ESCOPO:
+(CI DE ILUMINAÇÃO)
+1x Veículo para transporte de material
+2x EVOKE 2400b (ou equivalente)
+1x KIT ASTERA TITAN 8 LÂMPADAS
+1x KIT APUTURE MC PRO (2 LUZES)
+1x SIDUS ONE + TABLET
+4x ECOFLOW DELTA PRO 3.6 Kwh (ou equivalente)
+EQUIPE:
+1x LIDER DE ILUMINAÇÃO
+3x ASSISTENTES DE ILUMINAÇÃO
+Aguardo retorno!
+Atenciosamente,
+1 of 2 16/12/2026, 17:21
+Gmail - [URGENTE] COTAÇÃO - Aluguel de Equipamento - Filme... https://mail.google.com/mail/u/0/?ik=abc&view=pt&search=...
+******************** Este e-mail e seus anexos são para uso exclusivo do
+destinatário e podem conter informações confidenciais e/ou legalmente privilegiadas. Não podem ser parcial ou
+in error, please immediately delete it and notify the sender by return e-mail. ******************************
+***********************************
+Prazo e Fluxo de Pagamentos.pdf
+660K
+2 of 2 16/12/2026, 17:21`;
+
+describe('pedido por e-mail', () => {
+  const r = lerPedido(EMAIL, { hoje: '2026-12-16' });
+  it('só os itens do pedido, sem rodapé de página e sem pendência de conversa', () => {
+    expect(r.itens.map(i => [i.q, i.d])).toEqual([[1, 'Veículo para transporte de material'], [2, 'EVOKE 2400b'], [1, 'KIT ASTERA TITAN 8 LÂMPADAS'],
+      [1, 'KIT APUTURE MC PRO (2 LUZES)'], [1, 'SIDUS ONE + TABLET'], [4, 'ECOFLOW DELTA PRO 3.6 Kwh'], [1, 'LIDER DE ILUMINAÇÃO'], [3, 'ASSISTENTES DE ILUMINAÇÃO']]);
+    expect(r.duvidas).toEqual([]);
+  });
+  it('guarda o que aceita equivalente', () => { expect(r.itens.filter(i => i.equiv).map(i => i.d)).toEqual(['EVOKE 2400b', 'ECOFLOW DELTA PRO 3.6 Kwh']); });
+  it('equipe e veículo são serviço, não equipamento', () => { expect(r.itens.filter(i => i.serv).map(i => i.q)).toEqual([1, 1, 3]); });
+  it('projeto vira o job e o período vira as datas', () => {
+    expect(r.cab).toEqual({ job: 'FILME EXEMPLO VERÃO' });
+    expect(r.datas).toEqual({ a: '2026-12-18', b: '2026-12-18', txt: 'PERÍODO: 18/12' });
+  });
+  it('nada some: a conversa fica guardada à parte', () => {
+    expect(r.conversa).toContain('Favor orçar e nos retornar até dia 17/12, às 12hs.');
+    expect(r.conversa).toContain('Prazo e Fluxo de Pagamentos.pdf');
+  });
+  it('seção pelo título com dois pontos', () => { expect(r.itens.at(-1).sec).toBe('EQUIPE'); });
+  it.each(['Precisamos também de um Skypanel S60', 'PS: incluir mais um tripé', 'Favor incluir Skypanel S60', 'Bom dia, preciso de 2 Skypanel', 'Skypanel S60:'])('frase que pode ser pedido continua pendente: %s', t => {
+    for (const antes of ['', 'Atenciosamente,\n']) expect(lerPedido(antes + t).duvidas.map(d => d.txt)).toEqual([t]);
+  });
+  it('item depois da assinatura (e-mail encaminhado) é lido', () => { expect(lerPedido('Atenciosamente,\nAna Modelo\n2x Skypanel S60').itens.length).toBe(1); });
+  it.each([
+    ['PERÍODO: 18/12 a 20/12', '2026-12-18', '2026-12-20'], ['Período: 18 a 20/12', '2026-12-18', '2026-12-20'], ['Período: 30/12 até 02/01', '2026-12-30', '2027-01-02'],
+    ['Período: 05/01', '2027-01-05', '2027-01-05'], ['Período: 18/12/2026 a 20/12/2026', '2026-12-18', '2026-12-20'], ['Retirada: 17/12\nDevolução: 19/12', '2026-12-17', '2026-12-19'],
+    ['Data da locação: 18, 19 e 20/12', '2026-12-18', '2026-12-20'],
+  ])('datas: %s', (t, a, b) => { expect(lerPedido(t, { hoje: '2026-12-16' }).datas).toMatchObject({ a, b }); });
+  it.each(['Período: a confirmar', 'Período: 31/02'])('data que não dá para ler não é inventada: %s', t => {
+    const x = lerPedido(t, { hoje: '2026-12-16' }); expect([x.datas.a, x.datas.b]).toEqual(['', '']); expect(x.conversa).toEqual([t]);
+  });
+});
+
+describe('sugestões: o equipamento antes dos acessórios dele', () => {
+  const EQ = [['BALLAST EVOKE 1200 BICOLOR', ''], ['CASE FORZA 60C', 'nan'], ['Tecido Seda EVOKE 900 / 1200B / 5000B', ''], ['NANLUX EVOKE 1200 BICOLOR', 'Focal'], ['NANLUX EVOKE 5000B', 'Focal'], ['NANLITE NANLITE FORZA 60C LED', 'Painel']].map(([n, t]) => ({ n, t }));
+  const sug = d => associar(d, { EQ }).sug;
+  it('1200b é 1200 bicolor', () => { expect(sug('EVOKE 1200b')[0]).toBe('NANLUX EVOKE 1200 BICOLOR'); });
+  it('modelo que não temos sugere só equipamentos parecidos', () => { expect(sug('EVOKE 2400b').sort()).toEqual(['NANLUX EVOKE 1200 BICOLOR', 'NANLUX EVOKE 5000B']); });
+  it('acessório pedido pelo nome continua aparecendo', () => { expect(sug('Case da Forza 60C')[0]).toBe('CASE FORZA 60C'); });
 });
