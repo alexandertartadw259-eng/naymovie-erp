@@ -413,6 +413,7 @@ function itemDlg(id){cur={item:id};const x=EX(cx),t=x&&x.items.find(i=>i.id==id)
   <div class="act"><button class="btn" onclick="close_()">Fechar</button><button class="btn p" onclick="itemOk(${jsv(id)},${jsv(out)})">Salvar conferência</button></div>`)}
 function ckSet(id,out,j,v){const t=EX(cx).items.find(i=>i.id==id),key=out?'ck_s':'ck_r';t[key]=t[key]||{};t[key][j]=v}
 function itemOk(id,out){const x=EX(cx),t=x.items.find(i=>i.id==id),s=$('#st').value,o=$('#ob').value.trim(),k=out?'saida':'retorno',kit=kitOf(t.eq),ck=(out?t.ck_s:t.ck_r)||{};
+  if(!out&&noOut(t)){say('Item cancelado antes da saída: só consulta, não entra no retorno');return}
   if(s=='OK'&&kit&&kit.some((_,j)=>!ck[j])){say('Confira todos os acessórios ou marque Falta peça');return}
   if(t.unit&&s&&!P.some(p=>p.item==id&&p.ex==x.id&&p.kind==k)){say('Tire ao menos 1 foto desta conferência');return}
   if(out){t.es=s;t.os_o=o}else{t.er=s;t.or_o=o}
