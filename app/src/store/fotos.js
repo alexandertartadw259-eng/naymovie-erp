@@ -18,6 +18,7 @@ export function fotoDe(l, url) {
 
 export function criarFotos({ client, aviso = () => {}, seg = 604800 }) {
   let L = [], cb = null, canal = null, conectou = false, sessao = 0;
+  const pedidas = new Set();                         // RMs abertas cujas fotos foram buscadas além das LIMITE mais novas
   const caminhos = new Map();                        // id da linha → caminho no Storage
   let perdida = null;                                // última foto que falhou: { k, id, caminho, subiu }
 
@@ -36,10 +37,34 @@ export function criarFotos({ client, aviso = () => {}, seg = 604800 }) {
     const s = sessao;
     const { data, error } = await client.from('fotos').select('*').order('em', { ascending: false }).limit(LIMITE);
     if (error) throw error;
-    const F = await assinar(data);
+    const F = await assinar(await comPedidas(data));
     if (s !== sessao) return false;
     L = F;
     return true;
+  }
+
+  const buscar = async refs => {
+    const { data, error } = await client.from('fotos').select('*').in('ref_id', refs);
+    if (error) throw error;
+    return data;
+  };
+  async function comPedidas(rows) {
+    if (!pedidas.size) return rows;
+    const tem = new Set(rows.map(r => r.id));
+    return rows.concat((await buscar([...pedidas])).filter(r => !tem.has(r.id)));
+  }
+
+  // Todas as fotos de uma RM, mesmo antigas (a carga inicial traz só as LIMITE mais novas). Busca uma vez por sessão.
+  async function garantir(ref) {
+    const r = String(ref), s = sessao;
+    if (pedidas.has(r)) return;
+    pedidas.add(r);
+    try {
+      const novas = await assinar((await buscar([r])).filter(x => !L.some(f => f._id === x.id)));
+      if (s !== sessao || !novas.length) return;
+      novas.forEach(juntar);
+      avisar();
+    } catch (e) { if (s === sessao) pedidas.delete(r); }   // sem rede: tenta de novo na próxima abertura
   }
 
   async function carregar() {
@@ -137,8 +162,8 @@ export function criarFotos({ client, aviso = () => {}, seg = 604800 }) {
   function parar() {
     sessao++;
     if (canal && client.removeChannel) client.removeChannel(canal);
-    canal = null; conectou = false; L = []; caminhos.clear();
+    canal = null; conectou = false; L = []; caminhos.clear(); pedidas.clear();
   }
 
-  return { carregar, add, where, doc, aoMudar: fn => { cb = fn; }, parar };
+  return { carregar, garantir, add, where, doc, aoMudar: fn => { cb = fn; }, parar };
 }

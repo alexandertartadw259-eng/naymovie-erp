@@ -181,7 +181,16 @@ test('item cancelado antes de sair não aparece para conferir no retorno', async
   await btn(page, 'Iniciar retorno').click();
   await page.locator('#pn').fill('P'); await page.locator('#pd').fill('2');
   await page.locator('#dlg button', { hasText: 'Confirmar' }).click();
-  await expect(page.locator('#v .li:not(.sub)')).toHaveCount(1);
+  // para conferir, só o que saiu; o cancelado fica recolhido, só para consulta (2026-12-16)
+  await expect(page.locator('#v .li:not(.sub):visible')).toHaveCount(1);
+  await expect(page.locator('#v .li:not(.sub):has(.b-conf)')).toHaveCount(1);
+  await expect(page.locator('#v .cansai .li.canc')).toHaveCount(1);
+  // e a janela dele não grava conferência de retorno
+  await page.locator('#v .cansai summary').click();
+  await page.locator('#v .cansai .b-foto').click();
+  await page.locator('#dlg #st').selectOption('Avaria');
+  await page.locator('#dlg button', { hasText: 'Salvar conferência' }).click();
+  expect(await page.evaluate(() => EX(cx).items.find(t => t.id == 777).er)).toBe('Cancelado');
 });
 
 test('locação vê a conferência mas não decide as linhas', async ({ page }) => {
