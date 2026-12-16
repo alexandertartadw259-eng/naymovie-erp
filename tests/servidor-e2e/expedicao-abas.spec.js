@@ -622,3 +622,13 @@ test('foto da separação e cores acompanham a RM até encerrada, também depois
   await expect(linha.locator('.tri.conf')).toHaveCount(3);
   expect(erros).toEqual([]);
 });
+
+test('foto que chega enquanto outra janela está aberta não troca a janela', async ({ page }) => {
+  await abrir(page);
+  await rmEmSeparacao(page, '9862', ['Abas Spot A62', 'Abas Spot B62']);
+  await page.evaluate(() => { itemDlg(EX(cx).items[0].id); close_(); lnObs(EX(cx).items[0].id, 'm'); });
+  await page.locator('#lo').fill('meio escrito');
+  await page.evaluate(async () => { const c = document.createElement('canvas'); c.width = c.height = 20; await st.fotos.add({ ex: cx, item: EX(cx).items[0].id, kind: 'saida', d: c.toDataURL('image/jpeg') }); });
+  await expect(page.locator('#v .phl img')).toHaveCount(1);
+  await expect(page.locator('#lo')).toHaveValue('meio escrito');
+});

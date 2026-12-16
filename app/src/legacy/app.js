@@ -420,7 +420,7 @@ function itemOk(id,out){const x=EX(cx),t=x.items.find(i=>i.id==id),s=$('#st').va
 async function addPh(inp,ex,item,kind,done){const f=inp.files[0];if(!f)return;say('Enviando foto…');const d=await shrink(f,720,.6),o={ex,item,kind,d,by:me(),ts:Date.now()};
   if(PDB){try{await PDB.add(o)}catch(e){say('Falha ao enviar foto');return}}else{try{localStorage.setItem(KEY+'p',JSON.stringify(P.concat([o])))}catch(e){}}
   P.unshift(o);say('Foto salva');if(done)done()}
-function addPhoto(id,k,inp){const x=EX(cx),t=x.items.find(i=>i.id==id);addPh(inp,cx,id,k,()=>{ev(t.eq,'Foto de '+k+' adicionada (RM '+x.rm+')');save();itemDlg(id)})}
+function addPhoto(id,k,inp){const x=EX(cx),t=x.items.find(i=>i.id==id);addPh(inp,cx,id,k,()=>{ev(t.eq,'Foto de '+k+' adicionada (RM '+x.rm+')');save();render();itemDlg(id)})}
 function retItem(x,t){if(t.er=='Cancelado')return;const u=t.unit?rawUnit(t.unit):null;
   if(t.er!='OK')openBO({eq:t.eq,unit:t.unit,rm:x.rm,qty:t.qty,desc:t.er+(t.or_o?' · '+t.or_o:'')});
   else if(u){u.st='quar';u.ts=Date.now();uev(u,'Retornou da RM '+x.rm+' · aguardando conferência')}}
@@ -1578,7 +1578,7 @@ const FOTOS6=st.fotos;let BK6=null;
 if(FOTOS6){
   PDB={add:o=>FOTOS6.add(o),doc:id=>FOTOS6.doc(id),
     where:(c,op,v)=>{const q=FOTOS6.where(c,op,v);return{get:()=>q.get().catch(e=>{if(BK6)BK6.erro=true;throw e})}}};
-  FOTOS6.aoMudar(L=>{P=L;if($('#dlg').open&&cur.item)itemDlg(cur.item);else if(view=='exd')render()})}
+  FOTOS6.aoMudar(L=>{P=L;if(view=='exd')render();if($('#dlg').open&&cur.item&&$('#dlg [onclick^="itemOk("]'))itemDlg(cur.item)})}
 // a foto entra na lista P pelo módulo (já com o link do Storage); aqui só envia e avisa
 const _addPh6=addPh;addPh=async function(inp,ex,item,kind,done){if(!FOTOS6)return _addPh6(inp,ex,item,kind,done);
   const f=inp.files[0];if(!f)return;say('Enviando foto…');const d=await shrink(f,720,.6);
