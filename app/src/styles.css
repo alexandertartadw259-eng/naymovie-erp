@@ -374,3 +374,9 @@ body.col .logo i{display:block;width:34px;height:14px;border-radius:0;box-shadow
 
 /* aba do menu ativa: marquinha vermelha da marca */
 .nb.on{box-shadow:inset 3px 0 0 var(--mk)}
+
+/* conflitos (2026-12-15): aviso com Desfazer depois de resolver com um clique */
+.cfdesf{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:60;display:flex;gap:12px;align-items:center;padding:10px 14px;border-radius:12px;background:var(--ink);color:var(--sf);box-shadow:0 8px 24px rgba(0,0,0,.2);max-width:calc(100vw - 32px)}
+.cfdesf .btn{background:var(--sf);color:var(--ink)}
+.cfdesf[hidden]{display:none}
+.cfsec .row .btn{flex:none}
