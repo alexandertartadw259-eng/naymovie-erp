@@ -571,3 +571,64 @@ test('complemento: RM /A da planilha não é complemento e criar complemento ent
   expect(await recusas(page)).toEqual([]);
   expect(erros).toEqual([]);
 });
+
+// Pedido de 2026-12-16: foto tirada e cores marcadas numa fase continuam gravadas e à vista até depois do fechamento.
+test('foto da separação e cores acompanham a RM até encerrada, também depois de recarregar', async ({ page }) => {
+  const erros = await abrir(page);
+  await rmEmSeparacao(page, '9861', ['Abas Spot A61', 'Abas Spot B61']);
+  const linha = page.locator('#v .lg', { hasText: 'Abas Spot A61' });
+  const abre = async () => { const b = page.locator('#v button', { hasText: 'Mostrar itens' }); if (await b.count()) await b.first().click(); };
+  const veFoto = async n => {
+    await expect(linha.locator('.phl img')).toHaveCount(n);
+    await expect.poll(() => linha.locator('.phl img').first().evaluate(i => { i.loading = 'eager'; return i.naturalWidth > 0; })).toBe(true);
+  };
+  const tira = async () => {
+    await linha.locator('.b-foto').click();
+    const png = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = c.height = 40; c.getContext('2d').fillRect(0, 0, 40, 40); return c.toDataURL('image/png').split(',')[1]; });
+    await page.locator('#dlg input[type=file]').setInputFiles({ name: 'f.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+    await expect.poll(async () => (await avisos(page)).filter(m => m == 'Foto salva').length).toBeGreaterThan(0);
+    await page.evaluate(() => { __avisos.length = 0; close_(); });
+  };
+  const pend = () => page.locator('#v button', { hasText: 'Confirmar todos os pendentes' }).first().click();
+  const anda = () => page.locator('#v button[onclick="advance()"]').click();
+
+  await tira();
+  await veFoto(1);
+  await pend();
+  await expect.poll(() => fase(page)).toBe('CONFERINDO_SAIDA');
+  await veFoto(1);
+  await expect(linha.locator('.tri')).toHaveText([/Separação/]);
+  await pend(); await anda(); await pessoaOk(page, 'JOÃO RETIRA');
+  await expect.poll(() => fase(page)).toBe('EM_CAMPO');
+  await veFoto(1);
+  await anda(); await pessoaOk(page, 'MARIA DEVOLVE');
+  await expect.poll(() => fase(page)).toBe('CONFERINDO_RETORNO');
+  await abre(); await veFoto(1);
+  await expect(linha.locator('.tri')).toHaveText([/Separação/, /Saída/]);
+  await tira();
+  await pend(); await sincronizado(page);
+  await page.evaluate(() => exClose());
+  await page.locator('#dlg button', { hasText: /Encerrar/ }).last().click();
+  await sincronizado(page);
+  expect(await sql(page, `select fase from expedicoes where rm = '9861'`)).toEqual([{ fase: 'ENCERRADA' }]);
+
+  // sai e entra de novo: tudo vem do servidor
+  await page.evaluate(() => logout());
+  await entrar(page, 'expedicao');
+  await expect.poll(() => page.evaluate(() => S.ex.some(x => x.rm == '9861'))).toBe(true);
+  await page.evaluate(() => openEx(S.ex.find(x => x.rm == '9861').id));
+  await abre(); await veFoto(2);
+  await expect(linha.locator('.tri')).toHaveText([/Separação/, /Saída/, /Retorno/]);
+  await expect(linha.locator('.tri.conf')).toHaveCount(3);
+  expect(erros).toEqual([]);
+});
+
+test('foto que chega enquanto outra janela está aberta não troca a janela', async ({ page }) => {
+  await abrir(page);
+  await rmEmSeparacao(page, '9862', ['Abas Spot A62', 'Abas Spot B62']);
+  await page.evaluate(() => { itemDlg(EX(cx).items[0].id); close_(); lnObs(EX(cx).items[0].id, 'm'); });
+  await page.locator('#lo').fill('meio escrito');
+  await page.evaluate(async () => { const c = document.createElement('canvas'); c.width = c.height = 20; await st.fotos.add({ ex: cx, item: EX(cx).items[0].id, kind: 'saida', d: c.toDataURL('image/jpeg') }); });
+  await expect(page.locator('#v .phl img')).toHaveCount(1);
+  await expect(page.locator('#lo')).toHaveValue('meio escrito');
+});

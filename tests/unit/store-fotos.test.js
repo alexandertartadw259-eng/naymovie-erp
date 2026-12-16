@@ -135,3 +135,30 @@ test('foto de frente (JPEG) continua .jpg', async () => {
   await fotos.add({ ex: 'F3', item: null, kind: 'bf', d: JPEG, by: 'Ana', ts: 1 });
   expect(fake.log.find(l => l.upload).upload).toMatch(/^fotos\/bf\/F3\/[0-9a-f-]{36}\.jpg$/);
 });
+
+// Pedido de 2026-12-16: as fotos da RM continuam à vista até depois do fechamento, mesmo que 300 fotos mais novas tenham entrado.
+const antigas = () => [linha(0, { id: 'velha', ref_id: 'EXP-0' }), ...Array.from({ length: 310 }, (_, i) => linha(i + 1))];
+test('garantir(ref): traz as fotos de uma RM antiga que ficou fora das 300, uma vez só', async () => {
+  expect((await abrir(antigas())).some(f => f.ex === 'EXP-0')).toBe(false);
+  await fotos.garantir('EXP-0');
+  expect(mudou.at(-1).filter(f => f.ex === 'EXP-0')).toMatchObject([{ _id: 'velha', d: 'https://x/exp/EXP-1/0.jpg?t' }]);
+  expect(mudou.at(-1)).toHaveLength(301);
+  const n = fake.log.length, m = mudou.length;
+  await fotos.garantir('EXP-0');
+  expect(fake.log.length).toBe(n);
+  expect(mudou.length).toBe(m);
+});
+test('garantir(ref): depois de reconectar, a foto antiga continua na lista', async () => {
+  await abrir(antigas());
+  await fotos.garantir('EXP-0');
+  const L = await fotos.carregar();
+  expect(L.some(f => f._id === 'velha')).toBe(true);
+});
+test('garantir(ref): sem rede não quebra e tenta de novo depois', async () => {
+  await abrir(antigas());
+  fake.falhar = () => ({ message: 'Failed to fetch' });
+  await fotos.garantir('EXP-0');
+  fake.falhar = null;
+  await fotos.garantir('EXP-0');
+  expect(mudou.at(-1).some(f => f._id === 'velha')).toBe(true);
+});
