@@ -64,7 +64,7 @@ test('cada status tem a sua cor, a mesma na lista e dentro da RM', async ({ page
   const errors = await abrir(page);
   const cor = l => l.evaluate(e => getComputedStyle(e).color + ' ' + getComputedStyle(e).backgroundColor);
   const vistas = [];
-  for (const [ph, t] of [['SEPARACAO', 'Expedição iniciada'], ['EM_CAMPO', 'Na rua (alocado)'], ['CONFERINDO_RETORNO', 'Retorno iniciado']]) {
+  for (const [ph, t] of [['SEPARACAO', 'Em separação'], ['CONFERINDO_SAIDA', 'Conferindo saída'], ['EM_CAMPO', 'Na rua (alocado)'], ['CONFERINDO_RETORNO', 'Retorno iniciado']]) {
     await page.evaluate(ph => { const x = S.ex.find(x => x.rm == '99016'); x.phase = ph; openEx(x.id); }, ph);
     const faixa = page.locator('#v .rmb', { hasText: t });
     await expect(faixa).toBeVisible();
@@ -73,7 +73,7 @@ test('cada status tem a sua cor, a mesma na lista e dentro da RM', async ({ page
     expect(await cor(page.locator('#exl .rg', { hasText: 'RM 99016' }).locator('.chip', { hasText: t }))).toBe(dentro);
     vistas.push(dentro);
   }
-  expect(new Set(vistas).size).toBe(3);
+  expect(new Set(vistas).size).toBe(4);
   expect(errors).toEqual([]);
 });
 
