@@ -91,3 +91,24 @@ test('a fase atual pulsa na cor do momento; vermelho só quando a RM atrasa', as
   expect(await fundo('CONFERINDO_RETORNO', '2999-01-01')).toBe('--s-ret');
   expect(await fundo('EM_CAMPO', '2020-01-01')).toBe('--bad');
 });
+
+test('a seta se mexe em cima da fase atual, só nela, e some quando a RM encerra', async ({ page }) => {
+  await abrir(page);
+  const setas = () => page.locator('#v .fs').evaluateAll(L => L.map(e => { const c = getComputedStyle(e, '::before'); return c.content != 'none' && c.animationName == 'seta'; }));
+  expect(await setas()).toEqual([true, false, false, false, false]);
+  await page.evaluate(() => { const x = S.ex.find(x => x.rm == '99016'); x.phase = 'ENCERRADA'; openEx(x.id); });
+  expect(await setas()).toEqual([false, false, false, false, false]);
+});
+
+test('reserva sem expedição iniciada não mostra as fases nas listas', async ({ page }) => {
+  await openAs(page, 'admin');
+  await page.evaluate(() => {
+    resDlg();
+    Object.assign(RN, { rm: '99017', job: 'Job Parado', c: '2027-05-10', d: '2027-05-12', s: 'RESERVADO', l: [{ eq: 'SKYPANEL S60-C', q: 1, o: 'PRÓPRIO', fn: '' }] });
+    resSave(); EXT = 'a'; go('exp');
+  });
+  await expect(page.locator('#exl')).not.toContainText('Job Parado');
+  await page.evaluate(() => go('res'));
+  await expect(page.locator('#v')).toContainText('Job Parado');
+  await expect(page.locator('#v .fases')).toHaveCount(0);
+});
