@@ -412,3 +412,11 @@ body.col .logo i{display:block;width:34px;height:14px;border-radius:0;box-shadow
 @keyframes fasePulsa{0%{opacity:.9;transform:scale(1)}70%,100%{opacity:0;transform:scale(1.07,1.5)}}
 @media (prefers-reduced-motion:reduce){.fs.at::after{animation:none}}
 .rg .fases{padding:2px 0 4px 4px;gap:8px}
+/* status da RM: uma cor para cada, igual em Reservas, Expedição e dentro da RM */
+:root{--s-ini:#1D4ED8;--s-rua:#A5510A;--s-ret:#6D28D9;--s-par:#B0185B;--s-agu:#0B6472;--s-pre:#566074;--s-can:#566074}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--s-ini:#8FB4FF;--s-rua:#F2B866;--s-ret:#C3A6FF;--s-par:#FF9CC8;--s-agu:#6FD6E6;--s-pre:#A3ABBA;--s-can:#A3ABBA}}
+:root[data-theme="dark"]{--s-ini:#8FB4FF;--s-rua:#F2B866;--s-ret:#C3A6FF;--s-par:#FF9CC8;--s-agu:#6FD6E6;--s-pre:#A3ABBA;--s-can:#A3ABBA}
+.s-ini{--sc:var(--s-ini)}.s-rua{--sc:var(--s-rua)}.s-ret{--sc:var(--s-ret)}.s-par{--sc:var(--s-par)}.s-agu{--sc:var(--s-agu)}.s-pre{--sc:var(--s-pre)}.s-can{--sc:var(--s-can)}
+.chip:is(.s-ini,.s-rua,.s-ret,.s-par,.s-agu,.s-pre,.s-can),.rmb:is(.s-ini,.s-rua,.s-ret,.s-par,.s-agu,.s-pre,.s-can){color:var(--sc);background:color-mix(in srgb,var(--sc) 13%,var(--sf));border:1px solid color-mix(in srgb,var(--sc) 35%,transparent)}
+.chip.s-pre{border-style:dashed}.chip.s-can{text-decoration:line-through}
+.rg .steps{align-items:center}
