@@ -65,7 +65,7 @@ test('fluxo completo com observações acompanhando até o retorno e histórico 
   await page.locator('#pd').fill('RG 123');
   await page.locator('#dlg button', { hasText: 'Confirmar' }).click();
   expect(await fase(page)).toBe('EM_CAMPO');
-  await expect(page.locator('#v .chip.wr', { hasText: 'Alugado' }).first()).toBeVisible();
+  await expect(page.locator('#v .fases .fs.at', { hasText: 'Alugado' }).first()).toBeVisible();
 
   // 3. Retorno: as observações da separação e da saída continuam aparecendo.
   await btn(page, 'Iniciar retorno').click();
@@ -85,7 +85,9 @@ test('fluxo completo com observações acompanhando até o retorno e histórico 
   await btn(page, 'Finalizar retorno').click();
   await page.locator('#dlg button', { hasText: 'Encerrar' }).click();
   expect(await fase(page)).toBe('ENCERRADA');
-  await expect(page.locator('#v .chip.wr', { hasText: 'Encerrado' }).first()).toBeVisible();
+  // sem ocorrência aberta: Encerrado verde, sem o anel de pendência
+  expect(await page.evaluate(() => pendRM(EX(cx)).length)).toBe(0);
+  await expect(page.locator('#v .fases .chip.fs.ok:not([data-pend])', { hasText: 'Encerrado' }).first()).toBeVisible();
 
   // 4. Histórico da RM guarda as decisões de cada conferência.
   const hist = page.locator('#v details', { hasText: 'Histórico da RM' });

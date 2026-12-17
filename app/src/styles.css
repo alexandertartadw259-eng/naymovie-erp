@@ -406,3 +406,39 @@ body.col .logo i{display:block;width:34px;height:14px;border-radius:0;box-shadow
 .avg+.avg{margin-top:14px}.avg h4{margin:0 0 2px;font-size:14px}.avlst{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:10px}
 .avesp{height:84px}.avbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 14px);z-index:24;width:min(640px,calc(100vw - 24px));display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:12px 16px;background:var(--sf);border:1px solid var(--ln);border-radius:var(--r2);box-shadow:0 8px 28px rgba(0,0,0,.2)}.avbar .steps{margin:0}.avbar[hidden]{display:none}.avft,.orcft{color:var(--bad)}.orcft{margin-top:6px;font-size:14px}
 @media (max-width:640px){.avr{flex-wrap:wrap}.avr .m{min-width:120px}}
+/* trilha das fases da RM (lista e detalhe): a fase atual pulsa na cor do status, vermelha só com problema; o anel anima só opacidade e escala, leve para computador fraco */
+.chip.fs.at{position:relative;background:var(--sc);color:var(--sf);border-color:var(--sc)}.fs.at.bad{--sc:var(--bad)}.chip.fs.at.s-rua{--sc:var(--s-ruaf)}.chip.fs.at.s-sep{--sc:var(--s-sepf)}
+.fs.at::after{content:"";position:absolute;inset:-1px;border-radius:inherit;border:2px solid var(--sc);pointer-events:none;animation:fasePulsa 1.6s ease-out infinite}
+@keyframes fasePulsa{0%{opacity:.9;transform:scale(1)}70%,100%{opacity:0;transform:scale(1.07,1.5)}}
+/* seta que aponta para a fase atual; só a linha dela ganha altura */
+.fases{align-items:flex-end!important}.fases .fs.at{margin-top:28px}
+.seta{position:absolute;left:50%;bottom:100%;width:32px;height:28px;margin-left:-16px;cursor:help}
+.seta::before{content:"";position:absolute;left:8px;bottom:5px;width:16px;height:17px;background:var(--sc);clip-path:polygon(34% 0,66% 0,66% 48%,100% 48%,50% 100%,0 48%,34% 48%);animation:seta 1.1s ease-in-out infinite}
+.seta::after{content:"Você está aqui!";position:absolute;z-index:5;left:50%;bottom:calc(100% + 3px);transform:translate(-50%,4px);padding:6px 11px;border-radius:9px;background:var(--ink);color:var(--sf);font-size:13px;font-weight:700;font-style:normal;line-height:1.2;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .15s,transform .15s}
+.seta:hover::after{opacity:1;transform:translate(-50%,0)}
+@keyframes seta{0%,100%{transform:translateY(-5px)}50%{transform:translateY(2px)}}
+@media (prefers-reduced-motion:reduce){.fs.at::after,.seta::before{animation:none}}
+.rg .fases{padding:2px 0 4px 4px;gap:8px}
+/* status da RM: uma cor para cada, igual em Reservas, Expedição e dentro da RM */
+:root{--s-sep:#C2006A;--s-sepf:#E0007A;--s-ini:#1D4ED8;--s-rua:#A5510A;--s-ruaf:#C05208;--s-ret:#6B46B8;--s-retf:#C4A7F5;--s-rets:#9B78E6;--s-par:#735600;--s-parf:#FFD21F;--s-pars:#D9A400;--s-agu:#0369A1;--s-pre:#566074;--s-can:#566074}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--s-sep:#FF7ABF;--s-sepf:#FF4FA8;--s-ini:#8FB4FF;--s-rua:#FFA95C;--s-ruaf:#FFA95C;--s-ret:#CDB4FF;--s-retf:#C4A7F5;--s-rets:#C4A7F5;--s-par:#FFE45C;--s-parf:#FFD21F;--s-pars:#FFD21F;--s-agu:#BAE6FD;--s-pre:#A3ABBA;--s-can:#A3ABBA}}
+:root[data-theme="dark"]{--s-sep:#FF7ABF;--s-sepf:#FF4FA8;--s-ini:#8FB4FF;--s-rua:#FFA95C;--s-ruaf:#FFA95C;--s-ret:#CDB4FF;--s-retf:#C4A7F5;--s-rets:#C4A7F5;--s-par:#FFE45C;--s-parf:#FFD21F;--s-pars:#FFD21F;--s-agu:#BAE6FD;--s-pre:#A3ABBA;--s-can:#A3ABBA}
+.s-sep{--sc:var(--s-sep)}.s-ini{--sc:var(--s-ini)}.s-rua{--sc:var(--s-rua)}.s-ret{--sc:var(--s-ret)}.s-par{--sc:var(--s-par)}.s-agu{--sc:var(--s-agu)}.s-pre{--sc:var(--s-pre)}.s-can{--sc:var(--s-can)}
+.chip:is(.s-sep,.s-ini,.s-rua,.s-ret,.s-par,.s-agu,.s-pre,.s-can),.rmb:is(.s-sep,.s-ini,.s-rua,.s-ret,.s-par,.s-agu,.s-pre,.s-can){color:var(--sc);background:color-mix(in srgb,var(--sc) 13%,var(--sf));border:1px solid color-mix(in srgb,var(--sc) 35%,transparent)}
+.chip.s-pre{border-style:dashed}.chip.s-can{text-decoration:line-through}
+.rg .steps{align-items:center}
+/* os dois azuis não se confundem: aguardando é bem clarinho, iniciada é forte */
+:is(.chip,.rmb).s-agu{background:color-mix(in srgb,#38BDF8 12%,var(--sf));border-color:color-mix(in srgb,#38BDF8 45%,transparent)}
+:is(.chip,.rmb).s-ini{background:color-mix(in srgb,var(--sc) 22%,var(--sf))}
+/* retorno lilás e retorno parcial amarelo: cores claras, então a fase cheia leva texto escuro e o anel e a seta um tom acima */
+:is(.chip,.rmb).s-ret{background:color-mix(in srgb,var(--s-retf) 30%,var(--sf));border-color:var(--s-retf)}
+:is(.chip,.rmb).s-par{background:color-mix(in srgb,var(--s-parf) 32%,var(--sf));border-color:var(--s-parf)}
+.chip.fs.at.s-ret{--sc:var(--s-rets);background:var(--s-retf);color:#2E1A5E;border-color:var(--s-retf)}
+.chip.fs.at.s-par{--sc:var(--s-pars);background:var(--s-parf);color:#3A2C00;border-color:var(--s-parf)}
+/* encerrada com pendência: continua verde, com anel vermelho pulsando; a prévia flutua sobre a tela */
+.fs[data-pend]{position:relative;cursor:help;border-color:var(--bad)}
+.fs[data-pend]::after{content:"";position:absolute;inset:-2px;border-radius:inherit;border:2px solid var(--bad);pointer-events:none;animation:fasePulsa 1.6s ease-out infinite}
+@media (prefers-reduced-motion:reduce){.fs[data-pend]::after{animation:none}}
+[data-canc]{cursor:help}
+#pdv{position:fixed;z-index:60;width:max-content;max-width:min(320px,calc(100vw - 16px));padding:12px 14px;border-radius:14px;background:var(--sf);color:var(--ink);border:1px solid var(--bad);box-shadow:0 12px 32px rgba(0,0,0,.25);font-size:13px;line-height:1.4;pointer-events:none;overflow-wrap:anywhere}#pdv[hidden]{display:none}
+#pdv .pvt{color:var(--bad);font-size:14px}#pdv .pvi{display:flex;flex-direction:column;border-top:1px solid var(--ln);margin-top:8px;padding-top:8px}#pdv small{color:var(--mut);font-size:12px}
