@@ -94,7 +94,7 @@ test('a fase atual pulsa na cor do momento; vermelho só quando a RM atrasa', as
 
 test('a seta se mexe em cima da fase atual, só nela, e some quando a RM encerra', async ({ page }) => {
   await abrir(page);
-  const setas = () => page.locator('#v .fs').evaluateAll(L => L.map(e => { const c = getComputedStyle(e, '::before'); return c.content != 'none' && c.animationName == 'seta'; }));
+  const setas = () => page.locator('#v .fs').evaluateAll(L => L.map(e => { const i = e.querySelector('.seta'); return !!i && getComputedStyle(i, '::before').animationName == 'seta'; }));
   expect(await setas()).toEqual([true, false, false, false, false]);
   await page.evaluate(() => { const x = S.ex.find(x => x.rm == '99016'); x.phase = 'ENCERRADA'; openEx(x.id); });
   expect(await setas()).toEqual([false, false, false, false, false]);
@@ -111,4 +111,17 @@ test('reserva sem expedição iniciada não mostra as fases nas listas', async (
   await page.evaluate(() => go('res'));
   await expect(page.locator('#v')).toContainText('Job Parado');
   await expect(page.locator('#v .fases')).toHaveCount(0);
+});
+
+test('passar o mouse na seta mostra "Você está aqui!", dentro e na lista', async ({ page }) => {
+  await abrir(page);
+  const dica = l => l.evaluate(e => { const c = getComputedStyle(e, '::after'); return [c.content, c.opacity]; });
+  for (const alvo of ['#v .seta', '#exl .rg:has-text("RM 99016") .seta']) {
+    if (alvo.startsWith('#exl')) await page.evaluate(() => { EXT = 'a'; go('exp'); });
+    const s = page.locator(alvo);
+    await page.mouse.move(0, 0);
+    await expect.poll(() => dica(s)).toEqual(['"Você está aqui!"', '0']);
+    await s.hover();
+    await expect.poll(() => dica(s)).toEqual(['"Você está aqui!"', '1']);
+  }
 });

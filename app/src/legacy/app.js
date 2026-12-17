@@ -67,7 +67,7 @@ function ev(eq,txt){S.ev.unshift({ts:Date.now(),eq,txt,by:me()});S.ev=S.ev.slice
 /* derivados */
 const chipS=s=>`<span class="chip ${s=='OK'?'ok':s?'bad':'n'}">${s||'Pendente'}</span>`;
 // trilha das fases, igual na lista e dentro da RM: concluída verde, atual pulsando na cor do status (vermelha só se atrasada), próxima cinza
-const fasesHtml=x=>{const i=PH.indexOf(x.phase),fim=x.phase=='ENCERRADA';return PL.map((p,k)=>`<span class="chip fs ${k<i||fim?'ok':k==i?'at '+rmStatEx(x).c:'n'}"${k==i?' aria-current="step"':''}>${p}</span>`).join('')};
+const fasesHtml=x=>{const i=PH.indexOf(x.phase),fim=x.phase=='ENCERRADA';return PL.map((p,k)=>`<span class="chip fs ${k<i||fim?'ok':k==i?'at '+rmStatEx(x).c:'n'}"${k==i?' aria-current="step"':''}>${k==i&&!fim?'<i class="seta" aria-hidden="true"></i>':''}${p}</span>`).join('')};
 const phChip=x=>`<span class="chip ${x.phase=='EM_CAMPO'?'wr':x.phase=='ENCERRADA'?'ok':''}">${PL[PH.indexOf(x.phase)]}</span>`;
 const EX=id=>S.ex.find(x=>x.id==id);
 const spec=n=>Object.assign({},DATA.spec[n]||{},S.spec[n]||{});
