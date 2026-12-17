@@ -83,11 +83,11 @@ test('a fase atual pulsa na cor do momento; vermelho só quando a RM atrasa', as
     const x = S.ex.find(x => x.rm == '99016'); x.phase = ph; x.rp = rp; openEx(x.id);
     const hex = v => { const e = document.createElement('i'); e.style.color = `var(${v})`; document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; };
     const c = getComputedStyle(document.querySelector('#v .fs.at')).backgroundColor;
-    return ['--s-ini', '--s-rua', '--s-ret', '--bad'].find(v => hex(v) == c) || c;
+    return ['--s-ini', '--s-ruaf', '--s-ret', '--bad'].find(v => hex(v) == c) || c;
   }, [ph, rp]);
   expect(await fundo('SEPARACAO', '2999-01-01')).toBe('--s-ini');
   expect(await fundo('CONFERINDO_SAIDA', '2999-01-01')).toBe('--s-ini');
-  expect(await fundo('EM_CAMPO', '2999-01-01')).toBe('--s-rua');
+  expect(await fundo('EM_CAMPO', '2999-01-01')).toBe('--s-ruaf');
   expect(await fundo('CONFERINDO_RETORNO', '2999-01-01')).toBe('--s-ret');
   expect(await fundo('EM_CAMPO', '2020-01-01')).toBe('--bad');
 });

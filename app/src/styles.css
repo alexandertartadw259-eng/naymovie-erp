@@ -407,15 +407,15 @@ body.col .logo i{display:block;width:34px;height:14px;border-radius:0;box-shadow
 .avesp{height:84px}.avbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 14px);z-index:24;width:min(640px,calc(100vw - 24px));display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:12px 16px;background:var(--sf);border:1px solid var(--ln);border-radius:var(--r2);box-shadow:0 8px 28px rgba(0,0,0,.2)}.avbar .steps{margin:0}.avbar[hidden]{display:none}.avft,.orcft{color:var(--bad)}.orcft{margin-top:6px;font-size:14px}
 @media (max-width:640px){.avr{flex-wrap:wrap}.avr .m{min-width:120px}}
 /* trilha das fases da RM (lista e detalhe): a fase atual pulsa na cor do status, vermelha só com problema; o anel anima só opacidade e escala, leve para computador fraco */
-.chip.fs.at{position:relative;background:var(--sc);color:var(--sf);border-color:var(--sc)}.fs.at.bad{--sc:var(--bad)}
+.chip.fs.at{position:relative;background:var(--sc);color:var(--sf);border-color:var(--sc)}.fs.at.bad{--sc:var(--bad)}.chip.fs.at.s-rua{--sc:var(--s-ruaf)}
 .fs.at::after{content:"";position:absolute;inset:-1px;border-radius:inherit;border:2px solid var(--sc);pointer-events:none;animation:fasePulsa 1.6s ease-out infinite}
 @keyframes fasePulsa{0%{opacity:.9;transform:scale(1)}70%,100%{opacity:0;transform:scale(1.07,1.5)}}
 @media (prefers-reduced-motion:reduce){.fs.at::after{animation:none}}
 .rg .fases{padding:2px 0 4px 4px;gap:8px}
 /* status da RM: uma cor para cada, igual em Reservas, Expedição e dentro da RM */
-:root{--s-ini:#1D4ED8;--s-rua:#A5510A;--s-ret:#6D28D9;--s-par:#B0185B;--s-agu:#0369A1;--s-pre:#566074;--s-can:#566074}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--s-ini:#8FB4FF;--s-rua:#F2B866;--s-ret:#C3A6FF;--s-par:#FF9CC8;--s-agu:#BAE6FD;--s-pre:#A3ABBA;--s-can:#A3ABBA}}
-:root[data-theme="dark"]{--s-ini:#8FB4FF;--s-rua:#F2B866;--s-ret:#C3A6FF;--s-par:#FF9CC8;--s-agu:#BAE6FD;--s-pre:#A3ABBA;--s-can:#A3ABBA}
+:root{--s-ini:#1D4ED8;--s-rua:#A5510A;--s-ruaf:#C8560A;--s-ret:#6D28D9;--s-par:#B0185B;--s-agu:#0369A1;--s-pre:#566074;--s-can:#566074}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--s-ini:#8FB4FF;--s-rua:#F2B866;--s-ruaf:#F2B866;--s-ret:#C3A6FF;--s-par:#FF9CC8;--s-agu:#BAE6FD;--s-pre:#A3ABBA;--s-can:#A3ABBA}}
+:root[data-theme="dark"]{--s-ini:#8FB4FF;--s-rua:#F2B866;--s-ruaf:#F2B866;--s-ret:#C3A6FF;--s-par:#FF9CC8;--s-agu:#BAE6FD;--s-pre:#A3ABBA;--s-can:#A3ABBA}
 .s-ini{--sc:var(--s-ini)}.s-rua{--sc:var(--s-rua)}.s-ret{--sc:var(--s-ret)}.s-par{--sc:var(--s-par)}.s-agu{--sc:var(--s-agu)}.s-pre{--sc:var(--s-pre)}.s-can{--sc:var(--s-can)}
 .chip:is(.s-ini,.s-rua,.s-ret,.s-par,.s-agu,.s-pre,.s-can),.rmb:is(.s-ini,.s-rua,.s-ret,.s-par,.s-agu,.s-pre,.s-can){color:var(--sc);background:color-mix(in srgb,var(--sc) 13%,var(--sf));border:1px solid color-mix(in srgb,var(--sc) 35%,transparent)}
 .chip.s-pre{border-style:dashed}.chip.s-can{text-decoration:line-through}
