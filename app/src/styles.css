@@ -399,3 +399,10 @@ body.col .logo i{display:block;width:34px;height:14px;border-radius:0;box-shadow
 .phl{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px}.phl img{width:44px;height:44px;object-fit:cover;border-radius:8px;border:1px solid var(--ln);cursor:pointer}
 .phg{margin-top:12px}.phg>b{font-size:13px}.phg figure{margin:0;width:84px}.phg .ph img{width:84px;height:84px}.phg figcaption{font-size:11px;color:var(--mut);line-height:1.3;overflow-wrap:anywhere}
 .cansai{margin-bottom:6px}.cansai summary{cursor:pointer}
+/* Disponibilidade: vários de uma vez (2026-12-17) */
+.avck{display:grid;place-items:center;min-width:32px;min-height:40px;margin:0;cursor:pointer}.avck input{width:20px;height:20px;cursor:pointer}
+.avr.on{background:var(--acs,rgba(47,91,255,.07))}.avq{width:72px!important;flex:none}
+.avsb{display:flex;gap:8px}.avsb input{flex:1;min-width:0}.avsb .btn{flex:none}
+.avg+.avg{margin-top:14px}.avg h4{margin:0 0 2px;font-size:14px}.avlst{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:10px}
+.avesp{height:84px}.avbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 14px);z-index:24;width:min(640px,calc(100vw - 24px));display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:12px 16px;background:var(--sf);border:1px solid var(--ln);border-radius:var(--r2);box-shadow:0 8px 28px rgba(0,0,0,.2)}.avbar .steps{margin:0}.avbar[hidden]{display:none}.avft,.orcft{color:var(--bad)}.orcft{margin-top:6px;font-size:14px}
+@media (max-width:640px){.avr{flex-wrap:wrap}.avr .m{min-width:120px}}

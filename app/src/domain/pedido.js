@@ -136,6 +136,9 @@ function parecida(a, b) {
   return a.length >= 5 && letrasTrocadas(a, b, 1) <= 1 ? 0.7 : 0;
 }
 
+// peça ou acessório avulso: no cadastro vem sem tipo
+export const ehPeca = e => !e.t || e.t == 'nan' || e.t == 'Sem tipo';
+
 // cor: 'ok' (certo), 'duv' (uma pessoa confirma entre as sugestões) ou 'nao' (nada parecido no cadastro)
 export function associar(d, { EQ, apelidos = [], foto = false }) {
   const k = chaveApelido(d), tem = new Set(EQ.map(e => e.n));
@@ -151,10 +154,16 @@ export function associar(d, { EQ, apelidos = [], foto = false }) {
     const W = palavras(e.n);
     let pts = 0, letras = false;
     for (const p of Q) { const m = Math.max(0, ...W.map(w => parecida(p, w))); pts += m * peso(p); if (m && /\p{L}{3}/u.test(p)) letras = true; }
-    return { n: e.n, r: letras && total ? pts / total : 0, t: W.length, peca: !e.t || e.t == 'nan' };
+    return { n: e.n, r: letras && total ? pts / total : 0, t: W.length, peca: ehPeca(e) };
   }).filter(x => x.r >= 0.5), melhor = Math.max(0, ...R.filter(x => !x.peca).map(x => x.r));
   // peça (sem tipo no cadastro) só aparece quando combina mais que o próprio equipamento
   R.filter(x => !x.peca || x.r > melhor).sort((x, y) => y.r - x.r || x.t - y.t || x.n.localeCompare(y.n, 'pt')).slice(0, 3).forEach(x => sug.push(x.n));
   const S = [...new Set(sug)].slice(0, 3);
   return { cor: S.length ? 'duv' : 'nao', eq: '', sug: S };
+}
+
+// ---------- busca em massa na Disponibilidade ----------
+// "evoke 900, 2 titan" ou uma lista colada → [{d, q}]; q 0 = sem quantidade. A vírgula de "1,20m" não separa.
+export function termosBusca(txt) {
+  return String(txt || '').split(/(?<!\d),|,(?!\d)|[;\n]/).map(limpa).filter(Boolean).map(t => { const i = item(t.replace(EQUIV, ' ').trim()); return i ? { d: i.d, q: i.q } : { d: t, q: 0 }; });
 }
