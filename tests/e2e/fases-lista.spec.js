@@ -30,7 +30,7 @@ test('a lista e a RM mostram a mesma trilha em cada fase', async ({ page }) => {
     const fim = ph == 'ENCERRADA';
     await page.evaluate(ph => { const x = S.ex.find(x => x.rm == '99016'); x.phase = ph; openEx(x.id); }, ph);
     const dentro = await ler(page.locator('#v .fases'));
-    await page.evaluate(fim => { EXT = fim ? 'e' : 'a'; go('exp'); }, fim);
+    await page.evaluate(fim => { go('exp'); EXT = fim ? 'e' : 'a'; render(); }, fim);
     const rg = page.locator('#exl .rg', { hasText: 'RM 99016' });
     const fora = await ler(rg.locator('.fases'));
     expect(fora).toEqual(dentro);
@@ -132,7 +132,7 @@ test('encerrada com pendência: Encerrado verde pulsando vermelho; o mouse mostr
     const x = S.ex.find(x => x.rm == '99016'); x.phase = 'ENCERRADA';
     const b = (id, desc, st) => S.bo.unshift({ id, eq: 'SKYPANEL S60-C', unit: '', rm: x.rm, qty: 1, desc: desc + ' · RM ' + x.rm, st, ts: Date.now(), by: 'Teste', exid: x.id, hist: [] });
     b('BO-A', 'Faltou na devolução <img src=x onerror=window.XSS=1>', 'Aberto'); b('BO-B', 'Tela riscada', 'Aberto'); b('BO-C', 'Já resolvida', 'Fechado');
-    EXT = 'e'; go('exp');
+    go('exp'); EXT = 'e'; render();
   });
   const lista = page.locator('#exl .rg', { hasText: 'RM 99016' }).locator('[data-pend]'), pv = page.locator('#pdv');
   const confere = async c => {
