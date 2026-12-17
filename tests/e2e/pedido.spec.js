@@ -81,7 +81,7 @@ test('sem datas não cria; datas trocadas também não', async ({ page }) => {
 });
 
 test('linha não entendida bloqueia até completar ou descartar', async ({ page }) => {
-  await abrir(page, `JOB: C\n1 - ${ITEM}\n${ITEM} urgente\nobrigada meninas`);
+  await abrir(page, `JOB: C\n1 - ${ITEM}\n${ITEM} urgente\nver com a produção`);
   await expect(page.locator('.pdd')).toHaveCount(2);
   await criar(page); await expect(toast(page)).toContainText('Resolva');
   const d = page.locator('.pdd').first();
@@ -189,4 +189,32 @@ test('escolher de novo não desfaz a parte passada para terceiro; sair do sistem
   expect(await page.evaluate(() => PI.L.map(l => l.como))).toEqual(['', 'terceiro']);
   await page.evaluate(() => logout());
   await expect.poll(() => page.evaluate(() => PI)).toBeNull();
+});
+
+test('pedido por e-mail: conversa à parte, datas lidas, equipe nas observações', async ({ page }) => {
+  const erros = await abrir(page, `Beltrano <b@exemplo.com> 16 de dezembro de 2026 às 15:36\nPrezados, boa tarde!\nFavor orçar e nos retornar até dia 17/12, às 12hs.\nPROJETO : FILME EMAIL\nPERÍODO: 10/03/2027 a 12/03/2027\nESCOPO:\n2x ${ITEM} (ou equivalente)\n1x Luz Que Nao Existe Zzz\nEQUIPE:\n1x LIDER DE ILUMINAÇÃO\n3x ASSISTENTES DE ILUMINAÇÃO\nAtenciosamente,\nBeltrano`, { datas: false });
+  await expect(page.locator('#pd_job')).toHaveValue('FILME EMAIL');
+  await expect(page.locator('#pd_a')).toHaveValue('2027-03-10'); await expect(page.locator('#pd_b')).toHaveValue('2027-03-12');
+  await expect(page.locator('#pd_lido')).toContainText('10/03/2027 a 12/03/2027');
+  await expect(page.locator('.pdd')).toHaveCount(0);
+  await expect(linha(page, ITEM)).toContainText('Aceita equivalente');
+  await expect(linha(page, ITEM).locator('.chip.ok')).toBeVisible();
+  await expect(linha(page, 'LIDER DE ILUMINAÇÃO')).toContainText('Serviço');
+  // uma linha guardada pode voltar como item
+  await page.locator('.pdcv summary').click();
+  await page.locator('.pdc', { hasText: 'Favor orçar' }).getByRole('button', { name: 'É um item' }).click();
+  await expect(page.locator('.pdd')).toHaveCount(1);
+  await page.locator('.pdd').getByRole('button', { name: 'Descartar' }).click();
+  await linha(page, 'Luz Que Nao Existe Zzz').getByRole('button', { name: 'É serviço' }).click();
+  await criar(page, 'Criar orçamento + pré-reserva');
+  const r = await page.evaluate(() => [S.orc[0].items, S.orc[0].obs, S.res.filter(r => r.job == 'FILME EMAIL').map(r => [r.eq, r.q])]);
+  expect(r).toEqual([[{ q: 2, d: ITEM }], 'EQUIPE E SERVIÇOS PEDIDOS: 1x Luz Que Nao Existe Zzz; 1x LIDER DE ILUMINAÇÃO; 3x ASSISTENTES DE ILUMINAÇÃO', [[ITEM, 2]]]);
+  expect(erros).toEqual([]);
+});
+
+test('depois da despedida, linha que lembra o cadastro não some na conversa', async ({ page }) => {
+  await abrir(page, `1 - ${ITEM}\nObrigada!\nSkypanel\nBeltrana`);
+  await expect(page.locator('.pdd')).toHaveCount(1);
+  await expect(page.locator('.pdd')).toContainText('Skypanel');
+  await expect(page.locator('.pdc')).toHaveCount(2);
 });

@@ -18,7 +18,7 @@ export function letrasTrocadas(a, b, max = 2) {
 }
 
 const CAMPOS = [['job', 'job'], ['diretor a de fotografia', 'dirFoto'], ['diretor de fotografia', 'dirFoto'], ['diretora de fotografia', 'dirFoto'],
-  ['gaffer', 'eletric'], ['chefe maquinista', 'maquin'], ['versao', ''], ['concluida em', ''], ['peso', ''], ['potencia', '']];
+  ['gaffer', 'eletric'], ['chefe maquinista', 'maquin'], ['projeto', 'job'], ['nome do projeto', 'job'], ['filme', 'job'], ['cliente', 'cli'], ['produtora', 'cli'], ['versao', ''], ['concluida em', ''], ['peso', ''], ['potencia', '']];
 function campo(t) {                                              // undefined = não é cabeçalho; campo '' = cabeçalho sem uso
   const m = t.match(/^([^:;]{3,40})[:;]\s*(.*)$/);
   if (!m) return;
@@ -49,20 +49,77 @@ function item(t) {
   if (q > 0 && /\p{L}/u.test(d) && d.replace(/[^\p{L}\p{N}]/gu, '').length >= 3) return { q, d };
 }
 
-export function lerPedido(texto) {
-  const r = { cab: {}, itens: [], duvidas: [] };
-  let sec = '';
-  for (const linha of String(texto || '').split(/\r?\n/)) {
-    const t = linha.trim().replace(/^\d{1,3}[.)]\s+(?=\S*\p{L}|\d|\()/u, ''), n = so(t);   // "3) 2x Tripé": o 3 é da lista
+// ---------- pedido por e-mail ----------
+const EQUIV = /\s*[([]?\s*(?<!\p{L})ou\s+(?:equivalentes?|equiv\.?|similar(?:es)?|semelhantes?|superior(?:es)?)(?!\p{L})\s*[)\]]?/iu;
+// equipe e transporte: não são equipamento do estoque
+const SERV = /^(?:lider|assistentes?|auxiliar(?:es)?|gaffers?|eletricistas?|maquinistas?|tecnicos?|operador(?:es)?|motoristas?|best boy|chefes?|veiculos?|van|caminh(?:ao|oes)|fretes?|diarias?)(?: |$)/;
+const PAGINA = /^(?:Gmail - |\d{1,3} (?:of|de) \d{1,3}\s+\d{1,2}\/\d{1,2}\/\d{4})|^https?:\/\/\S+$/i;                      // cabeçalho e rodapé da impressão
+const REMETENTE = /<[^\s<>]+@[^\s<>]+>.*\d{1,2} de \p{L}+\.? de \d{4}/iu;
+const DESPEDIDA = /^(?:atenciosamente|att|atte|cordialmente|abracos?|obrigad[oa]|grat[oa]|sds|saudacoes)(?: |$)|uso exclusivo do|informacoes confidenciais|sole use of/;
+const CONVERSA = /^(?:prezad|ola |oi |bom dia|boa tarde|boa noite|tudo bem|aguardo|aguardamos|fico no aguardo|desde ja|(?:por )?favor (?:orcar|cotar|retornar|enviar)|gentileza (?:orcar|cotar|retornar|enviar)|horario)|pagamento|(?:segue|seguem|em) anexo/;
+const PEDE = /\b(?:precis|inclu|acrescent|adicion|tambem|falt(?:a|ou)|mais (?:um|uma|\d)|ps |quer(?:o|emos) |necessit)/;
+const DATA_HORA = /<?[^\s<>]+@[^\s<>]+>?|https?:\/\/\S+|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?|\d{1,2} de \p{L}+\.?(?: de \d{4})?|\d{1,2}(?:h(?:rs?|s|oras?)?\d{0,2}|:\d{2})(?!\p{L})/giu;
+// pode ter um pedido no meio da frase: nunca vai sozinha para a conversa
+function podeSerPedido(t) { const s = t.replace(DATA_HORA, ' '); return PEDE.test(so(s) + ' ') || /(?<![\p{L}\d])\d{1,4}\s*x?\s+\p{L}/iu.test(s) || /\p{L}\d/u.test(s); }
+
+const MESES = ['janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const dia = (a, m, d) => { const x = new Date(Date.UTC(a, m - 1, d)); return x.getUTCMonth() == m - 1 && x.getUTCDate() == d ? x.toISOString().slice(0, 10) : ''; };
+// "18 a 20/12", "30/12 até 02/01" → primeira e última data; o que não der para entender fica vazio
+function lerDatas(v, hoje) {
+  const s = nz(v).replace(/\s+de\s+(\p{L}{3,})\.?(?:\s+de\s+(\d{4}))?/gu, (t, m, a) => { const i = MESES.findIndex(x => x.startsWith(m)); return i < 0 ? t : '/' + (i + 1) + (a ? '/' + a : ''); })
+    .replace(/\d{1,2}(?:h\w*|:\d{2})/g, ' ');
+  const T = [...s.matchAll(/(\d{1,2})(?:\/(\d{1,2})(?:\/(\d{4}|\d{2}))?)?/g)].map(m => ({ d: +m[1], m: +m[2] || 0, a: m[3] ? +m[3] + (m[3].length == 2 ? 2000 : 0) : 0 }));
+  const b = T.at(-1), a = T[0];
+  if (!b || !b.m) return ['', ''];
+  for (let i = T.length - 2; i >= 0; i--) if (!T[i].m) { T[i].m = T[i + 1].m; T[i].a ||= T[i + 1].a; }
+  const ano = +hoje.slice(0, 4), perto = new Date(Date.parse(hoje) - 30 * 864e5).toISOString().slice(0, 10);
+  if (!a.a) a.a = b.a ? b.a - (a.m > b.m ? 1 : 0) : dia(ano, a.m, a.d) < perto ? ano + 1 : ano;         // sem ano: a próxima vez que esse dia chega
+  if (!b.a) b.a = a.a + (b.m < a.m ? 1 : 0);
+  const x = dia(a.a, a.m, a.d), y = dia(b.a, b.m, b.d);
+  return x && y && y >= x ? [x, y] : ['', ''];
+}
+// undefined = não é linha de data; qual: 'ab' período, 'a' retirada, 'b' devolução
+function linhaData(t) {
+  const m = t.match(/^([^:;]{3,40})[:;]\s*(.+)$/);
+  if (!m) return;
+  const r = so(m[1]), qual = /^(?:data (?:d[ae] )?)?(?:retirada|carregamento|carrega)$/.test(r) ? 'a' : /^(?:data (?:d[ae] )?)?(?:devolucao|devolve)$/.test(r) ? 'b'
+    : /^periodo( |$)|^datas?( d[aeo]s? (?!envio|emissao).+)?$/.test(r) ? 'ab' : '';
+  return qual && { qual, v: m[2] };
+}
+
+// → cab, itens (equiv: aceita equivalente; serv: equipe ou transporte), duvidas (uma pessoa resolve), conversa (texto do e-mail, só para consulta), datas
+export function lerPedido(texto, { hoje = new Date().toISOString().slice(0, 10) } = {}) {
+  const r = { cab: {}, itens: [], duvidas: [], conversa: [], datas: { a: '', b: '', txt: '' } };
+  const linhas = String(texto || '').split(/\r?\n/), topo = linhas.findIndex(l => REMETENTE.test(l));
+  let sec = '', fim = false, ret = '', dev = '';
+  for (const [nl, linha] of linhas.entries()) {
+    const t = linha.trim().replace(/^[\uE000-\uF8FF•▪●○◦‣]\s*|^o\s+(?=\d)/, '').replace(/^\d{1,3}[.)]\s+(?=\S*\p{L}|\d|\()/u, ''), n = so(t);   // "3) 2x Tripé": o 3 é da lista
     if (!n || (n.length < 3 && !/\d/.test(n))) continue;         // sujeira de 1 ou 2 letras
     if (/lista confeccionada usando|cineequipamentos|saiba como obter o app/.test(nz(t))) continue;
     const s = t.match(/^\w{0,2}[-–—=]{2,}\s*(.+?)\s*[-–—=|][\s\-–—=.|]*$/);
     if (s && !item(s[1])) { sec = /^fim$/i.test(s[1]) ? '' : limpa(s[1]); continue; }
+    if (PAGINA.test(t)) { r.conversa.push(limpa(t)); continue; }
+    const dt = linhaData(t);
+    if (dt) {
+      const [a, b] = lerDatas(dt.v, hoje);
+      if (!a) { r.conversa.push(limpa(t)); continue; }
+      if (dt.qual == 'a') ret = a; else if (dt.qual == 'b') dev = b; else if (!r.datas.a) { r.datas.a = a; r.datas.b = b; }
+      r.datas.txt += (r.datas.txt ? ' · ' : '') + limpa(t);
+      continue;
+    }
     const c = campo(t);
     if (c) { if (c.k && c.v && !r.cab[c.k]) r.cab[c.k] = c.v; continue; }
-    const i = item(t);
-    if (i) r.itens.push({ ...i, sec }); else r.duvidas.push({ txt: limpa(t), sec });
+    const te = t.replace(EQUIV, ' ').trim(), i = item(te);
+    if (i) { r.itens.push({ ...i, sec, ...(te != t && { equiv: true }), ...(SERV.test(so(i.d)) && { serv: true }) }); fim = false; continue; }
+    if (!podeSerPedido(t)) {
+      if (/^[^\d:]{3,40}:$|^\([^\d()]{3,40}\)$/.test(t) && !CONVERSA.test(n)) { sec = limpa(t.replace(/^\(|[:)]$/g, '')); fim = false; r.conversa.push(limpa(t)); continue; }
+      if (DESPEDIDA.test(n)) { fim = true; sec = ''; }
+      if (fim || nl <= topo && topo < 10 || CONVERSA.test(n + ' ') || /^(?:de|para|cc|assunto|enviad[oa](?: em)?|data)\s*:/i.test(t) || !so(t.replace(DATA_HORA, ' ')).replace(/\b(?:as|a|ate|o|e|das)\b/g, '').trim() || /\.(?:pdf|docx?|xlsx?|jpe?g|png|zip)$/i.test(t)) { r.conversa.push(limpa(t)); continue; }
+    }
+    r.duvidas.push({ txt: limpa(t), sec });
   }
+  if (ret) r.datas.a = ret;
+  if (dev) r.datas.b = dev;
   return r;
 }
 
@@ -73,6 +130,7 @@ const palavras = s => so(String(s).replace(/(\p{L})(?=\d)|(\d)(?=\p{L})/gu, '$1$
 // 1 = igual; 0,7 = abreviação ou uma letra trocada; 0 = nada a ver
 function parecida(a, b) {
   if (a == b) return 1;
+  if (a == 'b' && b == 'bicolor') return 1;                      // 1200b = 1200 bicolor
   if (/\d/.test(a + b)) return 0;                                // número não é "parecido": 60 não é 600
   if (a.length >= 3 && b.startsWith(a) || b.length >= 3 && a.startsWith(b)) return 0.7;
   return a.length >= 5 && letrasTrocadas(a, b, 1) <= 1 ? 0.7 : 0;
@@ -89,12 +147,14 @@ export function associar(d, { EQ, apelidos = [], foto = false }) {
   const sug = igual.map(e => e.n);
   if (foto && k.length >= 8) ap.map(x => ({ eq: x.eq, n: letrasTrocadas(k, x.chave) })).filter(x => x.n <= 2).sort((x, y) => x.n - y.n).forEach(x => sug.push(x.eq));
   const Q = palavras(d), peso = p => /\d/.test(p) ? 2 : Math.min(p.length, 6), total = Q.reduce((s, p) => s + peso(p), 0);
-  EQ.map(e => {
+  const R = EQ.map(e => {
     const W = palavras(e.n);
     let pts = 0, letras = false;
     for (const p of Q) { const m = Math.max(0, ...W.map(w => parecida(p, w))); pts += m * peso(p); if (m && /\p{L}{3}/u.test(p)) letras = true; }
-    return { n: e.n, r: letras && total ? pts / total : 0, t: W.length };
-  }).filter(x => x.r >= 0.5).sort((x, y) => y.r - x.r || x.t - y.t || x.n.localeCompare(y.n, 'pt')).slice(0, 3).forEach(x => sug.push(x.n));
+    return { n: e.n, r: letras && total ? pts / total : 0, t: W.length, peca: !e.t || e.t == 'nan' };
+  }).filter(x => x.r >= 0.5), melhor = Math.max(0, ...R.filter(x => !x.peca).map(x => x.r));
+  // peça (sem tipo no cadastro) só aparece quando combina mais que o próprio equipamento
+  R.filter(x => !x.peca || x.r > melhor).sort((x, y) => y.r - x.r || x.t - y.t || x.n.localeCompare(y.n, 'pt')).slice(0, 3).forEach(x => sug.push(x.n));
   const S = [...new Set(sug)].slice(0, 3);
   return { cor: S.length ? 'duv' : 'nao', eq: '', sug: S };
 }
