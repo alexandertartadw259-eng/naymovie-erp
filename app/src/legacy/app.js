@@ -2638,11 +2638,11 @@ V.av=function(){const ped=avpOn(),p=PI;return `<div class="hd"><div><h1>Disponib
 
 /* ===== pedido importado dentro da Disponibilidade (2026-12-17) ===== */
 const avpOn=()=>pedAv()&&PI.fase=='conferir';
-function avpJanela(){const p=PI;if(p.fase=='lendo'){dlg(`<h2>Lendo o pedido…</h2><div class="sub">A leitura é feita neste aparelho.</div><div class="avplendo"><i></i><b id="pd_msg" role="status">${esc(p.msg)}</b></div><div class="act"><button class="btn" onclick="close_()">Cancelar</button></div>`);return}
+function avpJanela(){const p=PI;if(p.fase=='lendo'){dlg(`<h2>Lendo o pedido…</h2><div class="sub">A leitura é feita neste aparelho.</div><div class="avplendo"><i></i><b id="pd_msg" role="status">${esc(p.msg)}</b></div><div class="act"><button class="btn" onclick="close_();pedCancelar()">Cancelar</button></div>`);return}
   dlg(`<h2>Importar pedido</h2><div class="sub">O sistema lê, você confere com o estoque, e só então gera o orçamento.</div>${p.erro?`<div class="pderr avperr" role="alert">${esc(p.erro)}</div>`:''}
   <div class="avparq"><label for="pd_arq"><b>Arquivo</b><span>PDF, planilha, Word ou texto</span><input id="pd_arq" type="file" multiple accept=".pdf,.xlsx,.xls,.ods,.csv,.docx,.txt,image/*" onchange="pedLerArquivos([...this.files])"></label><label for="pd_foto"><b>Foto da lista</b><span>Papel ou print da conversa</span><input id="pd_foto" type="file" multiple accept="image/*" onchange="pedLerArquivos([...this.files])"></label></div>
   <label for="pd_txt">Ou cole o texto do WhatsApp, do e-mail ou uma lista de nomes</label><textarea id="pd_txt" rows="6" placeholder="2 evoke 900&#10;1 kit titan&#10;4 ecoflow" oninput="PI.txt=this.value">${esc(p.txt)}</textarea>
-  <div class="act"><button class="btn" onclick="close_()">Cancelar</button><button class="btn p" onclick="pedLerTexto()">Ler pedido</button></div>`)}
+  <div class="act"><button class="btn" onclick="close_();pedCancelar()">Cancelar</button><button class="btn p" onclick="pedLerTexto()">Ler pedido</button></div>`)}
 $('#dlg').addEventListener('close',()=>{if(pedAv()&&PI.fase!='conferir'&&!$('#dlg').open)pedCancelar()});
 // lista só com nomes ("evoke 900, titan"): aqui vale como pedido, com a quantidade padrão
 function avpNomes(p){const so0=!p.itens.length,cor=d=>associar(d,{EQ,apelidos:S.ape||[]}).cor,tira=(L,txt,sec)=>L.filter(x=>{const T=so0?termosBusca(txt(x)):[{d:txt(x),q:0}];
@@ -2664,7 +2664,7 @@ function avpRow(l,i,F){const f=pedNosso(l)?F.get(l.eq):null,fal=f?f.falta:0,b=(t
   let a='';
   if(l.como)a=nosso?'':b('Desfazer',`pedComo(${i},'')`);
   else if(l.eq)a=(fal?(l.q>fal?b(`Reduzir para ${l.q-fal}`,`pedReduz(${i},${fal},0)`):b('Deixar de fora',`pedReduz(${i},${fal},0)`))+b(`${Math.min(l.q,fal)} com terceiro`,`pedReduz(${i},${fal},1)`)+b('Ver parecidos livres',`avpPar(${i})`):'')+b('Trocar',`pedTrocar(${i})`);
-  else a=l.sug.map(n=>{const x=use(n,da,db);return b(`${esc(n)} · ${Math.max(0,x.free)} livres`,`pedEscolhe(${i},${jsv(n)})`,' p')}).join('')+(canCad()?b('Cadastrar',`pedCadastrar(${i})`):'')+b('Terceiro',`pedComo(${i},'terceiro')`)+b('É serviço',`pedComo(${i},'servico')`)+b('Deixar de fora',`pedComo(${i},'fora')`);
+  else a=l.sug.map(n=>{const x=avUse(n,da,db);return b(`${esc(n)} · ${Math.max(0,x.free-(AVS.get(n)||0))} livres`,`pedEscolhe(${i},${jsv(n)})`,' p')}).join('')+(canCad()?b('Cadastrar',`pedCadastrar(${i})`):'')+b('Terceiro',`pedComo(${i},'terceiro')`)+b('É serviço',`pedComo(${i},'servico')`)+b('Deixar de fora',`pedComo(${i},'fora')`);
   let par='';if(fal&&PI.par==i){const P=avpParecidos(l.eq);par=`<div class="avppar"><b>Parecidos livres no período</b>${P.map(x=>`<div><span>${esc(x.n)} · <b>${x.livre} livres</b></span>${b(`Usar ${Math.min(l.q,fal,x.livre)} deste`,`avpUsa(${i},${jsv(x.n)})`)}</div>`).join('')||'<div class="sub">Nenhum parecido livre nestas datas. Use terceiro ou troque.</div>'}</div>`}
   return `<div class="avp${pend?' pend':''}"><div class="avpc"><input type="number" min="1" value="${l.q}" aria-label="Quantidade de ${esc(l.d)}" onchange="pedQ(${i},this.value)"><div class="pdn"><b>${esc(l.d)}</b><span class="sub">${[l.ex?esc(l.ex):l.sec?esc(l.sec):'',l.equiv?'Aceita equivalente':'',l.semq?'Sem quantidade no pedido: confira':''].filter(Boolean).join(' · ')}</span></div></div>
     <div class="avpe"><div class="avpt">${tit}<span class="chip ${chip[0]}">${esc(chip[1])}</span></div>${f&&u?`<div class="avpb"><i class="${fal?'f':''}" style="width:${Math.min(100,Math.round(f.t/Math.max(1,f.livre)*100))}%"></i></div>`:''}

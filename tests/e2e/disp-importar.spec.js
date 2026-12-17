@@ -80,7 +80,7 @@ test('lista só com nomes entra com a quantidade padrão e aviso; conversa fica 
 
 test('cancelar ou Esc não deixa resto; reimportar e desistir volta ao pedido anterior', async ({ page }) => {
   await janela(page); await page.keyboard.press('Escape'); await expect(dl(page)).toBeHidden();
-  expect(await page.evaluate(() => PI)).toBe(null);
+  await expect.poll(() => page.evaluate(() => PI)).toBe(null);
   await bt(page, 'Importar pedido').click(); await page.fill('#pd_txt', 'bom dia'); await bt(page, 'Ler pedido').click();
   await expect(dl(page).getByRole('alert')).toContainText('Não encontrei itens');
   await ler(page, cab(`1 - ${SKY}`)); await bt(page, 'Importar outro').click(); await bt(page, 'Cancelar').click();
@@ -95,7 +95,7 @@ test('Esc durante a leitura cancela sem reabrir', async ({ page }) => {
   await janela(page);
   await page.evaluate(() => { const p = PI; p.fase = 'lendo'; p.msg = 'Lendo…'; p.ctl = new AbortController(); window.__c = p.ctl; pedDesenha(); });
   await expect(page.locator('#pd_msg')).toHaveText('Lendo…'); await page.keyboard.press('Escape');
-  await expect(dl(page)).toBeHidden(); expect(await page.evaluate(() => [PI, __c.signal.aborted])).toEqual([null, true]);
+  await expect(dl(page)).toBeHidden(); await expect.poll(() => page.evaluate(() => [PI, __c.signal.aborted])).toEqual([null, true]);
 });
 
 test('arquivo de texto é lido pela janela', async ({ page }) => {
@@ -111,4 +111,10 @@ test('celular sem rolagem lateral, nomes acessíveis e texto do cliente sem vira
   await bt(page, 'Ver parecidos livres').click();
   expect(await page.evaluate(() => [document.documentElement.scrollWidth - innerWidth <= 0, window.__x, document.querySelectorAll('#v img[src="x"]').length])).toEqual([true, undefined, 0]);
   expect(await page.evaluate(() => [...document.querySelectorAll('#v input:not([type=hidden])')].filter(i => !i.labels?.length && !i.getAttribute('aria-label')).length)).toBe(0);
+});
+
+test('sugestão de equipamento desconta o que o próprio pedido já usa', async ({ page }) => {
+  await janela(page); const n = await livres(page);
+  await ler(page, cab(`${n} - ${SKY}\n2 skypanel`));
+  await expect(page.locator('.avp.pend').getByRole('button', { name: `${SKY} · 0 livres` })).toBeVisible();
 });
