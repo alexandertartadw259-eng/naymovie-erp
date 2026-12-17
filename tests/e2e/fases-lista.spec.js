@@ -182,3 +182,23 @@ test('reserva cancelada: o mouse em Cancelada mostra o motivo, na lista e na jan
   expect(await pv.evaluate(e => { e.style.pointerEvents = 'auto'; const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test('cada RM tem o próprio quadro, com espaço e faixa na cor do status', async ({ page }) => {
+  const errors = await openAs(page, 'admin');
+  await page.evaluate(() => {
+    const P = ['SEPARACAO', 'CONFERINDO_SAIDA', 'EM_CAMPO', 'CONFERINDO_RETORNO', 'EM_CAMPO'];
+    S.ex = P.map((phase, i) => ({ id: 'q' + i, rm: String(99100 + i), job: 'Job ' + i, cli: 'Cliente', sp: '2026-01-01', rp: i == 4 ? '2026-01-02' : '2099-01-01', phase, items: [{ id: 't' + i, eq: 'SKYPANEL S60-C', qty: 1 }], log: [] }));
+    go('exp');
+  });
+  const Q = page.locator('#exl > .rgx');
+  await expect(Q).toHaveCount(5);
+  const r = await Q.evaluateAll(L => L.map(e => ({ a: e.getBoundingClientRect().top, b: e.getBoundingClientRect().bottom, borda: getComputedStyle(e).borderTopWidth, faixa: getComputedStyle(e, '::before').backgroundColor })));
+  for (let i = 1; i < r.length; i++) expect(r[i].a - r[i - 1].b).toBeGreaterThanOrEqual(10);
+  expect(r.every(x => x.borda == '1px')).toBe(true);
+  expect(new Set(r.map(x => x.faixa)).size).toBe(5);   // rosa, azul, laranja, lilás e vermelho (atrasada)
+  await page.setViewportSize({ width: 375, height: 740 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  await page.getByPlaceholder(/Buscar por RM/).fill('99102'); await expect(Q).toHaveCount(1);
+  await Q.locator('.row.c').click(); await expect(page.locator('#v h1')).toHaveText('RM 99102');
+  expect(errors).toEqual([]);
+});
