@@ -125,3 +125,38 @@ test('passar o mouse na seta mostra "Você está aqui!", dentro e na lista', asy
     await expect.poll(() => dica(s)).toEqual(['"Você está aqui!"', '1']);
   }
 });
+
+test('encerrada com pendência: Encerrado verde pulsando vermelho; o mouse mostra a prévia das ocorrências', async ({ page }) => {
+  const errors = await abrir(page);
+  await page.evaluate(() => {
+    const x = S.ex.find(x => x.rm == '99016'); x.phase = 'ENCERRADA';
+    const b = (id, desc, st) => S.bo.unshift({ id, eq: 'SKYPANEL S60-C', unit: '', rm: x.rm, qty: 1, desc: desc + ' · RM ' + x.rm, st, ts: Date.now(), by: 'Teste', exid: x.id, hist: [] });
+    b('BO-A', 'Faltou na devolução <img src=x onerror=window.XSS=1>', 'Aberto'); b('BO-B', 'Tela riscada', 'Aberto'); b('BO-C', 'Já resolvida', 'Fechado');
+    EXT = 'e'; go('exp');
+  });
+  const lista = page.locator('#exl .rg', { hasText: 'RM 99016' }).locator('[data-pend]'), pv = page.locator('#pdv');
+  const confere = async c => {
+    await expect(c).toHaveClass(/ok/);
+    expect(await c.evaluate(e => getComputedStyle(e, '::after').animationName)).toBe('fasePulsa');
+    await c.hover();
+    await expect(pv).toBeVisible();
+    await expect(pv).toContainText('2 pendências no retorno');
+    await expect(pv).toContainText('Faltou na devolução');
+    await expect(pv).toContainText('Tela riscada');
+    await expect(pv).not.toContainText('Já resolvida');
+    await page.mouse.move(2, 2);
+    await expect(pv).toBeHidden();
+  };
+  await confere(lista);
+  await page.setViewportSize({ width: 375, height: 740 });
+  await lista.click();
+  const r = await pv.boundingBox();
+  expect(r.x).toBeGreaterThanOrEqual(0); expect(r.x + r.width).toBeLessThanOrEqual(375);
+  await page.evaluate(() => openEx(S.ex.find(x => x.rm == '99016').id));
+  await confere(page.locator('#v .fases [data-pend]'));
+  // resolvidas todas: volta a ser só verde
+  await page.evaluate(() => { S.bo.forEach(b => { b.st = 'Fechado'; }); render(); });
+  await expect(page.locator('[data-pend]')).toHaveCount(0);
+  expect(await page.evaluate(() => window.XSS)).toBeUndefined();
+  expect(errors).toEqual([]);
+});

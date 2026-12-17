@@ -435,3 +435,9 @@ body.col .logo i{display:block;width:34px;height:14px;border-radius:0;box-shadow
 :is(.chip,.rmb).s-par{background:color-mix(in srgb,var(--s-parf) 32%,var(--sf));border-color:var(--s-parf)}
 .chip.fs.at.s-ret{--sc:var(--s-rets);background:var(--s-retf);color:#2E1A5E;border-color:var(--s-retf)}
 .chip.fs.at.s-par{--sc:var(--s-pars);background:var(--s-parf);color:#3A2C00;border-color:var(--s-parf)}
+/* encerrada com pendência: continua verde, com anel vermelho pulsando; a prévia flutua sobre a tela */
+.fs[data-pend]{position:relative;cursor:help;border-color:var(--bad)}
+.fs[data-pend]::after{content:"";position:absolute;inset:-2px;border-radius:inherit;border:2px solid var(--bad);pointer-events:none;animation:fasePulsa 1.6s ease-out infinite}
+@media (prefers-reduced-motion:reduce){.fs[data-pend]::after{animation:none}}
+#pdv{position:fixed;z-index:60;width:max-content;max-width:min(320px,calc(100vw - 16px));padding:12px 14px;border-radius:14px;background:var(--sf);color:var(--ink);border:1px solid var(--bad);box-shadow:0 12px 32px rgba(0,0,0,.25);font-size:13px;line-height:1.4;pointer-events:none;overflow-wrap:anywhere}#pdv[hidden]{display:none}
+#pdv .pvt{color:var(--bad);font-size:14px}#pdv .pvi{display:flex;flex-direction:column;border-top:1px solid var(--ln);margin-top:8px;padding-top:8px}#pdv small{color:var(--mut);font-size:12px}
