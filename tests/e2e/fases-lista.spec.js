@@ -1,0 +1,61 @@
+import { test, expect } from '@playwright/test';
+import { openAs } from './helpers.js';
+
+// As cinco fases da RM aparecem iguais na lista da Expedição e dentro da RM:
+// concluída = verde, atual = vermelha pulsando, próxima = cinza. Pedido de 2026-12-17.
+const FASES = ['Conferência de separação', 'Conferência de saída', 'Alugado', 'Conferência de retorno', 'Encerrado'];
+const PHS = ['SEPARACAO', 'CONFERINDO_SAIDA', 'EM_CAMPO', 'CONFERINDO_RETORNO', 'ENCERRADA'];
+
+async function abrir(page) {
+  const errors = await openAs(page, 'admin');
+  await page.evaluate(() => {
+    resDlg();
+    Object.assign(RN, { rm: '99016', job: 'Job Fases', c: '2027-05-10', d: '2027-05-12', s: 'RESERVADO', l: [{ eq: 'SKYPANEL S60-C', q: 2, o: 'PRÓPRIO', fn: '' }] });
+    resSave();
+    go('exp');
+  });
+  await page.getByRole('button', { name: 'Nova expedição' }).click();
+  await page.locator('#exdl .row', { hasText: 'Job Fases' }).click();
+  await expect(page.locator('#v h1')).toHaveText('RM 99016');
+  return errors;
+}
+const ler = trilha => trilha.evaluate(t => [...t.querySelectorAll('.fs')].map(e => ({
+  t: e.textContent.trim(), k: e.classList.contains('at') ? 'atual' : e.classList.contains('ok') ? 'feita' : 'proxima',
+  pulsa: getComputedStyle(e, '::after').animationName, step: e.getAttribute('aria-current'),
+})));
+
+test('a lista e a RM mostram a mesma trilha em cada fase', async ({ page }) => {
+  const errors = await abrir(page);
+  for (const [i, ph] of PHS.entries()) {
+    const fim = ph == 'ENCERRADA';
+    await page.evaluate(ph => { const x = S.ex.find(x => x.rm == '99016'); x.phase = ph; openEx(x.id); }, ph);
+    const dentro = await ler(page.locator('#v .fases'));
+    await page.evaluate(fim => { EXT = fim ? 'e' : 'a'; go('exp'); }, fim);
+    const rg = page.locator('#exl .rg', { hasText: 'RM 99016' });
+    const fora = await ler(rg.locator('.fases'));
+    expect(fora).toEqual(dentro);
+    expect(fora.map(f => f.t)).toEqual(FASES);
+    expect(fora.map(f => f.k)).toEqual(FASES.map((_, k) => k < i || fim ? 'feita' : k == i ? 'atual' : 'proxima'));
+    expect(fora.map(f => f.pulsa != 'none')).toEqual(FASES.map((_, k) => k == i && !fim));
+    expect(fora.map(f => f.step)).toEqual(FASES.map((_, k) => k == i ? 'step' : null));
+    // a etiqueta solta da fase saiu do cartão: a trilha já diz
+    await expect(rg.locator('.row .chip', { hasText: FASES[i] })).toHaveCount(0);
+  }
+  expect(errors).toEqual([]);
+});
+
+test('quem pede menos movimento no computador não vê a fase pulsar, só a cor', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await abrir(page);
+  const f = (await ler(page.locator('#v .fases')))[0];
+  expect(f).toMatchObject({ k: 'atual', pulsa: 'none' });
+});
+
+test('no celular a trilha quebra linha sem rolar a tela para o lado', async ({ page }) => {
+  await abrir(page);
+  await page.setViewportSize({ width: 375, height: 740 });
+  await page.evaluate(() => { EXT = 'a'; go('exp'); });
+  await expect(page.locator('#exl .fases').first()).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  for (const b of await page.locator('#exl .fs').evaluateAll(L => L.map(e => e.getBoundingClientRect().right))) expect(b).toBeLessThanOrEqual(375);
+});

@@ -65,7 +65,7 @@ test('fluxo completo com observações acompanhando até o retorno e histórico 
   await page.locator('#pd').fill('RG 123');
   await page.locator('#dlg button', { hasText: 'Confirmar' }).click();
   expect(await fase(page)).toBe('EM_CAMPO');
-  await expect(page.locator('#v .chip.wr', { hasText: 'Alugado' }).first()).toBeVisible();
+  await expect(page.locator('#v .fases .fs.at', { hasText: 'Alugado' }).first()).toBeVisible();
 
   // 3. Retorno: as observações da separação e da saída continuam aparecendo.
   await btn(page, 'Iniciar retorno').click();
