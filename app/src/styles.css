@@ -442,3 +442,11 @@ body.col .logo i{display:block;width:34px;height:14px;border-radius:0;box-shadow
 [data-canc]{cursor:help}
 #pdv{position:fixed;z-index:60;width:max-content;max-width:min(320px,calc(100vw - 16px));padding:12px 14px;border-radius:14px;background:var(--sf);color:var(--ink);border:1px solid var(--bad);box-shadow:0 12px 32px rgba(0,0,0,.25);font-size:13px;line-height:1.4;pointer-events:none;overflow-wrap:anywhere}#pdv[hidden]{display:none}
 #pdv .pvt{color:var(--bad);font-size:14px}#pdv .pvi{display:flex;flex-direction:column;border-top:1px solid var(--ln);margin-top:8px;padding-top:8px}#pdv small{color:var(--mut);font-size:12px}
+/* Expedição: cada RM no seu quadro, com uma faixa fina na cor do status (2026-12-17) */
+#exl:has(>.rgx){background:none;border:0;box-shadow:none;padding:0}
+.rgx{--rc:var(--sc);position:relative;background:var(--sf);border:1px solid var(--ln);border-radius:var(--r2);padding:6px 16px 6px 20px;overflow:visible;transition:border-color .15s}
+.rgx+.rgx{margin-top:14px}.rgx:hover,.rgx:focus-within{border-color:color-mix(in srgb,var(--rc) 45%,var(--ln))}
+.rgx::before{content:"";position:absolute;left:7px;top:14px;bottom:14px;width:4px;border-radius:4px;background:var(--rc)}
+.rgx.s-sep{--rc:var(--s-sepf)}.rgx.s-rua{--rc:var(--s-ruaf)}.rgx.s-ret{--rc:var(--s-rets)}.rgx.s-par{--rc:var(--s-pars)}.rgx.r-bad{--rc:var(--bad)}.rgx.r-ok{--rc:var(--ok)}
+.rgx>.row.c:hover{background:none}
+@media (max-width:640px){.rgx{padding-right:10px}}
