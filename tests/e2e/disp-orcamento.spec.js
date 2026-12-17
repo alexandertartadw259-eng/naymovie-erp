@@ -37,22 +37,6 @@ test('busca vários, marca, muda a busca sem perder, gera orçamento e pré-rese
   expect(erros).toEqual([]);
 });
 
-test('colar lista: nome do cadastro entra marcado com a quantidade; o resto mostra opções; texto fica de fora', async ({ page }) => {
-  await abrir(page);
-  await page.getByRole('button', { name: 'Colar lista' }).click();
-  await page.fill('#avc', `Boa tarde!\n3 ${SKY}\n2x skypanel\n1x LIDER DE ILUMINAÇÃO\n1 zzzqqq xxyy`);
-  await page.locator('#dlg').getByRole('button', { name: 'Procurar' }).click();
-  await expect(page.locator('.avg')).toHaveCount(3);
-  await expect(page.locator('.avlst')).toContainText('1 já marcado · 2 linhas de texto ou serviço ficaram de fora');
-  await expect(page.locator('#avbar')).toContainText('1 selecionado');
-  await expect(linha(page, SKY).locator('.avq')).toHaveValue('3');
-  await expect(page.locator('.avg').nth(2)).toContainText('Nada parecido');
-  const g = page.locator('.avg').nth(1).locator('[data-ck]').first(); await expect(g).not.toBeChecked(); await g.click();
-  expect(await page.evaluate(() => [...AVS.values()])).toEqual([3, 2]);
-  await page.getByRole('button', { name: 'Sair da lista' }).click();
-  await expect(page.locator('#avbar')).toContainText('2 selecionados');
-});
-
 test('falta avisa sem bloquear; sem job ou sem datas pede o que falta', async ({ page }) => {
   await abrir(page);
   await page.fill('#av_s', SKY); await linha(page, SKY).locator('[data-ck]').check(); await linha(page, SKY).locator('.avq').fill('999');

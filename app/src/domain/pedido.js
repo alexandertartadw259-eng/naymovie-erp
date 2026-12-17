@@ -162,6 +162,17 @@ export function associar(d, { EQ, apelidos = [], foto = false }) {
   return { cor: S.length ? 'duv' : 'nao', eq: '', sug: S };
 }
 
+// outros do mesmo tipo com palavra do nome em comum, para cobrir uma falta; palavra rara no cadastro vale mais
+export function parecidos(nome, EQ) {
+  const e = EQ.find(x => x.n == nome);
+  if (!e) return [];
+  const pal = EQ.map(x => ({ x, W: new Set(palavras(x.n)) })), Q = [...new Set(palavras(nome))].filter(p => /^\p{L}{3,}$/u.test(p));
+  const peso = new Map(Q.map(p => [p, 1 / pal.filter(y => y.W.has(p)).length]));
+  return pal.filter(({ x }) => x.n != nome && ehPeca(x) == ehPeca(e) && (ehPeca(e) || x.t == e.t))
+    .map(({ x, W }) => ({ n: x.n, p: Q.reduce((s, p) => s + (W.has(p) ? peso.get(p) : 0), 0) }))
+    .filter(x => x.p).sort((x, y) => y.p - x.p || x.n.localeCompare(y.n, 'pt')).map(x => x.n);
+}
+
 // ---------- busca em massa na Disponibilidade ----------
 // "evoke 900, 2 titan" ou uma lista colada → [{d, q}]; q 0 = sem quantidade. A vírgula de "1,20m" não separa.
 export function termosBusca(txt) {

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { estadoPre, jaExiste, aplicarPre } from '../../app/src/domain/prereserva.js';
-import { termosBusca } from '../../app/src/domain/pedido.js';
+import { termosBusca, parecidos } from '../../app/src/domain/pedido.js';
 
 const orc = (x = {}) => ({ id: 'O1', num: '', job: 'Filme A', ini: '2027-01-01', fim: '2027-01-01', car: '2027-03-10', dev: '2027-03-12', items: [{ q: 2, d: 'LUZ' }, { q: 1, d: 'TRIPÉ' }, { q: 1, d: '' }], ...x });
 const op = { cadastro: new Set(['LUZ', 'TRIPÉ']), quem: 'Ana' };
@@ -50,4 +50,25 @@ describe('busca em massa', () => {
     ['2 evoke 900\n1x titan 1,20m (ou equivalente)\n\n', [['evoke 900', 2], ['titan 1,20m', 1]]],
     ['skypanel; tripé', [['skypanel', 0], ['tripé', 0]]], ['evoke 900', [['evoke 900', 0]]], ['', []],
   ])('%j', (t, r) => { expect(termosBusca(t).map(x => [x.d, x.q])).toEqual(r); });
+});
+
+describe('parte de terceiro escolhida no pedido', () => {
+  it('a pré-reserva separa o nosso do terceiro, sem passar da quantidade do orçamento', () => {
+    const o = orc({ items: [{ q: 3, d: 'LUZ' }, { q: 1, d: 'LUZ' }, { q: 2, d: 'TRIPÉ' }], terc: { LUZ: 1, 'TRIPÉ': 5 } });
+    const R = aplicarPre(o, [], op);
+    expect(R.map(r => [r.eq, r.q, r.o])).toEqual([['LUZ', 3, 'PRÓPRIO'], ['LUZ', 1, 'TERCEIRO'], ['TRIPÉ', 2, 'TERCEIRO']]);
+    expect(estadoPre(o, R).k).toBe('igual');
+  });
+});
+
+describe('parecidos', () => {
+  const EQ = [['EVOKE 900', 'LED'], ['EVOKE 1200 BICOLOR', 'LED'], ['EVOKE 600', 'LED'], ['PAINEL LED 900', 'LED'], ['EVOKE CASE', 'Sem tipo'], ['LENTE EVOKE', 'LENTE'], ['SKYPANEL S60', 'LED']].map(([n, t]) => ({ n, t }));
+  it('mesmo tipo e nome em comum; número sozinho não conta; peça não entra', () => {
+    expect(parecidos('EVOKE 900', EQ)).toEqual(['EVOKE 1200 BICOLOR', 'EVOKE 600']);
+    expect(parecidos('NÃO EXISTE', EQ)).toEqual([]);
+  });
+  it('palavra rara vale mais que palavra comum', () => {
+    const L = ['KIT LUZ TITAN', 'KIT LUZ A', 'KIT LUZ B', 'LUZ TITAN X'].map(n => ({ n, t: 'L' }));
+    expect(parecidos('KIT LUZ TITAN', L)[0]).toBe('LUZ TITAN X');
+  });
 });
