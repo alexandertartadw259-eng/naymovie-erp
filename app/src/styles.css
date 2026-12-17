@@ -439,5 +439,6 @@ body.col .logo i{display:block;width:34px;height:14px;border-radius:0;box-shadow
 .fs[data-pend]{position:relative;cursor:help;border-color:var(--bad)}
 .fs[data-pend]::after{content:"";position:absolute;inset:-2px;border-radius:inherit;border:2px solid var(--bad);pointer-events:none;animation:fasePulsa 1.6s ease-out infinite}
 @media (prefers-reduced-motion:reduce){.fs[data-pend]::after{animation:none}}
+[data-canc]{cursor:help}
 #pdv{position:fixed;z-index:60;width:max-content;max-width:min(320px,calc(100vw - 16px));padding:12px 14px;border-radius:14px;background:var(--sf);color:var(--ink);border:1px solid var(--bad);box-shadow:0 12px 32px rgba(0,0,0,.25);font-size:13px;line-height:1.4;pointer-events:none;overflow-wrap:anywhere}#pdv[hidden]{display:none}
 #pdv .pvt{color:var(--bad);font-size:14px}#pdv .pvi{display:flex;flex-direction:column;border-top:1px solid var(--ln);margin-top:8px;padding-top:8px}#pdv small{color:var(--mut);font-size:12px}

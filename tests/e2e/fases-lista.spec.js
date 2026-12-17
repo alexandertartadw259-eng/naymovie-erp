@@ -160,3 +160,25 @@ test('encerrada com pendência: Encerrado verde pulsando vermelho; o mouse mostr
   expect(await page.evaluate(() => window.XSS)).toBeUndefined();
   expect(errors).toEqual([]);
 });
+
+test('reserva cancelada: o mouse em Cancelada mostra o motivo, na lista e na janela', async ({ page }) => {
+  const errors = await openAs(page, 'admin');
+  await page.evaluate(() => {
+    const nova = (rm, job, mot) => S.res.push({ s: 'CANCELADO', rm, job, v: 'Teste', eq: 'SKYPANEL S60-C', q: 1, c: '2027-05-10', d: '2027-05-12', o: 'PRÓPRIO', fn: '', ...(mot ? { mot } : {}) });
+    nova('99018', 'Job Desistiu', 'Cliente desistiu'); nova('99019', 'Job Sem Motivo');
+    RF = 'c'; go('res');
+  });
+  const pv = page.locator('#pdv'), linha = job => page.locator('#rl .row.c', { hasText: job });
+  await linha('Job Desistiu').locator('[data-canc]').hover();
+  await expect(pv).toContainText('Motivo do cancelamento');
+  await expect(pv).toContainText('Cliente desistiu');
+  await linha('Job Sem Motivo').locator('[data-canc]').hover();
+  await expect(pv).toContainText('Não informado');
+  await linha('Job Desistiu').click();
+  await page.locator('#dlg .rmb[data-canc]').hover();
+  await expect(page.locator('#dlg #pdv')).toBeVisible();
+  await expect(pv).toContainText('Cliente desistiu');
+  // por cima da janela de verdade, não atrás dela
+  expect(await pv.evaluate(e => { e.style.pointerEvents = 'auto'; const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })).toBe(true);
+  expect(errors).toEqual([]);
+});
