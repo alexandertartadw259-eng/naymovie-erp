@@ -420,9 +420,9 @@ body.col .logo i{display:block;width:34px;height:14px;border-radius:0;box-shadow
 @media (prefers-reduced-motion:reduce){.fs.at::after,.seta::before{animation:none}}
 .rg .fases{padding:2px 0 4px 4px;gap:8px}
 /* status da RM: uma cor para cada, igual em Reservas, Expedição e dentro da RM */
-:root{--s-ini:#1D4ED8;--s-rua:#A5510A;--s-ruaf:#C8560A;--s-ret:#6D28D9;--s-par:#B0185B;--s-agu:#0369A1;--s-pre:#566074;--s-can:#566074}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--s-ini:#8FB4FF;--s-rua:#F2B866;--s-ruaf:#F2B866;--s-ret:#C3A6FF;--s-par:#FF9CC8;--s-agu:#BAE6FD;--s-pre:#A3ABBA;--s-can:#A3ABBA}}
-:root[data-theme="dark"]{--s-ini:#8FB4FF;--s-rua:#F2B866;--s-ruaf:#F2B866;--s-ret:#C3A6FF;--s-par:#FF9CC8;--s-agu:#BAE6FD;--s-pre:#A3ABBA;--s-can:#A3ABBA}
+:root{--s-ini:#1D4ED8;--s-rua:#A5510A;--s-ruaf:#C8560A;--s-ret:#6B46B8;--s-retf:#C4A7F5;--s-rets:#9B78E6;--s-par:#735600;--s-parf:#FFD21F;--s-pars:#D9A400;--s-agu:#0369A1;--s-pre:#566074;--s-can:#566074}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--s-ini:#8FB4FF;--s-rua:#FFA95C;--s-ruaf:#FFA95C;--s-ret:#CDB4FF;--s-retf:#C4A7F5;--s-rets:#C4A7F5;--s-par:#FFE45C;--s-parf:#FFD21F;--s-pars:#FFD21F;--s-agu:#BAE6FD;--s-pre:#A3ABBA;--s-can:#A3ABBA}}
+:root[data-theme="dark"]{--s-ini:#8FB4FF;--s-rua:#FFA95C;--s-ruaf:#FFA95C;--s-ret:#CDB4FF;--s-retf:#C4A7F5;--s-rets:#C4A7F5;--s-par:#FFE45C;--s-parf:#FFD21F;--s-pars:#FFD21F;--s-agu:#BAE6FD;--s-pre:#A3ABBA;--s-can:#A3ABBA}
 .s-ini{--sc:var(--s-ini)}.s-rua{--sc:var(--s-rua)}.s-ret{--sc:var(--s-ret)}.s-par{--sc:var(--s-par)}.s-agu{--sc:var(--s-agu)}.s-pre{--sc:var(--s-pre)}.s-can{--sc:var(--s-can)}
 .chip:is(.s-ini,.s-rua,.s-ret,.s-par,.s-agu,.s-pre,.s-can),.rmb:is(.s-ini,.s-rua,.s-ret,.s-par,.s-agu,.s-pre,.s-can){color:var(--sc);background:color-mix(in srgb,var(--sc) 13%,var(--sf));border:1px solid color-mix(in srgb,var(--sc) 35%,transparent)}
 .chip.s-pre{border-style:dashed}.chip.s-can{text-decoration:line-through}
@@ -430,3 +430,8 @@ body.col .logo i{display:block;width:34px;height:14px;border-radius:0;box-shadow
 /* os dois azuis não se confundem: aguardando é bem clarinho, iniciada é forte */
 :is(.chip,.rmb).s-agu{background:color-mix(in srgb,#38BDF8 12%,var(--sf));border-color:color-mix(in srgb,#38BDF8 45%,transparent)}
 :is(.chip,.rmb).s-ini{background:color-mix(in srgb,var(--sc) 22%,var(--sf))}
+/* retorno lilás e retorno parcial amarelo: cores claras, então a fase cheia leva texto escuro e o anel e a seta um tom acima */
+:is(.chip,.rmb).s-ret{background:color-mix(in srgb,var(--s-retf) 30%,var(--sf));border-color:var(--s-retf)}
+:is(.chip,.rmb).s-par{background:color-mix(in srgb,var(--s-parf) 32%,var(--sf));border-color:var(--s-parf)}
+.chip.fs.at.s-ret{--sc:var(--s-rets);background:var(--s-retf);color:#2E1A5E;border-color:var(--s-retf)}
+.chip.fs.at.s-par{--sc:var(--s-pars);background:var(--s-parf);color:#3A2C00;border-color:var(--s-parf)}
