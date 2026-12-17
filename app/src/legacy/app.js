@@ -66,8 +66,8 @@ const me=()=>U?U.n:'Anônimo';
 function ev(eq,txt){S.ev.unshift({ts:Date.now(),eq,txt,by:me()});S.ev=S.ev.slice(0,400)}
 /* derivados */
 const chipS=s=>`<span class="chip ${s=='OK'?'ok':s?'bad':'n'}">${s||'Pendente'}</span>`;
-// trilha das fases, igual na lista e dentro da RM: concluída verde, atual vermelha pulsando, próxima cinza
-const fasesHtml=x=>{const i=PH.indexOf(x.phase),fim=x.phase=='ENCERRADA';return PL.map((p,k)=>`<span class="chip fs ${k<i||fim?'ok':k==i?'at':'n'}"${k==i?' aria-current="step"':''}>${p}</span>`).join('')};
+// trilha das fases, igual na lista e dentro da RM: concluída verde, atual pulsando na cor do status (vermelha só se atrasada), próxima cinza
+const fasesHtml=x=>{const i=PH.indexOf(x.phase),fim=x.phase=='ENCERRADA';return PL.map((p,k)=>`<span class="chip fs ${k<i||fim?'ok':k==i?'at '+rmStatEx(x).c:'n'}"${k==i?' aria-current="step"':''}>${p}</span>`).join('')};
 const phChip=x=>`<span class="chip ${x.phase=='EM_CAMPO'?'wr':x.phase=='ENCERRADA'?'ok':''}">${PL[PH.indexOf(x.phase)]}</span>`;
 const EX=id=>S.ex.find(x=>x.id==id);
 const spec=n=>Object.assign({},DATA.spec[n]||{},S.spec[n]||{});
@@ -2432,7 +2432,7 @@ const _eqRowsC=eqRows;eqRows=function(){const h=_eqRowsC(),C=conflitos().filter(
   return box.innerHTML};
 const _eqDlgC=eqDlg;eqDlg=function(i){const r=_eqDlgC(i),e=EQ[i];if(!e)return r;const C=conflitosDoEquip(e.n);if(!C.length)return r;
   const st_=document.querySelector('#dlg .steps');if(st_){const d=document.createElement('div');d.className='sub cfl';d.textContent='Conflito: '+C[0].motivo+(C.length>1?' (+'+(C.length-1)+')':'');st_.after(d)}return r};
-{const h=HELP.find(e=>e.id=='exp');if(h){h.k+=' cores fase vermelho verde pulsando trilha';h.a+=' As cinco fases aparecem na lista e dentro da RM: verde é fase concluída, vermelha pulsando é onde a RM está agora, cinza é o que falta. Com tudo verde, a RM está encerrada. O status também tem cor própria: azul bem claro aguardando saída, azul forte expedição iniciada, laranja na rua, roxo retorno iniciado, rosa retorno parcial, verde devolvida, vermelho atrasada ou com pendências.'}}
+{const h=HELP.find(e=>e.id=='exp');if(h){h.k+=' cores fase vermelho azul laranja roxo verde pulsando trilha';h.a+=' As cinco fases aparecem na lista e dentro da RM: verde é fase concluída, pulsando é onde a RM está agora (azul saindo, laranja na rua, roxo voltando, vermelho só com problema), cinza é o que falta. Com tudo verde, a RM está encerrada. O status também tem cor própria: azul bem claro aguardando saída, azul forte expedição iniciada, laranja na rua, roxo retorno iniciado, rosa retorno parcial, verde devolvida, vermelho atrasada ou com pendências.'}}
 HELP.push({id:'conflitos',t:'Conflitos de reservas e estoque',k:'conflito conflitos estoque acima vencida devolucao atrasada saida nao registrada cadastro duplicada',a:'Em <b>Equipamentos → Conflitos</b> o sistema mostra, na hora, o que não bate entre reservas e estoque: reservado acima do estoque, devolução vencida (o sistema já conta como livre), saída não registrada, nome fora do cadastro, período suspeito, pré-reserva que estoura e linha duplicada. Toque na linha para abrir a reserva ou a ficha do equipamento. Na lista de modelos, o <b>!</b> vermelho marca quem tem conflito.'});
 /* ===== importar pedido: arquivo ou texto → conferência → orçamento (2026-12-15) ===== */
 // PI = pedido em andamento, só neste aparelho; nada é gravado antes de pedCriar

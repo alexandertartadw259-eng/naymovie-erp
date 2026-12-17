@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { openAs } from './helpers.js';
 
 // As cinco fases da RM aparecem iguais na lista da Expedição e dentro da RM:
-// concluída = verde, atual = vermelha pulsando, próxima = cinza. Pedido de 2026-12-17.
+// concluída = verde, atual = pulsando na cor do status, vermelha só com problema, próxima = cinza. Pedido de 2026-12-17.
 const FASES = ['Conferência de separação', 'Conferência de saída', 'Alugado', 'Conferência de retorno', 'Encerrado'];
 const PHS = ['SEPARACAO', 'CONFERINDO_SAIDA', 'EM_CAMPO', 'CONFERINDO_RETORNO', 'ENCERRADA'];
 
@@ -75,4 +75,19 @@ test('cada status tem a sua cor, a mesma na lista e dentro da RM', async ({ page
   }
   expect(new Set(vistas).size).toBe(3);
   expect(errors).toEqual([]);
+});
+
+test('a fase atual pulsa na cor do momento; vermelho só quando a RM atrasa', async ({ page }) => {
+  await abrir(page);
+  const fundo = (ph, rp) => page.evaluate(([ph, rp]) => {
+    const x = S.ex.find(x => x.rm == '99016'); x.phase = ph; x.rp = rp; openEx(x.id);
+    const hex = v => { const e = document.createElement('i'); e.style.color = `var(${v})`; document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; };
+    const c = getComputedStyle(document.querySelector('#v .fs.at')).backgroundColor;
+    return ['--s-ini', '--s-rua', '--s-ret', '--bad'].find(v => hex(v) == c) || c;
+  }, [ph, rp]);
+  expect(await fundo('SEPARACAO', '2999-01-01')).toBe('--s-ini');
+  expect(await fundo('CONFERINDO_SAIDA', '2999-01-01')).toBe('--s-ini');
+  expect(await fundo('EM_CAMPO', '2999-01-01')).toBe('--s-rua');
+  expect(await fundo('CONFERINDO_RETORNO', '2999-01-01')).toBe('--s-ret');
+  expect(await fundo('EM_CAMPO', '2020-01-01')).toBe('--bad');
 });
