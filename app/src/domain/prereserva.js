@@ -4,6 +4,8 @@ export const periodo = o => ({ c: o.car || o.ini || '', d: o.dev || o.fim || '' 
 const FIRME = ['RESERVADO', 'ALUGADO', 'DEVOLVIDO'];
 const somar = (L, nome) => L.reduce((m, x) => { const n = String(x[nome] || '').trim(), q = +x.q || 0; if (n && q > 0) m.set(n, (m.get(n) || 0) + q); return m; }, new Map());
 export const itensDe = o => somar(o.items || [], 'd');
+// quanto deste equipamento do cadastro vem de terceiro (escolhido na conferência do pedido)
+export const tercDe = (o, n, q) => Math.min(q, Math.max(0, +(o.terc || {})[n] || 0));
 const grupo = o => ({ rm: String(o.num ?? ''), job: String(o.job || '').trim(), ...periodo(o) });
 
 // nova: ainda não há · igual · mudou: o orçamento está diferente da pré-reserva · firme: já confirmada · cancelada
@@ -31,7 +33,11 @@ export function aplicarPre(o, RES, { cadastro, quem }) {
   for (const [n, q] of T) {
     const M = L.filter(r => r.eq == n), proprio = cadastro.has(n);
     let dif = q - M.reduce((s, r) => s + r.q, 0);
-    if (dif > 0) { const r = M.find(r => r.o == 'PRÓPRIO') || M[0]; if (r) r.q += dif; else novas.push({ ...base, eq: n, q: dif, o: proprio ? 'PRÓPRIO' : 'TERCEIRO', fn: '' }); }
+    if (dif > 0) { const r = M.find(r => r.o == 'PRÓPRIO') || M[0]; if (r) r.q += dif; else {
+      const t = proprio ? tercDe(o, n, dif) : dif;
+      if (dif > t) novas.push({ ...base, eq: n, q: dif - t, o: 'PRÓPRIO', fn: '' });
+      if (t) novas.push({ ...base, eq: n, q: t, o: 'TERCEIRO', fn: '' });
+    } }
     // diminuiu: primeiro sai o que seria alugado de fora
     else for (const r of [...M].sort((a, b) => (a.o == 'PRÓPRIO') - (b.o == 'PRÓPRIO'))) { const t = Math.min(r.q, -dif); if (t <= 0) break; r.q -= t; dif += t; if (!r.q) fora.add(r); }
   }
