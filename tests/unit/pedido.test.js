@@ -241,7 +241,7 @@ describe('pedido por e-mail', () => {
 });
 
 describe('sugestões: o equipamento antes dos acessórios dele', () => {
-  const EQ = [['BALLAST EVOKE 1200 BICOLOR', ''], ['CASE FORZA 60C', 'nan'], ['Tecido Seda EVOKE 900 / 1200B / 5000B', ''], ['NANLUX EVOKE 1200 BICOLOR', 'Focal'], ['NANLUX EVOKE 5000B', 'Focal'], ['NANLITE NANLITE FORZA 60C LED', 'Painel']].map(([n, t]) => ({ n, t }));
+  const EQ = [['BALLAST EVOKE 1200 BICOLOR', 'Sem tipo'], ['CASE FORZA 60C', 'nan'], ['Tecido Seda EVOKE 900 / 1200B / 5000B', 'Sem tipo'], ['NANLUX EVOKE 1200 BICOLOR', 'Focal'], ['NANLUX EVOKE 5000B', 'Focal'], ['NANLITE NANLITE FORZA 60C LED', 'Painel']].map(([n, t]) => ({ n, t }));
   const sug = d => associar(d, { EQ }).sug;
   it('1200b é 1200 bicolor', () => { expect(sug('EVOKE 1200b')[0]).toBe('NANLUX EVOKE 1200 BICOLOR'); });
   it('modelo que não temos sugere só equipamentos parecidos', () => { expect(sug('EVOKE 2400b').sort()).toEqual(['NANLUX EVOKE 1200 BICOLOR', 'NANLUX EVOKE 5000B']); });
