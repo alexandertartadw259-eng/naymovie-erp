@@ -85,7 +85,9 @@ test('fluxo completo com observações acompanhando até o retorno e histórico 
   await btn(page, 'Finalizar retorno').click();
   await page.locator('#dlg button', { hasText: 'Encerrar' }).click();
   expect(await fase(page)).toBe('ENCERRADA');
-  await expect(page.locator('#v .chip.wr', { hasText: 'Encerrado' }).first()).toBeVisible();
+  // sem ocorrência aberta: Encerrado verde, sem o anel de pendência
+  expect(await page.evaluate(() => pendRM(EX(cx)).length)).toBe(0);
+  await expect(page.locator('#v .fases .chip.fs.ok:not([data-pend])', { hasText: 'Encerrado' }).first()).toBeVisible();
 
   // 4. Histórico da RM guarda as decisões de cada conferência.
   const hist = page.locator('#v details', { hasText: 'Histórico da RM' });
