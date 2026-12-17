@@ -2578,7 +2578,7 @@ function avAchar(d){const k=d+'|'+EQ.length+'|'+(S.ape||[]).length;
   if(!AVC.has(k)){if(AVC.size>300)AVC.clear();const a=associar(d,{EQ,apelidos:S.ape||[]});AVC.set(k,[...new Set([a.eq,...a.sug,...buscar(d,EQ.map(e=>({t:e.n,sub:e.p+' '+e.t,p:ehPeca(e)})),Infinity).sort((x,y)=>x.p-y.p).map(o=>o.t)].filter(Boolean))])}
   return AVC.get(k).map(n=>EQ.find(e=>e.n==n)).filter(Boolean)}
 function avLinha(e,q){const i=EQ.indexOf(e),[a,b]=avPer(),u=use(e.n,a,b),sel=AVS.has(e.n),n=sel?AVS.get(e.n):q||AV.q,p=avPode();
-  return `<div class="row c avr${sel?' on':''}" onclick="avDlg(${i})">${p?`<label class="avck" onclick="event.stopPropagation()"><input type="checkbox" data-ck="${i}" ${sel?'checked':''} aria-label="Selecionar ${esc(e.n)}" onchange="avMarca(${i},${n},this.checked)"></label>`:''}${thumb(e.n)}<div class="m"><b>${nm(e.n)}</b><span>${esc(where(e.n))}</span></div>${sel?`<input class="avq" type="number" min="1" value="${n}" aria-label="Quantidade de ${esc(e.n)}" onclick="event.stopPropagation()" oninput="avQtd(${i},this.value)">`:''}${u.sf?`<span class="chip n">${u.sf} pré-res.</span>`:''}<span class="chip ${u.free>=n?'ok':'bad'}" data-av="${i}">${avTxt(u,n)}</span></div>`}
+  return `<div class="row c avr${sel?' on':''}" onclick="avDlg(${i})">${p?`<label class="avck" title="Selecionar ${esc(e.n)}" onclick="event.stopPropagation()"><input type="checkbox" data-ck="${i}" ${sel?'checked':''} aria-label="Selecionar ${esc(e.n)}" onchange="avMarca(${i},${n},this.checked)"></label>`:''}${thumb(e.n)}<div class="m"><b>${nm(e.n)}</b><span>${esc(where(e.n))}</span></div>${sel?`<input class="avq" type="number" min="1" value="${n}" aria-label="Quantidade de ${esc(e.n)}" onclick="event.stopPropagation()" oninput="avQtd(${i},this.value)">`:''}${u.sf?`<span class="chip n">${u.sf} pré-res.</span>`:''}<span class="chip ${u.free>=n?'ok':'bad'}" data-av="${i}">${avTxt(u,n)}</span></div>`}
 const avTxt=(u,n)=>(u.free>=n?'Disponível':u.free>0?'Falta '+(n-u.free):'Indisponível')+' · '+u.free+'/'+u.q;
 const _avRowsM=avRows;avRows=function(){const a=AV.a||td(),b=AV.b||a,per=AV.a&&AV.b;
   if(per&&b<a)return _avRowsM();
@@ -2632,7 +2632,7 @@ function orcPreHtml(){const o=O();if(!o||!pedPode())return '';const e=estadoPre(
   <div class="sub">${c&&d?`Carrega <b>${fd(c)}</b> · devolve <b>${fd(d)}</b> · `:''}${_pede(T.size,'equipamento','equipamentos')}${fora?' · '+fora+' fora do cadastro (entra como terceiro)':''}</div>
   ${falta.length?`<div class="orcft">Falta no período: ${falta.map(([n,q])=>q+'× '+esc(n)).join(', ')}</div>`:''}
   ${e.k=='firme'?'<div class="sub">A reserva já foi confirmada. Mudanças são feitas em Reservas.</div>':''}
-  <div class="steps" style="margin-top:8px">${e.linhas.length?'<button class="btn" onclick="orcPreAbrir()">Abrir reserva</button>':''}${e.k=='mudou'?'<button class="btn p" onclick="orcPre()">Atualizar pré-reserva</button>':e.k=='nova'||e.k=='cancelada'?'<button class="btn p" onclick="orcPre()">Gerar pré-reserva</button>':''}</div>`}
+  <div class="steps" style="margin-top:8px">${e.linhas.length?'<button class="btn" onclick="orcPreAbrir(event)">Abrir reserva</button>':''}${e.k=='mudou'?'<button class="btn p" onclick="orcPre()">Atualizar pré-reserva</button>':e.k=='nova'||e.k=='cancelada'?'<button class="btn p" onclick="orcPre()">Gerar pré-reserva</button>':''}</div>`}
 let OPB=false,OPT=0;
 async function orcPre(){const id=OC;if(OPB)return;if(!pedPode()){say('Seu setor não cria reservas');return}OPB=true;
   try{if(!await frescas4())return;const o=O();if(!o||o.id!=id)return;
@@ -2643,7 +2643,8 @@ async function orcPre(){const id=OC;if(OPB)return;if(!pedPode()){say('Seu setor 
     S.res=aplicarPre(o,S.res,{cadastro:new Set(EQ.map(x=>x.n)),quem:me()});ev('Reservas',(e.k=='mudou'?'Pré-reserva atualizada pelo orçamento: ':'Pré-reserva criada pelo orçamento: ')+String(o.job).trim());
     OPT=Date.now();save();if(view=='orcd')render();say(e.k=='mudou'?'Pré-reserva atualizada':'Pré-reserva criada');if(DB4)DB4.descarregar().catch(()=>{})}finally{OPB=false}}
 // o segundo toque de um toque duplo em Gerar cairia em Abrir
-function orcPreAbrir(){if(Date.now()-OPT<700)return;const o=O(),r=o&&estadoPre(o,RESA()).linhas[0];if(!r){say('Reserva não encontrada');return}resAbrir(r)}
+function orcPreAbrir(e){if(e&&e.detail>1||Date.now()-OPT<700)return;   // detail>1: segundo toque do duplo, mesmo que o computador demore a atender
+  const o=O(),r=o&&estadoPre(o,RESA()).linhas[0];if(!r){say('Reserva não encontrada');return}resAbrir(r)}
 V.orcd=(v=>function(){const h=v(),c=O()?orcPreHtml():'';return c?h.replace('<div class="card"><h3>Documento</h3>',m=>`<div class="card" id="orcpre">${c}</div>`+m):h})(V.orcd);
 // redesenhar no meio de um toque engole o clique: espera o dedo (ou o botão do mouse) soltar
 let TOQ=false;addEventListener('pointerdown',()=>{TOQ=true},true);['pointerup','pointercancel'].forEach(t=>addEventListener(t,()=>{TOQ=false},true));

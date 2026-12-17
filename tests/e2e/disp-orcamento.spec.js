@@ -72,6 +72,9 @@ test('mudar o orçamento vira Atualizar no primeiro toque, sem duplicar', async 
   await montar(page);
   await pre(page).getByRole('button', { name: 'Gerar pré-reserva' }).dblclick();
   await expect(pre(page)).toContainText('Pré-reserva criada');
+  // computador lento: o segundo toque do duplo chega depois da trava de tempo e mesmo assim não abre a reserva
+  await page.evaluate(() => { OPT = 0; orcPreAbrir({ detail: 2 }); });
+  await expect(page.locator('#dlg')).toBeHidden();
   await page.getByLabel('Quantidade').first().fill('1');
   await page.locator('h1').click();
   await pre(page).getByRole('button', { name: 'Atualizar pré-reserva' }).click();
