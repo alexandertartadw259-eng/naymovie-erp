@@ -7,7 +7,8 @@ export const TIPOS_AC = [
   { k: 'ok', t: 'Certos' },
 ];
 
-export function acessorios(EQ, kitOf) {
+// fora(n) = quantos estão em busca ou em compra (domain/procurar.js): continuam no cadastro, mas não estão na prateleira
+export function acessorios(EQ, kitOf, fora = () => 0) {
   const cad = new Map(EQ.map(e => [e.n, e])), M = new Map();
   for (const e of EQ) {
     const por = new Map();                             // a mesma peça pode estar em duas linhas do kit
@@ -18,8 +19,8 @@ export function acessorios(EQ, kitOf) {
     }
   }
   return [...M].map(([n, usos]) => {
-    const e = cad.get(n), tem = e ? e.q || 0 : null, precisa = usos.reduce((s, u) => s + u.total, 0), falta = Math.max(0, precisa - (tem || 0));
+    const e = cad.get(n), q = e ? e.q || 0 : 0, perd = e ? Math.min(q, fora(n)) : 0, tem = e ? q - perd : null, precisa = usos.reduce((s, u) => s + u.total, 0), falta = Math.max(0, precisa - (tem || 0));
     const conferido = !!(e && e.ac && e.ac.nec >= precisa);      // o jogo cresceu depois da conferência: conta de novo
-    return { n, tem, precisa, falta, usos, conferido, sit: !e ? 'sem' : !falta ? 'ok' : conferido ? 'falta' : 'acertar' };
+    return { n, tem, fora: perd, precisa, falta, usos, conferido, sit: !e ? 'sem' : !falta ? 'ok' : conferido || q >= precisa ? 'falta' : 'acertar' };
   }).sort((a, b) => b.falta - a.falta || a.n.localeCompare(b.n, 'pt'));
 }

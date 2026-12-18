@@ -85,6 +85,7 @@ export function conflitos(hoje = td()) {
   // modelos com manutenção, ocorrência, indisponível ou unidade em quarentena: a estimativa não basta, use() decide
   const fora = new Set([...(S.mt || []), ...(S.bo || []), ...(S.ind || [])].map(m => m.eq));
   for (const n in (S.units || {})) if (S.units[n].some(u => u.st == 'quar')) fora.add(n);
+  for (const f of S.fk || []) if (f.open) fora.add(f.name);
   const qtd = new Map(st.EQ.map(e => [e.n, +e.q || 0]));
   for (const [n, D] of dias_) {
     let pior = null;

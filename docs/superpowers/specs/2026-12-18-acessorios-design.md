@@ -24,3 +24,12 @@ Cada equipamento tem o seu jogo completo: a quantidade certa do acessório é a 
 ## Anti-objetivos
 - Ligar o desconto com o cadastro errado: tudo apareceria em falta.
 - Registrar no estoque uma quantidade que ninguém aceitou.
+
+## Etapa 20, como foi feito
+- O alerta é a falta conhecida que já existia (`faltas_conhecidas`, `S.fk`). Sem SQL. As faltas abertas no retorno também entram na lista.
+- A quantidade cadastrada não muda: o alerta aberto (em busca ou em compra) é que desconta do livre. Assim qualquer setor operacional marca "Encontrei" sem mexer no cadastro.
+- A situação vem do pedido de compra ligado: recebido encerra o alerta; recusado ou apagado volta a procurar.
+- Contagem menor: o cadastro guarda o jogo completo e a diferença fica em busca.
+- A mesma peça do mesmo equipamento, já em busca, não abre segundo alerta.
+- Fechar o BO do retorno não encerra alerta que já virou compra.
+- O banco, ao travar vendas simultâneas, ainda não conhece o desconto dos alertas; a tela já mostra o livre menor.

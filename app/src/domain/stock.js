@@ -3,6 +3,7 @@ import { st } from '../state.js';
 import { td, fd, dmm, addDays } from './dates.js';
 import { foraDeUso } from './bo.js';
 import { esc } from './text.js';
+import { foraDoEstoque } from './procurar.js';
 
 export const eqf = n => st.EQ.find(e => e.n == n) || { n, p: '', t: '—', q: 0 };
 export const ovl = (r, a, b) => r.c && (r.c <= b) && ((r.d || r.c) >= a);
@@ -53,8 +54,9 @@ export function use(n, a, b) {
   });
   const h = hard.reduce((s, r) => s + r.q, 0), sf = soft.reduce((s, r) => s + r.q, 0);
   const man = foraDeUso(S, n, new Set(hard.filter(r => r.rm).map(r => String(r.rm)))) + quar(n);
-  const ind = S.ind.filter(m => m.eq == n).reduce((s, m) => s + (m.q || 1), 0);
-  return { q, h, sf, man, ind, free: q - h - man - ind, hard, soft };
+  const proc = Math.min(Math.max(0, q), foraDoEstoque(S, n));          // acessório em busca ou em compra não está na prateleira
+  const ind = S.ind.filter(m => m.eq == n).reduce((s, m) => s + (m.q || 1), 0) + proc;
+  return { q, h, sf, man, ind, proc, free: q - h - man - ind, hard, soft };
 }
 
 export const preInfo = n => {
@@ -67,7 +69,8 @@ export function where(n) {
   u.hard.slice(0, 2).forEach(r => w.push('Alugado: ' + r.job + (r.rm ? ' (RM ' + r.rm + ')' : '') + ' até ' + fd(r.d)));
   if (u.hard.length > 2) w.push('+' + (u.hard.length - 2) + ' locações');
   if (u.man) w.push(u.man + ' un em manutenção');
-  if (u.ind) w.push(u.ind + ' un indisponível');
+  if (u.ind > u.proc) w.push(u.ind - u.proc + ' un indisponível');
+  if (u.proc) w.push(u.proc + ' un em busca');
   if (u.free > 0) w.push(u.free + ' un no estoque');
   const base = w.join(' · ') || 'Sem estoque cadastrado', p = preInfo(n);
   return p ? base + ' · Pré-reserva: ' + p.first.job + ' (' + fd(p.first.c) + ')' + (p.n > 1 ? ' +' + (p.n - 1) : '') : base;
@@ -78,7 +81,8 @@ export function hojeLista(n) {
   const u = use(n, td(), td()), L = [];
   u.hard.forEach(r => L.push({ k: r.s == 'EXPEDIÇÃO' ? 'Na rua' : 'Reservado', q: r.q, job: r.job || '', rm: r.rm || '', ate: r.d || r.c }));
   if (u.man) L.push({ k: 'Em manutenção', q: u.man });
-  if (u.ind) L.push({ k: 'Indisponível', q: u.ind });
+  if (u.ind > u.proc) L.push({ k: 'Indisponível', q: u.ind - u.proc });
+  if (u.proc) L.push({ k: 'Em busca', q: u.proc });
   if (u.free > 0) L.push({ k: 'No estoque', q: u.free });
   const p = preInfo(n);
   if (p) L.push({ k: 'Próxima pré-reserva', q: p.first.q, job: p.first.job || '', rm: p.first.rm || '', de: p.first.c, mais: p.n - 1 });

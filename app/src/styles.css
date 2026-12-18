@@ -495,3 +495,9 @@ body.col .logo i{display:block;width:34px;height:14px;border-radius:0;box-shadow
 .tpr{display:grid;grid-template-columns:22px minmax(0,1fr) minmax(180px,auto);gap:6px 12px;align-items:center;padding:12px 0;border-top:1px solid var(--ln)}.tpr>input{width:20px;height:20px;cursor:pointer}.tpr .lk{font-weight:650}#tpl>.sub{margin-bottom:12px}
 @media (max-width:1180px){.rsg{grid-template-columns:minmax(0,1fr)}#rsc{order:-1}.rsab{display:block;width:100%}.rscal{display:none;margin-top:10px;max-width:440px}.rscal.ab{display:block}}
 @media (max-width:640px){.avsb{flex-wrap:wrap}.avsb input{flex:1 0 100%}.avsb .btn{flex:1}.avfr{grid-template-columns:minmax(0,1fr);gap:6px}.avfr>.fcs,.avfr>select{margin-bottom:8px}.avft{grid-template-columns:repeat(2,minmax(0,1fr))}.rscal{max-width:none}.tpr{grid-template-columns:22px minmax(0,1fr)}.tpr>select{grid-column:2}}
+/* acessórios para procurar (2026-12-18) */
+.pro{border-left:5px solid var(--bad)}.pro.wr{border-left-color:var(--wr)}.pro.ok{border-left-color:var(--ok)}.pro.n{border-left-color:var(--ln)}.prh{display:flex;gap:10px;justify-content:space-between;align-items:flex-start}.prh h3{margin:0;overflow-wrap:anywhere}.prh .chip{flex:none}
+.prs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:12px 0}.prs span{border-top:4px solid var(--ln);padding-top:6px;font-size:13px;font-weight:600;color:var(--mut)}.prs .f{border-color:var(--ok);color:var(--ok)}.prs .a{border-color:var(--bad);color:var(--bad)}.pro.wr .prs .a{border-color:var(--wr);color:var(--wr)}
+.pro .steps{align-items:center;margin:12px 0 0}.prok{color:var(--ok);font-weight:600}
+.lb button.btn{width:auto;min-height:32px;height:auto;padding:4px 12px;border:1px solid var(--ln);background:var(--sf);color:var(--ink);white-space:nowrap}@media (pointer:coarse){.lb button.btn{min-height:44px}}
+.li>.lb{align-items:center}
