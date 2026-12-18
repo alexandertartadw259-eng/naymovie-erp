@@ -9,7 +9,8 @@ export const eqf = n => st.EQ.find(e => e.n == n) || { n, p: '', t: '—', q: 0 
 export const ovl = (r, a, b) => r.c && (r.c <= b) && ((r.d || r.c) >= a);
 export const isExt = r => r.o == 'TERCEIRO' || r.o == 'PARCEIRO' || r.o == 'terceiro' || r.o == 'parceiro';
 export const rk = r => (r.rm || '') + '|' + r.job + '|' + r.c + '|' + r.d;
-export const kitOf = n => st.S.kitx[n] || st.DATA.kit[n] || null;
+// t = item de uma RM: se a RM ficou com o próprio jogo (domain/kits.js), vale o dela
+export const kitOf = (n, t) => t && t.kit ? (t.kit.length ? t.kit : null) : st.S.kitx[n] || st.DATA.kit[n] || null;
 export const isMode = n => st.S.mode[n] == 'u';
 export const units = n => st.S.units[n] || [];
 export function findU(id) { for (const n in st.S.units) { const u = st.S.units[n].find(x => x.id == id); if (u) return { u, eq: n }; } return null; }

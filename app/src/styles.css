@@ -501,3 +501,16 @@ body.col .logo i{display:block;width:34px;height:14px;border-radius:0;box-shadow
 .pro .steps{align-items:center;margin:12px 0 0}.prok{color:var(--ok);font-weight:600}
 .lb button.btn{width:auto;min-height:32px;height:auto;padding:4px 12px;border:1px solid var(--ln);background:var(--sf);color:var(--ink);white-space:nowrap}@media (pointer:coarse){.lb button.btn{min-height:44px}}
 .li>.lb{align-items:center}
+/* montar o kit com busca (2026-12-18) */
+.acn{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+dialog:has(.kd){width:min(1080px,94vw)}.kdg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;align-items:start;margin-top:14px}.kdb{display:flex;gap:8px;margin-bottom:12px}.kdb input{flex:1;min-width:0}.kdb .btn{white-space:nowrap}
+.kdm{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 12px;margin:10px 0;border-radius:var(--r1);background:var(--bg)}
+.kdp{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:11px 0;border-top:1px solid var(--ln)}.kdp>div:first-child{flex:1 1 180px;min-width:0}.kdp b,.kdl b,.kdk b{overflow-wrap:anywhere;line-height:1.35}.kdp.rep{padding:11px 10px;border-radius:var(--r1);background:var(--wrs)}.kdp.rep .sub{color:var(--ink)}
+.kda{flex:1 0 100%;color:var(--wr)}.kda p{margin:0 0 8px}.kda .steps{margin:0}.kdc{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin-top:5px}.kd .ft{color:var(--wr)}.kd mark{background:var(--wrs);color:var(--wr);border-radius:4px;padding:0 2px}
+.kdv{padding:12px 0}.kdn{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding-top:12px;border-top:1px solid var(--ln)}.kdn .btn{white-space:normal;overflow-wrap:anywhere}.kdo{max-height:52vh;overflow:auto}
+.kdl{display:grid;grid-template-columns:minmax(0,1fr) auto 44px;gap:6px 8px;align-items:center;padding:9px 0;border-top:1px solid var(--ln)}.kdl.sel{background:var(--wrs)}.kdl.ent{animation:kdent 1.2s}@keyframes kdent{0%{background:var(--oks,var(--bg))}}
+.kdq{display:flex;align-items:center;border:1px solid var(--ln);border-radius:var(--r1)}.kdq button,.kdx{width:44px;height:44px;border:0;background:none;color:var(--ink);font-size:20px;font-weight:700;cursor:pointer;border-radius:var(--r1)}.kdq button:disabled{opacity:.4;cursor:default}.kdq span{min-width:24px;text-align:center;font-weight:800}.kdx{font-size:15px;color:var(--mut)}.kdx:hover,.kdq button:not(:disabled):hover{background:var(--bg)}
+.kd .av{color:var(--bad);font-size:14px;font-weight:600}.kdd{padding:10px 0;border-top:1px solid var(--ln)}.kdd summary{cursor:pointer;font-weight:650;min-height:28px}.kdd>div{padding:5px 0;overflow-wrap:anywhere}.kd .act{flex-wrap:wrap}
+label.kdk{display:flex;gap:12px;align-items:center;min-height:44px;margin:0;padding:9px 0;border-top:1px solid var(--ln);color:var(--ink);font-size:15px;cursor:pointer}.kdk input{width:20px;height:20px;flex:none}.kdk b,.kdk .sub{display:block}.kdk+.btn{margin-top:10px}
+@media (max-width:820px){.kdg{grid-template-columns:minmax(0,1fr)}.kd .act .btn{flex:1 1 100%}}@media (max-width:560px){.kdb{flex-wrap:wrap}.kdb input{flex:1 0 100%}.kdl .nm{grid-column:1/-1}.kdl>:nth-child(2){justify-self:start}.kdl .kdx{grid-column:3}}
+@media (prefers-reduced-motion:reduce){.kdl.ent{animation:none}}

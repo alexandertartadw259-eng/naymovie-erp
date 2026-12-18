@@ -21,7 +21,7 @@ export function abaDoItem(x, t, kit) {
 export function resumoAbas(x, kitOf) {
   const r = { sep: 0, sai: 0, saiConf: 0, alu: 0, ret: 0, dev: 0, novos: 0, retirados: 0, aguardando: (x.pend || []).length };
   for (const t of x.items || []) {
-    const a = abaDoItem(x, t, kitOf(t.eq) || []);
+    const a = abaDoItem(x, t, kitOf(t.eq, t) || []);
     r[a]++;
     if (a === 'sai' && marca(t, 's')) r.saiConf++;
     if (t.add && a === 'sep') r.novos++;
