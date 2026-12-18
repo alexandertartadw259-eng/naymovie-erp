@@ -48,7 +48,7 @@ const statusNoBanco = (page, job) => sql(page, `select status, motivo_cancel fro
 
 async function abrirNaAba(page, aba, job) {
   await page.evaluate(() => { close_(); go('res'); });
-  await page.locator('#v .tabs').getByRole('button', { name: aba, exact: true }).click();
+  await page.locator('#v .tabs').getByRole('button', { name: new RegExp('^' + aba + ' ') }).click();
   await page.locator('#sq_res').fill(job);
   return page.locator('#rl .row.c', { hasText: job });
 }
@@ -65,7 +65,7 @@ test('reserva cancelada aparece na aba Canceladas com o motivo', async ({ page }
   await expect(linha.locator('.chip.bad', { hasText: 'CANCELADO' })).toBeVisible();
   await expect(linha).toContainText('Motivo: Cliente desistiu');
   // a cancelada não aparece na aba das ativas
-  const ativas = await abrirNaAba(page, 'Alugadas / reservadas', 'CANC');
+  const ativas = await abrirNaAba(page, 'Reservadas', 'CANC');
   await expect(ativas).toHaveCount(1);
   await expect(ativas).toContainText('CANC 9902');
   expect(await recusas(page)).toEqual([]);
@@ -99,7 +99,7 @@ test('Locação forçando mudança na cancelada: o banco recusa e a tela volta a
   expect(erros).toEqual([]);
 });
 
-test('Gestão reabre como Reservado e a reserva volta para Alugadas/reservadas e no banco', async ({ page }) => {
+test('Gestão reabre como Reservado e a reserva volta para Reservadas e no banco', async ({ page }) => {
   const erros = await abrir(page);
   await semear(page, { eq: 'Canc Refletor D', qtd: 2, reservas: [
     { rm: '9931', job: 'CANC 9931', status: 'CANCELADO', motivo_cancel: 'Cliente desistiu', q: 2 }] });
@@ -118,7 +118,7 @@ test('Gestão reabre como Reservado e a reserva volta para Alugadas/reservadas e
   expect(await statusNoBanco(page, 'CANC 9931')).toEqual([{ status: 'RESERVADO', motivo_cancel: null }]);
   expect(await sql(page, `select count(*)::int n from eventos where equipamento = 'Reservas' and texto = 'Reserva reaberta como RESERVADO'`)).toEqual([{ n: 1 }]);
   await expect(await abrirNaAba(page, 'Canceladas', 'CANC 9931')).toHaveCount(0);
-  const ativa = await abrirNaAba(page, 'Alugadas / reservadas', 'CANC 9931');
+  const ativa = await abrirNaAba(page, 'Reservadas', 'CANC 9931');
   await expect(ativa).toHaveCount(1);
   await expect(ativa).toContainText('RESERVADO');
   expect(await recusas(page)).toEqual([]);
@@ -171,7 +171,7 @@ test('Locação ainda cancela uma reserva ativa pelo formulário', async ({ page
   await semear(page, { eq: 'Canc Refletor G', qtd: 2, reservas: [
     { rm: '9961', job: 'CANC 9961', status: 'RESERVADO', q: 1 }] });
   await entrar(page, 'locacao');
-  await (await abrirNaAba(page, 'Alugadas / reservadas', 'CANC 9961')).click();
+  await (await abrirNaAba(page, 'Reservadas', 'CANC 9961')).click();
   await btn(page, 'Editar reserva').click();
   await d(page).locator('select').filter({ has: page.locator('option', { hasText: 'CANCELADO' }) }).selectOption('CANCELADO');
   await btn(page, 'Salvar alterações').click();

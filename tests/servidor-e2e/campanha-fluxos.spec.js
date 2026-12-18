@@ -114,7 +114,7 @@ test('1. Locação: pré-reserva → RESERVADO → editar → limite → cancela
   await expect(page.locator('#v .row', { hasText: E.n }).first()).toContainText(`${E.livre - 2}/`);
 
   // pedir mais do que existe: trava, nada salvo
-  await page.evaluate(() => { go('res'); RF = 'a'; render(); });
+  await page.evaluate(() => { go('res'); RF = 'r'; render(); });
   await editarReserva(page, 'TESTE CAMPANHA LOC');
   await d(page).locator('input.rq').first().fill(String(E.livre + 1));
   await d(page).locator('#rfSave').click();
@@ -141,7 +141,7 @@ test('1. Locação: pré-reserva → RESERVADO → editar → limite → cancela
   expect(await page.evaluate(() => RESA().filter(r => r.job == 'TESTE CAMPANHA LOC2').map(r => [r.s, r.q, r.rm]))).toEqual([['RESERVADO', 1, '9801']]);
 
   // cancelar
-  await page.evaluate(() => { go('res'); RF = 'a'; render(); });
+  await page.evaluate(() => { go('res'); RF = 'r'; render(); });
   await editarReserva(page, 'TESTE CAMPANHA LOC2');
   await d(page).locator('.g3 select').selectOption('CANCELADO');
   await d(page).locator('#rfSave').click();
@@ -178,14 +178,14 @@ test('2. Expedição: da reserva ao encerramento, conferência por linha, retorn
   expect(await recusas(page)).toEqual([]);
 
   // Locação vê a reserva mas não inicia a expedição
-  await page.evaluate(() => { go('res'); RF = 'a'; render(); });
+  await page.evaluate(() => { go('res'); RF = 'r'; render(); });
   await page.locator('#rl .row', { hasText: 'TESTE CAMPANHA EXP' }).first().click();
   await expect(d(page).locator('button', { hasText: 'Iniciar expedição' })).toHaveCount(0);
   await page.locator('body').press('Escape');
 
   // Expedição inicia pela reserva
   await entrar(page, 'expedicao');
-  await page.evaluate(() => { go('res'); RF = 'a'; render(); });
+  await page.evaluate(() => { go('res'); RF = 'r'; render(); });
   await page.locator('#rl .row', { hasText: 'TESTE CAMPANHA EXP' }).first().click();
   await d(page).locator('button', { hasText: 'Iniciar expedição' }).click();
   await sincronizado(page);
@@ -280,7 +280,7 @@ test('1b. Locação: Gerar RM a partir da reserva e baixar o PDF sem erro', asyn
   await entrar(page, 'locacao');
   const K = await page.evaluate(([a, b]) => EQ.find(e => !isMode(e.n) && kitOf(e.n) && use(e.n, a, b).free >= 1).n, [C1, D1]);
   await criarReserva(page, { rm: '9804', job: 'TESTE CAMPANHA PDF', l: [{ eq: K, q: 1 }] });
-  await page.evaluate(() => { go('res'); RF = 'a'; render(); });
+  await page.evaluate(() => { go('res'); RF = 'r'; render(); });
   await page.locator('#rl .row', { hasText: 'TESTE CAMPANHA PDF' }).first().click();
   await d(page).locator('button', { hasText: 'Gerar RM' }).click();
   await expect(page.locator('#v h1')).toContainText('RM');
@@ -303,7 +303,7 @@ test('1c. Locação: cancelar a reserva pelo formulário pede e grava o motivo',
   await entrar(page, 'locacao');
   const A = await page.evaluate(([a, b]) => EQ.find(e => !isMode(e.n) && use(e.n, a, b).free >= 1).n, [C1, D1]);
   await criarReserva(page, { rm: '9805', job: 'TESTE CAMPANHA CANC', l: [{ eq: A, q: 1 }] });
-  await page.evaluate(() => { go('res'); RF = 'a'; render(); });
+  await page.evaluate(() => { go('res'); RF = 'r'; render(); });
   await editarReserva(page, 'TESTE CAMPANHA CANC');
   await d(page).locator('.g3 select').selectOption('CANCELADO');
   await d(page).locator('#rfSave').click();
@@ -326,7 +326,7 @@ test('2b. Expedição: dois aparelhos iniciando a expedição da mesma reserva n
     globalThis.__g = criarStore({ client: __cliente('gestao'), esperaMs: 5 });
     globalThis.__gC = await __g.carregar();
   });
-  await page.evaluate(() => { go('res'); RF = 'a'; render(); });
+  await page.evaluate(() => { go('res'); RF = 'r'; render(); });
   await page.locator('#rl .row', { hasText: 'TESTE CAMPANHA DUPLA' }).first().click();
   await d(page).locator('button', { hasText: 'Iniciar expedição' }).click();
   await sincronizado(page);
@@ -351,7 +351,7 @@ test('2c. Expedição: Locação abre a RM só para ver — sem botões de confe
   const A = await page.evaluate(([a, b]) => EQ.find(e => !isMode(e.n) && !kitOf(e.n) && use(e.n, a, b).free >= 1).n, [C1, D1]);
   await criarReserva(page, { rm: '9806', job: 'TESTE CAMPANHA VER', l: [{ eq: A, q: 1 }] });
   await entrar(page, 'expedicao');
-  await page.evaluate(() => { go('res'); RF = 'a'; render(); });
+  await page.evaluate(() => { go('res'); RF = 'r'; render(); });
   await page.locator('#rl .row', { hasText: 'TESTE CAMPANHA VER' }).first().click();
   await d(page).locator('button', { hasText: 'Iniciar expedição' }).click();
   await sincronizado(page);
@@ -380,7 +380,7 @@ test('2d. Expedição: cancelar a expedição apaga do banco e a reserva pode se
   const A = await page.evaluate(([a, b]) => EQ.find(e => !isMode(e.n) && !kitOf(e.n) && use(e.n, a, b).free >= 1).n, [C1, D1]);
   await criarReserva(page, { rm: '9807', job: 'TESTE CAMPANHA EXCANC', l: [{ eq: A, q: 1 }] });
   await entrar(page, 'expedicao');
-  await page.evaluate(() => { go('res'); RF = 'a'; render(); });
+  await page.evaluate(() => { go('res'); RF = 'r'; render(); });
   await page.locator('#rl .row', { hasText: 'TESTE CAMPANHA EXCANC' }).first().click();
   await d(page).locator('button', { hasText: 'Iniciar expedição' }).click();
   await sincronizado(page);
@@ -395,7 +395,7 @@ test('2d. Expedição: cancelar a expedição apaga do banco e a reserva pode se
   expect(await sql(page, `select (select count(*)::int from expedicoes) ex, (select count(*)::int from exp_itens) it, (select count(*)::int from exp_linhas) li`)).toEqual([{ ex: 0, it: 0, li: 0 }]);
   expect(await sql(page, `select status from reservas where job = 'TESTE CAMPANHA EXCANC'`)).toEqual([{ status: 'RESERVADO' }]);
   await entrar(page, 'expedicao');
-  await page.evaluate(() => { go('res'); RF = 'a'; render(); });
+  await page.evaluate(() => { go('res'); RF = 'r'; render(); });
   await page.locator('#rl .row', { hasText: 'TESTE CAMPANHA EXCANC' }).first().click();
   await expect(d(page).locator('button', { hasText: 'Iniciar expedição' })).toBeVisible();
   expect(erros).toEqual([]);
