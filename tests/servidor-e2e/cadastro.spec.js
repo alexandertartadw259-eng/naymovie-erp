@@ -115,7 +115,7 @@ test('acessório renomeado aparece novo na lista do kit do principal', async ({ 
   await entrar(page, 'estoque');
   await renomearPelaTela(page, acessorio, novo);
   await page.evaluate(p => kitDlg(EQ.findIndex(e => e.n == p)), principal);
-  await expect(d(page).locator('#kdk .kdl .nm b')).toHaveText([novo]);
+  await expect(d(page).locator('#kdk .kdl .nm>b')).toHaveText([novo]);
   expect(await sql(page, `select k.peca from kit_itens k join equipamentos e on e.id = k.equipamento_id where e.nome = $1`, [principal])).toEqual([{ peca: novo }]);
   expect(await recusas(page)).toEqual([]);
   expect(erros).toEqual([]);
@@ -165,9 +165,9 @@ test('kit aberto quando outro aparelho renomeia a peça passa ao nome novo e sal
   await page.evaluate(([p, a]) => { S.kitx[p] = [[a, 2]]; save(); }, [principal, acessorio]);
   await sincronizado(page);
   await page.evaluate(p => { go('eq'); kitDlg(EQ.findIndex(e => e.n == p)); }, principal);
-  await expect(d(page).locator('#kdk .kdl .nm b')).toHaveText([acessorio]);
+  await expect(d(page).locator('#kdk .kdl .nm>b')).toHaveText([acessorio]);
   await renomearEmOutroAparelho(page, acessorio, novo);
-  await expect(d(page).locator('#kdk .kdl .nm b')).toHaveText([novo]);
+  await expect(d(page).locator('#kdk .kdl .nm>b')).toHaveText([novo]);
   await expect(d(page).locator('.sub').first()).toContainText(principal);
   await d(page).getByRole('button', { name: 'Mais ' + novo, exact: true }).click();
   await btn(page, 'Salvar').click();
