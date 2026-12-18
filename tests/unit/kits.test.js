@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { lerPeca, acharPecas, contaPeca, problemas, mudancas, kitDaRM, fixaKits, copiaveis } from '../../app/src/domain/kits.js';
+import { lerPeca, acharPecas, contaPeca, problemas, mudancas, kitDaRM, fixaKits, jogoRM, copiaveis } from '../../app/src/domain/kits.js';
 import { kitOf } from '../../app/src/domain/stock.js';
-import { abaDoItem, resumoAbas } from '../../app/src/domain/abas.js';
+import { st } from '../../app/src/state.js';
+import { resumoAbas } from '../../app/src/domain/abas.js';
 
 const EQ = [['PAINEL A', 12], ['PAINEL B', 4], ['GARRA UNIVERSAL', 13], ['GARRA B', 5], ['CABO AC', 11], ['CASE A', 12]].map(([n, q]) => ({ n, q }));
 const KIT = { 'PAINEL A': [['CABO AC', 1]], 'PAINEL B': [['CABO AC', 1], ['GARRA B', 2]] }, kits = n => KIT[n] || null;
@@ -58,24 +59,28 @@ describe('RM que já usa o kit', () => {
   it('só peça nova no fim: continua seguindo o kit, sem cópia', () => {
     expect(kitDaRM(conf(0), true, velho, [...velho, ['D', 1]])).toBe(null);
   });
-  it('o que já saiu fica com o jogo que saiu, mesmo mudando o kit de novo', () => {
+  it('o que já saiu fica com o jogo que saiu', () => {
     expect(kitDaRM({ eq: 'X' }, false, velho, novo)).toEqual(velho);
-    expect(kitDaRM({ eq: 'X', kit: velho }, false, novo, [])).toEqual(velho);
     expect(kitDaRM({ eq: 'X' }, false, null, novo)).toEqual([]);
   });
   it('troca de nome vale no lugar, inclusive no que já foi conferido', () => {
     expect(kitDaRM(conf(0), true, velho, [['Z', 1], ['B', 1], ['C', 1]], { A: 'Z' })).toBe(null);
   });
-  it('fixaKits cuida de todas as RMs e kitOf respeita o jogo da RM', () => {
-    const a = conf(2), b = { eq: 'X' }, c = { eq: 'Y' }, ex = [{ phase: 'SEPARACAO', items: [a, c] }, { phase: 'ENCERRADA', items: [b] }];
-    fixaKits(ex, 'X', velho, novo);
-    expect(a.kit).toHaveLength(4); expect(b.kit).toEqual(velho); expect('kit' in c).toBe(false);
-    expect(kitOf('X', b)).toEqual(velho); expect(kitOf('X', { eq: 'X', kit: [] })).toBe(null);
-    const x = { phase: 'SEPARACAO', items: [{ eq: 'X', cf: { p: { st: 'conf' } }, kit: [['A', 1]] }] };
-    expect(resumoAbas(x, (n, t) => t.kit).sep).toBe(1);
+  it('o jogo de cada RM fica no equipamento, aguenta nova mudança e some com a RM', () => {
+    const e = { n: 'X' }, a = { ...conf(2), _id: 'a' }, b = { eq: 'X' }, c = { eq: 'Y', _id: 'c' }, b2 = { eq: 'X', _id: 'b2' };
+    const ex = [{ phase: 'SEPARACAO', items: [a, c] }, { phase: 'ENCERRADA', items: [b] }, { phase: 'EM_CAMPO', items: [b2] }];
+    fixaKits(ex, e, velho, novo);
+    expect(jogoRM(e, a)).toHaveLength(4); expect(jogoRM(e, b)).toEqual(velho); expect(jogoRM(e, c)).toBe(null); expect(b._id).toBeTruthy();
+    expect(e.kv.l).toHaveLength(2);                                   // jogos iguais são guardados uma vez só
+    fixaKits(ex, e, novo, [['Q', 1]]);
+    expect(jogoRM(e, b2)).toEqual(velho); expect(jogoRM(e, a).map(x => x[0])).toEqual(['A', 'B', 'C', 'D', 'Q']);
+    fixaKits([], e, novo, []); expect('kv' in e).toBe(false);
   });
-  it('item retirado e RM em campo não viram kit novo por engano', () => {
-    const t = { eq: 'X' }; fixaKits([{ phase: 'EM_CAMPO', items: [t] }], 'X', velho, novo); expect(t.kit).toEqual(velho);
-    expect(abaDoItem({ phase: 'EM_CAMPO' }, t, t.kit)).toBe('alu');
+  it('kitOf e as abas respeitam o jogo da RM', () => {
+    st.S = { kitx: { X: novo } }; st.DATA = { kit: {} };
+    st.EQ = [{ n: 'X', q: 1, kv: { l: [[['A', 1]], []], m: { a: 0, v: 1 } } }];
+    expect(kitOf('X')).toEqual(novo); expect(kitOf('X', { _id: 'a' })).toEqual([['A', 1]]); expect(kitOf('X', { _id: 'v' })).toBe(null); expect(kitOf('X', { _id: 'z' })).toEqual(novo);
+    const x = { phase: 'SEPARACAO', items: [{ _id: 'a', eq: 'X', cf: { p: { st: 'conf' } }, ac: { 0: { p: { st: 'conf' } } } }] };
+    expect(resumoAbas(x, kitOf)).toMatchObject({ sep: 0, sai: 1 });
   });
 });

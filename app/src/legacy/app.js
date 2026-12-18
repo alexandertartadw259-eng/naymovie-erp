@@ -377,7 +377,8 @@ function kitR(){const e=EQ[K.i];
   dlg(`<div class="kd"><h2>Acessórios e kit</h2><div class="sub"><b>${esc(e.n)}</b> · ${e.q} no estoque · as quantidades são por unidade</div>${K.msg?`<div class="kdm" role="status"><span>${esc(K.msg)}</span>${K.volta?'<button class="btn s" onclick="kitDescarta()">Começar de novo</button>':''}</div>`:''}
   <div class="kdg${K.l.length?' tem':''}"><section><div id="kdt"></div><label for="kdq">Procurar peça</label><div class="kdb"><input id="kdq" type="search" autocomplete="off" placeholder="Ex.: 2 garra, cabo ac, case" value="${esc(K.q)}" oninput="kitBusca(this.value)" onkeydown="if(event.key=='Enter'){event.preventDefault();kitEnter()}"><button class="btn" onclick="kitModo('copia')">Copiar de outro</button></div><div id="kdr"></div></section><section id="kdk"></section></div></div>`);kitPinta()}
 function kitPinta(){const d=$('#kdr');if(!d||!K)return;const a=document.activeElement,f=a&&a.dataset&&a.dataset.kf;
-  d.innerHTML=K.modo=='copia'?kitCopiaHtml():K.modo=='nova'?kitNovaHtml():kitRes();$('#kdk').innerHTML=kitLista();
+  // o nome que está sendo digitado na peça nova não se perde ao mexer no kit
+  if(!(K.modo=='nova'&&$('#kdn')))d.innerHTML=K.modo=='copia'?kitCopiaHtml():K.modo=='nova'?kitNovaHtml():kitRes();$('#kdk').innerHTML=kitLista();
   $('#kdt').innerHTML=K.troca>=0?`<div class="kdm"><span>Escolha a peça certa para <b>${esc(K.l[K.troca][0])}</b></span><button class="btn s" onclick="kitTroca(-1)">Cancelar</button></div>`:'';K.novaP='';
   if(f){const b=[...document.querySelectorAll('#dlg [data-kf]')].find(x=>x.dataset.kf==f&&!x.disabled);if(b)b.focus({preventScroll:true})}}
 // no celular o foco na busca abriria o teclado por cima da lista
@@ -418,7 +419,7 @@ function kitVolta(){const d=K.desf;K.desf=null;if(d)K.l.splice(d.j,0,d.a);kitPin
 function kitJunta(j){const a=K.l.splice(j,1)[0],b=K.l.find(x=>x[0]==a[0]);if(b)b[1]=Math.max(a[1],b[1]);K.troca=-1;K.desf=null;kitPinta()}
 function kitTroca(j){K.troca=j;K.modo='';K.rep='';K.desf=null;K.q=j<0?'':K.l[j][0].split(' ').slice(0,2).join(' ').toLowerCase();$('#kdq').value=K.q;kitPinta();if(j>=0){$('#kdt').scrollIntoView({block:'nearest'});kitFoco()}}
 function kitTrocar(p){const a=K.l[K.troca];if(K.l.some(x=>x[0]==p))K.l.splice(K.troca,1);else{K.ren[a[0]]=p;a[0]=p}K.novaP=p;kitTroca(-1)}
-function kitModo(m){K.modo=m;K.src='';K.troca=m=='copia'?-1:K.troca;K.rep='';kitPinta();const c=$('#kdn');if(c)c.focus()}
+function kitModo(m){K.modo=m;K.src='';K.troca=m=='copia'?-1:K.troca;K.rep='';kitPinta();if(m=='nova'){kitNovaVe();$('#kdn').focus()}}
 /* copiar de outro kit */
 function kitCopiaHtml(){const n=kitEq(),v=(t,c)=>`<div class="ach"><h3>${t}</h3><button class="btn s" onclick="${c}">Voltar</button></div>`;
   if(!K.src){const P=new Set(nz(n).split(/[^a-z0-9]+/).filter(w=>w.length>2)),pt=x=>nz(x).split(/[^a-z0-9]+/).filter(w=>P.has(w)).length,L=EQ.filter(e=>e.n!=n&&(kitOf(e.n)||[]).length).map(e=>({n:e.n,p:pt(e.n)})).sort((a,b)=>b.p-a.p||a.n.localeCompare(b.n,'pt'));
@@ -437,8 +438,8 @@ function kitNovaOk(){if(!canCad())return;const n=eqNomeLimpo($('#kdn').value);if
   EQ.push({n,p:'',t:'Acessório',tp:['acessorio'],q,ft:false});TPC=null;ev(n,'Equipamento criado ao montar o kit de '+kitEq());save();render();
   K.modo='';kitPoe(n);K.q='';$('#kdq').value='';kitPinta();say('Peça cadastrada')}
 // a RM que já usa o kit não perde o que foi conferido (domain/kits.js)
-function kitAplica(n,novo,ren){fixaKits(S.ex,n,kitOf(n),novo,ren);S.kitx[n]=novo}
-function kitNomeRM(de,para){let k=0;S.ex.forEach(x=>x.items.forEach(t=>{if(t.kit&&t.kit.some(a=>a[0]==de)){t.kit=t.kit.map(a=>[a[0]==de?para:a[0],a[1]]);k++}}));return k}
+function kitAplica(n,novo,ren){const e=EQ.find(x=>x.n==n);if(e)fixaKits(S.ex,e,kitOf(n),novo,ren);S.kitx[n]=novo}
+function kitNomeRM(de,para){let k=0;EQ.forEach(e=>{if(e.kv&&e.kv.l.some(L=>L.some(a=>a[0]==de))){e.kv={l:e.kv.l.map(L=>L.map(a=>[a[0]==de?para:a[0],a[1]])),m:e.kv.m};k++}});return k}
 function kitSave(prox){if(!canCad()||!K)return;const e=EQ[K.i],n=e.n,novo=K.l.map(a=>[a[0],a[1]]);
   if(problemas(novo,n,EQ).some(Boolean)){kitPinta();say('Corrija o que está marcado para poder salvar');return}
   const agora=kitCopia(n);if(JSON.stringify(agora)!=JSON.stringify(K.base)){K.base=agora;kitPinta();say('Este kit mudou em outro aparelho. Confira o que muda e salve de novo');return}

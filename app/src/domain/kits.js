@@ -49,8 +49,9 @@ export function copiaveis(L, eq, atual, EQ, serveDe) {
 // As marcas da conferência são guardadas pela posição da peça no kit. Então:
 // o que já saiu ou encerrou fica com o jogo que saiu; antes da saída, com alguma peça conferida, as posições ficam e a peça nova
 // entra no fim; sem nada conferido, a RM segue o kit novo. null = segue o kit do equipamento.
-export function kitDaRM(t, antes, velho, novo, ren = {}) {
-  const base = (t.kit || velho || []).map(([p, q]) => [Object.hasOwn(ren, p) ? ren[p] : p, q]);
+// base = o jogo que a RM usa hoje
+export function kitDaRM(t, antes, base0, novo, ren = {}) {
+  const base = (base0 || []).map(([p, q]) => [Object.hasOwn(ren, p) ? ren[p] : p, q]);
   if (!antes) return base;
   const feito = i => Object.values(t.ac?.[i] || {}).some(Boolean) || !!t.ck_s?.[i] || !!t.ck_r?.[i];
   if (!base.some((_, i) => feito(i))) return null;
@@ -59,9 +60,18 @@ export function kitDaRM(t, antes, velho, novo, ren = {}) {
   return JSON.stringify(L) == JSON.stringify(novo) ? null : L;
 }
 const ANTES = ['SEPARACAO', 'CONFERINDO_SAIDA'];
-export function fixaKits(ex, eq, velho, novo, ren) {
-  for (const x of ex || []) for (const t of x.items || []) if (t.eq == eq) {
-    const k = kitDaRM(t, ANTES.includes(x.phase), velho, novo, ren);
-    if (k) t.kit = k; else delete t.kit;
+
+// O jogo próprio de uma RM mora no cadastro do equipamento, e.kv = {l: [jogos], m: {id do item: posição em l}}:
+// Estoque muda kits, mas o banco não deixa esse setor gravar em RMs.
+export const jogoRM = (e, t) => (e && e.kv && t && t._id && e.kv.l[e.kv.m[t._id]]) || null;
+export function fixaKits(ex, e, velho, novo, ren) {
+  const l = [], m = {}, pos = new Map();
+  for (const x of ex || []) for (const t of x.items || []) if (t.eq == e.n) {
+    const k = kitDaRM(t, ANTES.includes(x.phase), jogoRM(e, t) || velho, novo, ren);
+    if (!k) continue;
+    const j = JSON.stringify(k);
+    if (!pos.has(j)) { pos.set(j, l.length); l.push(k); }
+    m[t._id ||= crypto.randomUUID()] = pos.get(j);
   }
+  if (l.length) e.kv = { l, m }; else delete e.kv;
 }

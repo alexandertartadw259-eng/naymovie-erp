@@ -18,7 +18,7 @@ Aprovado pela prévia em 2026-12-18. Pedido: cadastrar kits mais rápido e com s
 
 ## RMs que já usam o kit
 A conferência guarda as marcas pela posição da peça. Ao salvar (`domain/kits.js`, `fixaKits`):
-- já saiu ou encerrou: o item fica com cópia do jogo que saiu (`exp_itens.extra.kit`);
+- já saiu ou encerrou: o item fica com cópia do jogo que saiu (`equipamentos.extra.kv`, porque o banco não deixa o Estoque gravar em RMs);
 - antes da saída, com peça conferida: posições ficam, peça nova entra no fim, peça tirada continua naquela RM;
 - antes da saída, sem nada conferido: segue o kit novo.
 
