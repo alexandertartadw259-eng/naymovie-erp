@@ -192,7 +192,8 @@ test('cada RM tem o próprio quadro, com espaço e faixa na cor do status', asyn
   });
   const Q = page.locator('#exl > .rgx');
   await expect(Q).toHaveCount(5);
-  const r = await Q.evaluateAll(L => L.map(e => ({ a: e.getBoundingClientRect().top, b: e.getBoundingClientRect().bottom, borda: getComputedStyle(e).borderTopWidth, faixa: getComputedStyle(e, '::before').backgroundColor })));
+  // de uma vez só: a lista se redesenha quando a presença muda, e um quadro trocado no meio mediria zero
+  const r = await page.evaluate(() => [...document.querySelectorAll('#exl > .rgx')].map(e => ({ a: e.getBoundingClientRect().top, b: e.getBoundingClientRect().bottom, borda: getComputedStyle(e).borderTopWidth, faixa: getComputedStyle(e, '::before').backgroundColor })));
   for (let i = 1; i < r.length; i++) expect(r[i].a - r[i - 1].b).toBeGreaterThanOrEqual(10);
   expect(r.every(x => x.borda == '1px')).toBe(true);
   expect(new Set(r.map(x => x.faixa)).size).toBe(5);   // rosa, azul, laranja, lilás e vermelho (atrasada)
