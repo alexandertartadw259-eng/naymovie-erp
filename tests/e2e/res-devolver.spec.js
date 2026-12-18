@@ -5,7 +5,7 @@ import { openAs, toast } from './helpers.js';
 // nem por data vazia: fechar a reserva não mexe no estoque. Bug relatado pelo dono em 15/12/2026.
 async function semearEAbrir(page, linhas) {
   await page.evaluate(L => { L.forEach(l => S.res.push({ s: 'ALUGADO', job: 'DEVOLVER', v: 't', o: 'PRÓPRIO', fn: '', ...l })); save(); render(); }, linhas);
-  await page.evaluate(rm => { RF = 'a'; SQ.res = ''; go('res'); RGL = resGroups(); resOpen(RGL.findIndex(g => String(g.rm) == rm)) }, linhas[0].rm);
+  await page.evaluate(rm => { RF = resAbaDe(S.res.find(r => r.rm == rm)); SQ.res = ''; go('res'); RGL = resGroups(); resOpen(RGL.findIndex(g => String(g.rm) == rm)) }, linhas[0].rm);
   await page.locator('#dlg button', { hasText: 'Editar reserva' }).click();
 }
 const status = (page, rm) => page.evaluate(rm => [...new Set(RESA().filter(r => r.rm == rm).map(r => r.s))].join(','), rm);
