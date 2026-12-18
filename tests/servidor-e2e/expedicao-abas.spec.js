@@ -348,7 +348,7 @@ test('exEdit direto mostra a mensagem da trava', async ({ page }) => {
   expect(await page.evaluate(() => EX(cx).items.length)).toBe(2);
   // reserva ALUGADO: editar direto também recusa
   await page.evaluate(() => { globalThis.__avisos = []; });
-  await page.evaluate(() => { const k = rk(RESA().find(r => r.rm == '9821')); resGroups(); RGL = resGroups(); resEditar(RGL.findIndex(g => g.k == k)); });
+  await page.evaluate(() => { const k = rk(RESA().find(r => r.rm == '9821')); RF = 'a'; RGL = resGroups(); resEditar(RGL.findIndex(g => g.k == k)); });
   await expect.poll(() => avisos(page)).toContain(TRAVA);
   await expect(page.locator('#dlg')).toBeHidden();
   expect(erros).toEqual([]);
