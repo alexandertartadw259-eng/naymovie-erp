@@ -60,3 +60,5 @@ export function buscar(q, opts, limite = 60) {
     .sort((a, b) => b.s - a.s || a.o.t.length - b.o.t.length || alfa(a.o, b.o))
     .slice(0, limite).map(x => x.o);
 }
+// uma palavra digitada abrevia o texto? ("sky60" em SKYPANEL S60-C)
+export const abrevia = (t, txt) => { const x = nz(t).replace(/[^a-z0-9]/g, ''); return !!x && abrev(x, palavras(txt)); };

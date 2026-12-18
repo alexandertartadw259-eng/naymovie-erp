@@ -137,7 +137,7 @@ function parecida(a, b) {
 }
 
 // peça ou acessório avulso: no cadastro vem sem tipo
-export const ehPeca = e => !e.t || e.t == 'nan' || e.t == 'Sem tipo';
+export const ehPeca = e => e.tp?.length ? e.tp[0] == 'acessorio' : !e.t || e.t == 'nan' || e.t == 'Sem tipo';
 
 // cor: 'ok' (certo), 'duv' (uma pessoa confirma entre as sugestões) ou 'nao' (nada parecido no cadastro)
 export function associar(d, { EQ, apelidos = [], foto = false }) {
