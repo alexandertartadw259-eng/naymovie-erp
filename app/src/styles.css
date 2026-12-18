@@ -465,3 +465,14 @@ body.col .logo i{display:block;width:34px;height:14px;border-radius:0;box-shadow
 .avplendo{display:flex;gap:12px;align-items:center;padding:22px 0}.avplendo i{width:22px;height:22px;flex:none;border-radius:50%;border:3px solid var(--ln);border-top-color:var(--ac);animation:avpgira 1s linear infinite}@keyframes avpgira{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.avplendo i{animation:none}}
 @media (max-width:700px){.avph{display:none}.avp{grid-template-columns:1fr;gap:10px}.avparq{grid-template-columns:1fr}}
+/* Equipamentos: aba Acessórios (2026-12-18) */
+.acn{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:14px 0}.acn button{text-align:left;padding:12px 14px;border:1px solid var(--ln);border-radius:var(--r2);background:var(--sf);color:var(--mut);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.acn b{display:block;font-size:26px;line-height:1.15;color:var(--ink)}.acn b.ruim{color:var(--bad)}.acn .on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.ach{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:6px}.ach h3,.ach .steps{margin:0}
+.acr{display:flex;gap:12px;padding:14px 0;border-top:1px solid var(--ln)}.acr>input{width:20px;height:20px;flex:none;margin-top:2px;cursor:pointer}.acx{flex:1;min-width:0}
+.act1{display:flex;gap:6px 10px;align-items:center;flex-wrap:wrap;overflow-wrap:anywhere}.acqt{margin-left:auto;white-space:nowrap;color:var(--mut)}.acqt b{font-size:18px;color:var(--ink)}
+.lk{all:unset;cursor:pointer;font-weight:650;overflow-wrap:anywhere}.lk:hover{text-decoration:underline}.lk:focus-visible{outline:2px solid var(--ac);border-radius:4px}
+.acu{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 8px}.acu span{font-size:12px;padding:2px 8px;border-radius:8px;background:var(--bg);color:var(--mut);overflow-wrap:anywhere}.acr .steps{align-items:center;margin:0}.acr .btn{white-space:normal;text-align:left}
+.acm{padding-top:12px;border-top:1px solid var(--ln)}.aclt{max-height:46vh;overflow:auto;margin-top:10px}.aclt .row span{white-space:nowrap}
+.acav,.acnt{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:var(--wrs);color:var(--wr);border-color:transparent}.acnt{padding:10px 12px;border-radius:var(--r1);margin-top:10px;font-size:14px}.acav span,.acnt span{flex:1;min-width:200px}
+@media (max-width:800px){.acn{grid-template-columns:repeat(2,minmax(0,1fr))}}
