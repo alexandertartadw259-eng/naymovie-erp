@@ -34,11 +34,11 @@ test('reserva: mostra o que sai junto, falta só avisa, e salvar desconta o aces
 test('editar a reserva não conta ela mesma duas vezes; vender acessório avulso só trava pelo que já foi vendido avulso', async ({ page }) => {
   const erros = await abrir(page);
   await page.evaluate(() => { const r = (rm, eq, q) => ({ rm, job: 'Job ' + rm, eq, q, o: 'PRÓPRIO', c: addDays(td(), 10), d: addDays(td(), 12), s: 'RESERVADO' }); S.res = [r('7001', 'PAINEL TESTE A1', 4)]; });
-  await go(page, 'res'); await page.evaluate(() => resAbrir(S.res[0]));
+  await go(page, 'res'); await page.evaluate(() => resAbrir(S.res[0])); await bt(page.locator('#dlg'), 'Editar reserva').click();
   await expect(lin(page.locator('#rfj'), 'GARRA TESTE')).toContainText('2 livres depois desta reserva, de 10');
   await page.keyboard.press('Escape');
   await page.evaluate(() => { resDlg(); Object.assign(RN, { rm: '7002', job: 'Avulso', c: addDays(td(), 10), d: addDays(td(), 12), s: 'RESERVADO', l: [{ eq: 'GARRA TESTE', q: 5, o: 'PRÓPRIO', fn: '' }] }); resR(); });
-  await expect(page.locator('#dlg .rlv')).toContainText('2 livre(s) no período'); await expect(page.locator('#dlg .rtrav')).toHaveCount(0);
+  await expect(page.locator('#dlg .rlv')).toContainText('2 livre(s) no período'); await expect(page.locator('#dlg .rlv .junf')).toContainText('Faltam 3: outros equipamentos já levam'); await expect(page.locator('#dlg .rtrav')).toHaveCount(0);
   await page.locator('#rfSave').click(); await expect(page.locator('#dlg')).toBeHidden();
   expect(await livre(page, 'GARRA TESTE')).toBe(-3);
   expect(erros).toEqual([]);

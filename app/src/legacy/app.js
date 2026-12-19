@@ -1746,7 +1746,8 @@ function resPede(){const t={};if(!RN||!['RESERVADO','ALUGADO'].includes(RN.s)||!
 function resTravas(){const t=resPede(),o={};for(const n in t){let f=Math.max(0,tmpOut(()=>livreTrava(n,RN.c,RN.d)));if(RN.trav&&RN.trav[n]!=null)f=Math.min(f,RN.trav[n]);if(t[n]>f)o[n]=f}return o}
 function rlvTxt(j){const x=RN&&RN.l[j];if(!x||x.o!='PRÓPRIO'||!['RESERVADO','ALUGADO'].includes(RN.s)||!RN.c||!RN.d||!EQ.some(e=>e.n==x.eq))return '';
   const tv=resTravas();if(x.eq in tv)return `<div class="rtrav" role="alert">🔒 Travado — só há ${tv[x.eq]} livre(s) no período. Diminua a quantidade, tire o item ou salve como PRÉ-RESERVA.</div>`+presRow(x.eq);
-  return `<div class="sub">${Math.max(0,rfLivre(x.eq))} livre(s) no período</div>`+presRow(x.eq)}
+  const f=Math.max(0,rfLivre(x.eq)),p=resPede()[x.eq]||0;   // aqui só passa do livre a peça que já sai junto com outros equipamentos
+  return `<div class="sub">${f} livre(s) no período</div>${p>f?`<div class="junf" role="status">Faltam ${p-f}: outros equipamentos já levam esta peça nestas datas. É só um aviso: dá para continuar.</div>`:''}`+presRow(x.eq)}
 function resLiv(){if(!RN)return;document.querySelectorAll('#dlg .rlv').forEach(e=>{e.innerHTML=rlvTxt(+e.dataset.j)});const b=$('#rfSave');if(b)b.classList.toggle('trv',Object.keys(resTravas()).length>0);const j=$('#rfj');if(j)j.innerHTML=rfJunto()}
 function resTravar(r){if(!RN)return;RN.trav=Object.assign({},RN.trav,{[r.eq]:r.livre});resLiv()}
 const _resRV=resR;resR=function(){_resRV();resLiv()};
@@ -2704,7 +2705,7 @@ let JUNA=false;   // lista inteira aberta
 function juntoHtml(its,a,b,de,pg){its=its.filter(x=>x[1]>0&&EQ.some(e=>e.n==x[0]));if(!its.length||!a||!b||b<a)return '';
   const o={falta:0,ok:1,nao:2},L=saemJunto(its,a,b).sort((x,y)=>o[x.sit]-o[y.sit]||x.n.localeCompare(y.n,'pt'));if(!L.length)return '';
   const c=k=>L.filter(x=>x.sit==k).length,f=c('falta'),n=c('nao'),chip={falta:x=>['bad','Falta '+x.falta],ok:()=>['ok','Disponível'],nao:()=>['n','Ainda não desconta']};
-  return `<div class="jun${JUNA?' tudo':''}"><h4>Saem junto (${L.length})</h4>${f?`<div class="junf" role="status">${f==1?'1 acessório não dá':f+' acessórios não dão'} para estas datas. É só um aviso: dá para continuar.</div>`:''}
+  return `<div class="jun${JUNA?' tudo':''}"><h4>Saem junto (${L.length})</h4>${f?`<div class="junf" role="status">${f==1?'Falta 1 acessório':`Faltam ${f} acessórios`} para estas datas. É só um aviso: dá para continuar.</div>`:''}
   ${L.map(x=>{const[k,t]=chip[x.sit](x);return `<div class="junl"><div><b>${x.q}× ${esc(x.n)}</b><div class="sub">${x.sit=='nao'?(x.total==null?'Não está em Equipamentos':'Quantidade ainda não conferida no estoque'):`${Math.max(0,x.livre-x.q)} livres depois ${de}, de ${x.total}`}</div></div><span class="chip ${k}">${t}</span></div>`}).join('')}
   ${L.length>6?`<button class="btn s" aria-expanded="${JUNA}" onclick="juntoTudo(this)">${JUNA?'Mostrar menos':`Ver todos (${L.length})`}</button>`:''}${n&&pg&&canCad()?'<button class="btn s" onclick="juntoAcertar()">Acertar as quantidades</button>':''}</div>`}
 function juntoTudo(b){JUNA=!JUNA;const j=b.closest('.jun');j.classList.toggle('tudo',JUNA);b.setAttribute('aria-expanded',JUNA);b.textContent=JUNA?'Mostrar menos':`Ver todos (${j.querySelectorAll('.junl').length})`}
