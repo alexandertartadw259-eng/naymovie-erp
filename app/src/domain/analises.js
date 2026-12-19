@@ -20,7 +20,7 @@ function linhas(x, k, kitOf) {
     const m = (t.cf || {})[k] || null;
     out.push({ nome: t.eq, L: m });
     if (m && m.st === 'canc') return;
-    (kitOf(t.eq) || []).forEach((a, j) => out.push({ nome: a[0] + ' (acessório de ' + t.eq + ')', L: (((t.ac || {})[j] || {})[k]) || null }));
+    (kitOf(t.eq, t) || []).forEach((a, j) => out.push({ nome: a[0] + ' (acessório de ' + t.eq + ')', L: (((t.ac || {})[j] || {})[k]) || null }));
   });
   return out;
 }

@@ -58,7 +58,7 @@ export function analiseRM(b, { ex = [], P = [], kitOf = () => null, resumo = () 
   const linhas = [];
   if (t) {
     for (const k of ['p', 's', 'r']) if (t.cf && t.cf[k]) linhas.push(linha(k, t.eq, t.cf[k]));
-    const kit = kitOf(t.eq) || [];
+    const kit = kitOf(t.eq, t) || [];
     for (const idx of Object.keys(t.ac || {}).sort((a, c) => a - c)) for (const k of ['p', 's', 'r'])
       if (t.ac[idx] && t.ac[idx][k]) linhas.push(linha(k, kit[+idx] ? kit[+idx][0] : 'Acessório ' + (+idx + 1), t.ac[idx][k]));
   }
