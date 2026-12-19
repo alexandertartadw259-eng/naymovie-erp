@@ -33,32 +33,86 @@ export const exByKey = k => {
   return st.S.ex.find(e => e.rk == k) || (rm ? st.S.ex.find(e => !e.rk && e.rm == rm && e.phase != 'ENCERRADA') : null) || null;
 };
 
-export function use(n, a, b) {
-  const S = st.S, q = eqf(n).q, hard = [], soft = [];
+// quem usa a peça no kit: [equipamento, quantos por unidade]. O equipamento dentro do próprio kit não conta
+function quemUsa(n) {
+  const L = [], A = st.S.kitx || {}, B = (st.DATA && st.DATA.kit) || {};
+  const ve = (e, K) => { if (e == n || !K) return; let q = 0; for (const k of K) if (k[0] == n) q += +k[1] || 0; if (q) L.push([e, q]); };
+  for (const e in A) ve(e, A[e] || B[e]);
+  for (const e in B) if (!(e in A)) ve(e, B[e]);
+  return L;
+}
+// o acessório só desconta junto quando a quantidade dele merece confiança (situação ok ou falta em domain/acessorios.js)
+export function desconta(n, usa = quemUsa(n)) {
+  const e = st.EQ.find(x => x.n == n);
+  if (!e || !usa.length) return false;
+  const precisa = usa.reduce((s, [p, q]) => s + eqf(p).q * q, 0);
+  return (e.q || 0) >= precisa || !!(e.ac && e.ac.nec >= precisa);
+}
+// quantos da peça foram com este item da RM: vale o jogo da RM e o que a conferência disse
+function comItem(i, n) {
+  return (kitOf(i.eq, i) || []).reduce((s, [p, q], j) => {
+    if (p != n) return s;
+    const m = (i.ac && i.ac[j]) || {}, L = [m.r, m.s, m.p].find(Boolean);
+    return s + (L && L.st == 'canc' ? 0 : L && L.st == 'qtd' ? +L.q || 0 : q * i.qty);
+  }, 0);
+}
+
+// junto = Map equipamento → quantos de n vão em cada unidade dele
+function ocupa(n, a, b, junto) {
+  const S = st.S, hard = [], soft = [];
   const act = S.ex.filter(x => x.phase != 'ENCERRADA');
   const lk = new Set(act.filter(x => x.rk).map(x => x.rk));
   const dn = new Set(S.ex.filter(x => x.phase == 'ENCERRADA' && x.rk).map(x => x.rk));
   const RA = RESA();
   RA.forEach(r => {
-    if (r.eq != n || isExt(r) || r.s == 'DEVOLVIDO' || r.s == 'CANCELADO' || !ovl(r, a, b)) return;
+    const por = r.eq == n ? 1 : junto.get(r.eq);
+    if (!por || isExt(r) || r.s == 'DEVOLVIDO' || r.s == 'CANCELADO' || !ovl(r, a, b)) return;
     const k = rk(r);
     if (lk.has(k) || (dn.has(k) && !lk.has(k))) return;
-    (r.s == 'PRÉ-RESERVA' ? soft : hard).push(r);
+    (r.s == 'PRÉ-RESERVA' ? soft : hard).push(r.eq == n ? r : { ...r, q: r.q * por, via: r.eq });
   });
   act.forEach(x => {
     x.items.forEach(i => {
-      if (i.eq != n || i.ext || cancS(i)) return;
-      if (!x.rk && RA.some(r => r.rm && r.rm == x.rm && r.eq == n && !isExt(r))) return;
-      const left = i.qty - (typeof i.ret === 'number' ? i.ret : 0);
+      const eu = i.eq == n;
+      if (!eu && !junto.has(i.eq) || i.ext || cancS(i)) return;
+      if (!x.rk && RA.some(r => r.rm && r.rm == x.rm && r.eq == i.eq && !isExt(r))) return;
+      const volta = i.qty - (typeof i.ret === 'number' ? i.ret : 0), left = volta <= 0 || eu ? volta : comItem(i, n);
       if (left <= 0) return;
-      if (ovl({ c: x.sp, d: x.rp }, a, b)) hard.push({ rm: x.rm, job: x.job, q: left, c: x.sp, d: x.rp, s: 'EXPEDIÇÃO' });
+      if (ovl({ c: x.sp, d: x.rp }, a, b)) hard.push({ rm: x.rm, job: x.job, q: left, c: x.sp, d: x.rp, s: 'EXPEDIÇÃO', ...(eu ? {} : { via: i.eq }) });
     });
   });
+  return { hard, soft };
+}
+
+// kit = quantos saem junto com outros equipamentos (já somados em h). direto = só o que foi reservado com o próprio nome
+export function use(n, a, b, direto) {
+  const S = st.S, q = eqf(n).q, usa = direto ? [] : quemUsa(n);
+  const { hard, soft } = ocupa(n, a, b, new Map(desconta(n, usa) ? usa : []));
+  const kit = hard.reduce((s, r) => s + (r.via ? r.q : 0), 0);
   const h = hard.reduce((s, r) => s + r.q, 0), sf = soft.reduce((s, r) => s + r.q, 0);
-  const man = foraDeUso(S, n, new Set(hard.filter(r => r.rm).map(r => String(r.rm)))) + quar(n);
+  const man = foraDeUso(S, n, new Set(hard.filter(r => r.rm && !r.via).map(r => String(r.rm)))) + quar(n);
   const proc = Math.min(Math.max(0, q), foraDoEstoque(S, n));          // acessório em busca ou em compra não está na prateleira
   const ind = S.ind.filter(m => m.eq == n).reduce((s, m) => s + (m.q || 1), 0) + proc;
-  return { q, h, sf, man, ind, proc, free: q - h - man - ind, hard, soft };
+  return { q, h, kit, sf, man, ind, proc, free: q - h - man - ind, hard, soft };
+}
+// falta de acessório avisa, nunca bloqueia: a trava olha só a ocupação direta, como o banco
+export const livreTrava = (n, a, b) => use(n, a, b, true).free;
+
+// o que sai junto com [[equipamento, quantidade, item da RM?], ...] no período. livre = quantos há antes deste pedido
+export function saemJunto(itens, a, b) {
+  const M = new Map(), leva = new Map(itens.map(([n]) => [n, 0]));
+  for (const [n, q, t] of itens) {
+    leva.set(n, leva.get(n) + q);
+    const K = kitOf(n, t) || [];
+    if (t) new Set(K.map(k => k[0])).forEach(p => { const v = p != n ? comItem(t, p) : 0; if (v) M.set(p, (M.get(p) || 0) + v); });
+    else for (const [p, k] of K) if (p != n) M.set(p, (M.get(p) || 0) + k * q);
+  }
+  return [...M].map(([n, q]) => {
+    const e = st.EQ.find(x => x.n == n), sim = desconta(n);
+    if (!sim) return { n, q, total: e ? e.q || 0 : null, livre: null, sit: 'nao', falta: 0 };
+    const livre = Math.max(0, use(n, a, b).free - (leva.get(n) || 0)), falta = Math.max(0, q - livre);
+    return { n, q, total: e.q || 0, livre, sit: falta ? 'falta' : 'ok', falta };
+  });
 }
 
 export const preInfo = n => {
@@ -95,9 +149,9 @@ export function hojeLista(n) {
 // (pré-reserva não desconta) deixa menos livre que hoje. null quando nada pela frente reduz o livre.
 export function livreAte(n) {
   const hoje = td(), livre = use(n, hoje, hoje).free;
-  const datas = new Set();
-  RESA().forEach(r => { if (r.eq == n && r.c > hoje && !isExt(r) && !['DEVOLVIDO', 'CANCELADO', 'PRÉ-RESERVA'].includes(r.s)) datas.add(r.c); });
-  st.S.ex.forEach(x => { if (x.phase != 'ENCERRADA' && x.sp > hoje && x.items.some(i => i.eq == n)) datas.add(x.sp); });
+  const datas = new Set(), usa = quemUsa(n), eu = new Set(desconta(n, usa) ? [n, ...usa.map(x => x[0])] : [n]);
+  RESA().forEach(r => { if (eu.has(r.eq) && r.c > hoje && !isExt(r) && !['DEVOLVIDO', 'CANCELADO', 'PRÉ-RESERVA'].includes(r.s)) datas.add(r.c); });
+  st.S.ex.forEach(x => { if (x.phase != 'ENCERRADA' && x.sp > hoje && x.items.some(i => eu.has(i.eq))) datas.add(x.sp); });
   for (const c of [...datas].sort()) {
     const u = use(n, c, c);
     if (u.free >= livre) continue;

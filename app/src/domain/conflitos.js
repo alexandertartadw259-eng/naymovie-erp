@@ -78,7 +78,7 @@ export function conflitos(hoje = td()) {
   RA.forEach(r => { if (isExt(r)) return; if ((r.d || r.c) >= hoje) marca(r.eq, r.c); if (r.s == 'PRÉ-RESERVA' && (r.d || r.c) >= hoje && r.c <= fim) pres.push(r); });
   S.ex.forEach(x => { if (x.phase != 'ENCERRADA' && (x.rp || x.sp) >= hoje) (x.items || []).forEach(i => marca(i.eq, x.sp)); });
   // estimativa rápida (reserva + itens de expedição, sem descontar nada): nunca menor que o ocupado de use();
-  // use() só roda quando a estimativa estoura o estoque
+  // use() só roda quando a estimativa estoura o estoque. Acessório que sai junto não entra aqui: falta dele avisa na reserva
   const porEq = new Map(), pega = (n, o) => { if (!porEq.has(n)) porEq.set(n, []); porEq.get(n).push(o); };
   RA.forEach(r => { if (!isExt(r) && r.s != 'PRÉ-RESERVA') pega(r.eq, { c: r.c, d: r.d || r.c, q: +r.q || 0 }); });
   S.ex.forEach(x => { if (x.phase != 'ENCERRADA') (x.items || []).forEach(i => { if (!i.ext) pega(i.eq, { c: x.sp, d: x.rp || x.sp, q: +i.qty || 0 }); }); });
@@ -93,7 +93,7 @@ export function conflitos(hoje = td()) {
     for (const dia of D) {
       const est = L.reduce((s, o) => s + (o.c && o.c <= dia && o.d >= dia ? o.q : 0), 0);
       if (est <= q && !fora.has(n)) continue;
-      const u = use(n, dia, dia); if (u.free < 0 && (!pior || u.free < pior.u.free)) pior = { dia, u };
+      const u = use(n, dia, dia, true); if (u.free < 0 && (!pior || u.free < pior.u.free)) pior = { dia, u };
     }
     if (!pior) continue;
     const { u, dia } = pior, rms = [...new Set(u.hard.map(h => h.rm).filter(Boolean))];
@@ -105,7 +105,7 @@ export function conflitos(hoje = td()) {
   pres.forEach(r => {
     const dia = r.c > hoje ? r.c : hoje, chave = rk(r) + '|' + r.eq;
     if (preVisto.has(chave) || !cad.has(r.eq)) return; preVisto.add(chave);
-    const u = use(r.eq, dia, dia);
+    const u = use(r.eq, dia, dia, true);
     if (u.free >= 0 && u.free - u.sf < 0)
       add('pre', { eq: r.eq, rm: String(r.rm || ''), job: r.job || '', c: r.c || '', d: r.d || '', chave: rk(r), q: r.q, eqs: [r.eq],
         motivo: `Se confirmada, faltam ${u.sf - u.free} de ${r.eq} em ${dmm(dia)}.` });
