@@ -26,14 +26,16 @@ const situ = page => page.evaluate(() => S.fk.map(f => [f.name, f.q, sitBusca(f,
 
 test('Não encontrei abre o alerta, tira do livre, e Encontrei devolve', async ({ page }) => {
   const erros = await abrir(page); await conf(page, 1);
-  expect(await livre(page, 'GARRA X')).toBe(16);
+  // a RM tem 4 PAINEL A e o kit leva 1 GARRA X: desde a etapa 21 elas saem junto e descontam do livre
+  expect(await livre(page, 'GARRA X')).toBe(12);
   const b = await ln(page, 'GARRA X').getByRole('button', { name: 'Não encontrei' }).boundingBox();
   expect(b.width).toBeGreaterThan(80); expect(b.height).toBeLessThan(50);   // já saiu espremido dentro da linha
   await ln(page, 'GARRA X').getByRole('button', { name: 'Não encontrei' }).click();
   await expect(ln(page, 'GARRA X')).toContainText('A equipe foi avisada para procurar');
   await expect(ln(page, 'GARRA X').getByRole('button', { name: 'Não encontrei' })).toHaveCount(0);
   expect(await situ(page)).toEqual([['GARRA X', 1, 'procurando']]);
-  expect(await livre(page, 'GARRA X')).toBe(15); expect(await page.evaluate(() => EQ.find(e => e.n == 'GARRA X').q)).toBe(16);
+  // a garra que não apareceu já estava entre as 4 que saem junto: muda de motivo, não desconta duas vezes
+  expect(await livre(page, 'GARRA X')).toBe(12); expect(await page.evaluate(() => EQ.find(e => e.n == 'GARRA X').q)).toBe(16);
   await page.evaluate(() => { close_(); go('exp'); });
   await expect(page.locator('#proBan')).toContainText('1 alerta de acessório não encontrado');
   await page.locator('#proBan button').click();
@@ -41,7 +43,7 @@ test('Não encontrei abre o alerta, tira do livre, e Encontrei devolve', async (
   await expect(c).toContainText('Não encontrado na conferência · RM 901'); await expect(c).toContainText('case de PAINEL A, cases de PAINEL B');
   await bt(c, 'Encontrei').click();
   await expect(toast(page)).toContainText('De volta ao estoque');
-  expect(await livre(page, 'GARRA X')).toBe(16); await expect(page.locator('#proBan')).toHaveCount(0);
+  expect(await livre(page, 'GARRA X')).toBe(12); await expect(page.locator('#proBan')).toHaveCount(0);
   await conf(page, 1); await expect(ln(page, 'GARRA X')).toContainText('toque em Confirmado');
   await ln(page, 'GARRA X').getByRole('button', { name: 'Confirmado' }).click();
   await expect(ln(page, 'GARRA X')).not.toContainText('Encontrado por');
@@ -66,12 +68,12 @@ test('pedir compra é do Estoque e da Gestão; recebida, o alerta encerra; recus
   await abrir(page);
   await page.evaluate(() => { proNovo({ eq: 'PAINEL A', idx: '0', name: 'GARRA X', q: 2, rm: '901', lk: 'x' }); save(); proDe('GARRA X'); });
   await bt(card(page, 'GARRA X'), 'Não achamos: pedir compra').click(); await bt(d(page), 'Pedir compra').click();
-  await expect(card(page, 'GARRA X')).toContainText('Compra pedida'); expect(await livre(page, 'GARRA X')).toBe(14);
+  await expect(card(page, 'GARRA X')).toContainText('Compra pedida'); expect(await livre(page, 'GARRA X')).toBe(10);   // 16 − 4 que saem junto − 2 do alerta
   expect(await page.evaluate(() => S.po.map(p => [p.eq, p.piece, p.qty, p.st]))).toEqual([['PAINEL A', 'GARRA X', 2, 'Solicitado']]);
   await page.evaluate(() => { S.po[0].st = 'Recusado'; render(); }); await expect(card(page, 'GARRA X')).toContainText('foi recusado');
   await page.evaluate(() => { S.po[0].st = 'Recebido'; render(); }); await expect(card(page, 'GARRA X')).toHaveCount(0);
   await page.getByRole('button', { name: 'Resolvidos' }).click(); await expect(card(page, 'GARRA X')).toContainText('Reposto');
-  expect(await livre(page, 'GARRA X')).toBe(16);
+  expect(await livre(page, 'GARRA X')).toBe(12);
 });
 
 test('encontrar só uma parte deixa o resto no alerta; Expedição encontra, mas não pede compra', async ({ page }) => {
