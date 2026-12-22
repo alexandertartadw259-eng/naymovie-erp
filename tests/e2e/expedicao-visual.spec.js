@@ -17,13 +17,12 @@ async function abrir(page) {
   return errors;
 }
 
-test('itinerário e dados da entrega começam fechados; fechado ainda mostra Marcar agora', async ({ page }) => {
+test('itinerário fica num pop-up; Marcar agora ao lado do botão; dados da entrega começam fechados', async ({ page }) => {
   const errors = await abrir(page);
-  const itc = page.locator('#v .card.itc');
-  await expect(itc.locator('.itl')).toHaveCount(0);
-  await expect(itc.getByRole('button', { name: 'Expandir' })).toBeVisible();
-  await expect(itc.getByRole('button', { name: 'Marcar agora' })).toBeVisible();
-  await itc.getByRole('button', { name: 'Expandir' }).click();
+  const bar = page.locator('#v #exbt');
+  await expect(bar.getByRole('button', { name: 'Marcar agora' })).toBeVisible();
+  await bar.getByRole('button', { name: /Itinerário/ }).click();
+  const itc = page.locator('#dlg');
   await expect(itc.locator('.itl')).toBeVisible();
   await expect(itc.getByLabel('Motorista')).toBeHidden();
   await itc.locator('summary', { hasText: 'Dados da entrega' }).click();

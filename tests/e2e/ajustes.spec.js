@@ -257,32 +257,27 @@ async function abrirExpedicao(page) {
   await page.locator('#exdl .row', { hasText: 'Job Itinerário' }).click();
   await expect(page.locator('#v h1')).toHaveText('RM 99002');
 }
-const itin = page => page.locator('#v .card.itc');
+// Desde 2026-12-22 o itinerário abre num pop-up pelo botão no topo da expedição.
+const itin = page => page.locator('#dlg');
+const abrirItin = page => page.locator('#v #exbt').getByRole('button', { name: /Itinerário/ }).click();
 
-test('itinerário: começa recolhido; expandir e recolher ficam gravados', async ({ page }) => {
+test('itinerário: o pop-up abre com os trechos e volta igual depois de recarregar', async ({ page }) => {
   await abrirExpedicao(page);
-  await expect(itin(page).locator('.itl')).toHaveCount(0);          // fechado por padrão (2026-12-03)
-  await itin(page).getByRole('button', { name: 'Expandir' }).click();
+  await expect(page.locator('#v .card.itc')).toHaveCount(0);
+  await abrirItin(page);
   await expect(itin(page).locator('.itl')).toBeVisible();
+  await itin(page).getByRole('button', { name: 'Fechar' }).click();
   await page.reload();
   await page.waitForFunction(() => { try { return !!(S && S.ex && S.ex.length); } catch (e) { return false; } });
   await page.evaluate(() => { cx = S.ex.find(e => e.rm == '99002').id; view = 'exd'; render(); });
+  await abrirItin(page);
   await expect(itin(page).locator('.itl')).toBeVisible();
-  await itin(page).getByRole('button', { name: 'Recolher' }).click();
-  await expect(itin(page).locator('.itl')).toBeHidden();
-  await expect(itin(page).getByRole('button', { name: 'Expandir' })).toHaveAttribute('aria-expanded', 'false');
-  await expect(itin(page).locator('.its')).toContainText('Nosso transporte');
-  await page.reload();
-  await page.waitForFunction(() => { try { return !!(S && S.ex && S.ex.length); } catch (e) { return false; } });
-  await page.evaluate(() => { cx = S.ex.find(e => e.rm == '99002').id; view = 'exd'; render(); });
-  await expect(itin(page).locator('.itl')).toBeHidden();
-  await itin(page).getByRole('button', { name: 'Expandir' }).click();
-  await expect(itin(page).locator('.itl')).toBeVisible();
+  await expect(itin(page).getByRole('button', { name: /Expandir|Recolher/ })).toHaveCount(0);
 });
 
 test('itinerário: transporte do cliente dispensa o rastreamento detalhado', async ({ page }) => {
   await abrirExpedicao(page);
-  await itin(page).getByRole('button', { name: 'Expandir' }).click();
+  await abrirItin(page);
   const nosso = itin(page).getByRole('radio', { name: 'Nosso transporte' });
   const cli = itin(page).getByRole('radio', { name: 'Transporte do cliente' });
   await expect(nosso).toBeChecked();
@@ -294,11 +289,13 @@ test('itinerário: transporte do cliente dispensa o rastreamento detalhado', asy
   await expect(itin(page).getByLabel('Quem retira', { exact: true })).toBeVisible();
   const salvo = await page.evaluate(() => S.ex.find(e => e.rm == '99002').it.tr);
   expect(salvo).toBe('cliente');
+  await itin(page).getByRole('button', { name: 'Fechar' }).click();
   // Na lista de expedições aparece a etiqueta.
   await page.evaluate(() => go('exp'));
   await expect(page.locator('#v .row', { hasText: 'Job Itinerário' })).toContainText('Transporte do cliente');
   // Voltar para nosso transporte traz os trechos de volta.
   await page.locator('#v .row', { hasText: 'Job Itinerário' }).click();
+  await abrirItin(page);
   await itin(page).getByRole('radio', { name: 'Nosso transporte' }).check();
   await expect(itin(page).getByRole('button', { name: 'Marcar agora' })).toBeVisible();
 });

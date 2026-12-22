@@ -90,8 +90,8 @@ test('fluxo completo com observações acompanhando até o retorno e histórico 
   await expect(page.locator('#v .fases .chip.fs.ok:not([data-pend])', { hasText: 'Encerrado' }).first()).toBeVisible();
 
   // 4. Histórico da RM guarda as decisões de cada conferência.
-  const hist = page.locator('#v details', { hasText: 'Histórico da RM' });
-  await hist.locator('summary').first().click();
+  await page.locator('#v #exbt').getByRole('button', { name: /Histórico/ }).click();   // pop-up desde 2026-12-22
+  const hist = page.locator('#dlg');
   await expect(hist).toContainText('Separação');
   await expect(hist).toContainText('arranhão na lateral');
   await expect(hist).toContainText('Saída');

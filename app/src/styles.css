@@ -516,3 +516,22 @@ label.kdk{display:flex;gap:12px;align-items:center;min-height:44px;margin:0;padd
 @media (prefers-reduced-motion:reduce){.kdl.ent{animation:none}}
 .jun{margin-top:14px}.jun h4{margin:0 0 4px;font-size:15px}.card>.jun:first-child{margin-top:0}.junf{background:var(--wrs);color:var(--wr);border-radius:var(--r1);padding:8px 12px;font-size:14px;margin:6px 0}
 .junl{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid var(--ln)}.junl>div{min-width:0;overflow-wrap:anywhere}.junl .chip{flex:none}.jun:not(.tudo) .junl:nth-of-type(n+7){display:none}.jun>.btn{margin:8px 8px 0 0}
+/* expedição: Itinerário, Histórico e Chat em botões no topo (2026-12-22) */
+.exbt{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 14px}
+.exbg{display:flex;gap:8px;flex:1 1 280px;align-items:center;min-width:0}
+.exb{flex:1 1 200px;display:flex;align-items:center;gap:12px;min-height:60px;padding:10px 16px;border-radius:14px;border:1px solid var(--ln);background:var(--sf);color:var(--ink);text-align:left;font:inherit;cursor:pointer;min-width:0}
+.exb:hover{border-color:var(--mut)}.exb:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
+.exb>span{display:flex;flex-direction:column;flex:1;min-width:0}.exb b{font-size:15px}
+.exb small{color:var(--mut);font-size:13px;font-weight:500;overflow-wrap:anywhere}
+.exb svg{flex:none;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.exb .exn{flex:none;min-width:24px;height:24px;border-radius:12px;background:var(--s-sepf,#E0007A);color:#fff;font-size:13px;display:flex;align-items:center;justify-content:center;padding:0 7px}
+.exmk{flex:none;min-height:44px}
+#dlg .exhi>div{padding:8px 0!important;border-bottom:1px solid var(--ln)}#dlg .exhi>div:last-child{border-bottom:0}
+/* mensagem do sistema por cima das janelas: anula o estilo padrão de popover (2026-12-22) */
+#toast{top:auto;right:auto;margin:0;border:0;overflow:visible;width:max-content;height:auto;inset-inline-end:auto}
+/* barra de selecionados da Disponibilidade em contraste com a tela (2026-12-22) */
+.avbar{background:var(--ink);color:var(--sf);border-color:var(--ink);box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.avbar .btn{background:transparent;color:var(--sf);border-color:color-mix(in srgb,var(--sf) 45%,transparent)}
+.avbar .btn.p{background:var(--sf);color:var(--ink);border-color:var(--sf)}
+.avbar .avft{color:color-mix(in srgb,var(--bad) 45%,var(--sf))}
+.avbar .avpd{color:color-mix(in srgb,var(--wr) 45%,var(--sf))}
