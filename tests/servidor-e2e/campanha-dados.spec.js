@@ -164,7 +164,9 @@ test.describe('XSS armazenado (dado de outro funcionário aberto pela Gestão)',
 
   test('botão Enviar do chat da expedição com RM malicioso não executa código', async () => {
     await page.evaluate(() => openEx(S.ex.find(x => String(x.id).startsWith('Zex')).id));
-    await page.locator('#v button[onclick^="send("][onclick*="RM "]').first().click();
+    // desde 2026-12-22 o chat da expedição abre pelo botão Chat no topo, num pop-up
+    await page.locator('#v #exbt').getByRole('button', { name: /Chat/ }).click();
+    await d(page).locator('button[onclick^="send("][onclick*="RM "]').first().click();
     expect(await page.evaluate(() => window.__xss)).toBeUndefined();
   });
 
