@@ -32,6 +32,17 @@ describe('acessórios saem junto', () => {
     st.S.ex = [x({ _id: 'v', eq: 'A', qty: 1 }), x({ _id: 'n', eq: 'A', qty: 1, ac: { 0: { s: { st: 'canc' } } } }), x({ _id: 'm', eq: 'A', qty: 1, ac: { 0: { s: { st: 'qtd', q: 1 } } } })];
     expect(use('GARRA', ...P).kit).toBe(6);
   });
+  it('peça não encontrada desconta pelo alerta; encontrada, volta a ir com a RM até a nova conferência', () => {
+    const x = (id, L) => ({ id, rm: id, job: 'J', phase: 'SEPARACAO', sp: P[0], rp: P[1], items: [{ id: 1, eq: 'A', qty: 1, ac: { 0: { s: L } } }] });
+    const fk = (lk, q) => ({ id: lk, lk, name: 'GARRA', q, open: true });
+    st.S.ex = [x('x1', { st: 'qtd', q0: 2, q: 1, m: 'Faltante' }), x('x2', { st: 'canc', m: 'Faltante' })];
+    st.S.fk = [fk('x1|1|0|s', 1), fk('x2|1|0|s', 2)];
+    // em busca: 1 + 0 vão com as RMs, 3 estão fora da prateleira; 10 − 1 − 3 = 6 (não desconta duas vezes)
+    expect(use('GARRA', ...P)).toMatchObject({ kit: 1, proc: 3, free: 6 });
+    st.S.fk.forEach(f => { f.open = false; f.ok = 1; });
+    // encontradas: voltam ao estoque, mas o jogo das duas RMs ainda vai junto (2 + 2)
+    expect(use('GARRA', ...P)).toMatchObject({ kit: 4, proc: 0, free: 6 });
+  });
   it('o prazo do livre enxerga a saída do equipamento', () => {
     st.S.res = [res('A', 2)]; expect(livreAte('GARRA')).toMatchObject({ livre: 10, desde: '2030-01-10', depois: 6 });
   });

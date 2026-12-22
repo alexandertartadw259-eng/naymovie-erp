@@ -3,7 +3,7 @@ import { st } from '../state.js';
 import { td, fd, dmm, addDays } from './dates.js';
 import { foraDeUso } from './bo.js';
 import { esc } from './text.js';
-import { foraDoEstoque } from './procurar.js';
+import { foraDoEstoque, emBusca } from './procurar.js';
 import { jogoRM } from './kits.js';
 
 export const eqf = n => st.EQ.find(e => e.n == n) || { n, p: '', t: '—', q: 0 };
@@ -48,12 +48,24 @@ export function desconta(n, usa = quemUsa(n)) {
   const precisa = usa.reduce((s, [p, q]) => s + eqf(p).q * q, 0);
   return (e.q || 0) >= precisa || !!(e.ac && e.ac.nec >= precisa);
 }
-// quantos da peça foram com este item da RM: vale o jogo da RM e o que a conferência disse
-function comItem(i, n) {
+// alertas ainda em busca ou em compra da linha (chave igual a lnKey em legacy/app.js: exp|item|peça|fase)
+function buscaDaLinha(x, i, j, k, L) {
+  const ks = [k].concat(L.from && L.from != k ? [L.from] : []).map(f => x.id + '|' + i.id + '|' + j + '|' + f);
+  return (st.S.fk || []).reduce((s, f) => s + (f.open && ks.includes(f.lk) && emBusca(f, st.S.po) ? +f.q || 1 : 0), 0);
+}
+// quantos da peça foram com este item da RM: vale o jogo da RM e o que a conferência disse.
+// Peça que não apareceu (Faltante): em busca, desconta pelo alerta (foraDoEstoque), não aqui; encontrada, volta a
+// ir com a RM até a conferência confirmar de novo, senão fica livre e outra pessoa reserva.
+function comItem(i, n, x) {
   return (kitOf(i.eq, i) || []).reduce((s, [p, q], j) => {
     if (p != n) return s;
-    const m = (i.ac && i.ac[j]) || {}, L = [m.r, m.s, m.p].find(Boolean);
-    return s + (L && L.st == 'canc' ? 0 : L && L.st == 'qtd' ? +L.q || 0 : q * i.qty);
+    const m = (i.ac && i.ac[j]) || {}, F = ['r', 's', 'p'], a = F.findIndex(k => m[k]), L = a < 0 ? null : m[F[a]], cheio = q * i.qty;
+    if (x && L && L.m == 'Faltante' && (L.st == 'qtd' || L.st == 'canc')) {
+      const ant = F.slice(a + 1).map(k => m[k]).find(Boolean);
+      const base = L.st == 'qtd' ? +L.q0 || 0 : !ant ? cheio : ant.st == 'canc' ? 0 : ant.st == 'qtd' ? +ant.q || 0 : cheio;
+      return s + Math.max(0, base - buscaDaLinha(x, i, j, F[a], L));
+    }
+    return s + (L && L.st == 'canc' ? 0 : L && L.st == 'qtd' ? +L.q || 0 : cheio);
   }, 0);
 }
 
@@ -76,7 +88,7 @@ function ocupa(n, a, b, junto) {
       const eu = i.eq == n;
       if (!eu && !junto.has(i.eq) || i.ext || cancS(i)) return;
       if (!x.rk && RA.some(r => r.rm && r.rm == x.rm && r.eq == i.eq && !isExt(r))) return;
-      const volta = i.qty - (typeof i.ret === 'number' ? i.ret : 0), left = volta <= 0 || eu ? volta : comItem(i, n);
+      const volta = i.qty - (typeof i.ret === 'number' ? i.ret : 0), left = volta <= 0 || eu ? volta : comItem(i, n, x);
       if (left <= 0) return;
       if (ovl({ c: x.sp, d: x.rp }, a, b)) hard.push({ rm: x.rm, job: x.job, q: left, c: x.sp, d: x.rp, s: 'EXPEDIÇÃO', ...(eu ? {} : { via: i.eq }) });
     });
