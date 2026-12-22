@@ -70,7 +70,7 @@ test('kit: o equipamento só fica Confirmado com todos os acessórios decididos 
   const n = await kitN(page);
   expect(n).toBeGreaterThan(1);
   await expect(principal(page).locator('.b-conf')).toHaveAttribute('aria-disabled', 'true');
-  await principal(page).locator('.b-conf').click();
+  await principal(page).locator('.b-conf').click({ force: true });   // bloqueado só no aspecto: o toque mostra o motivo
   await expect(toast(page)).toContainText(`Confira os acessórios antes de confirmar (0 de ${n})`);
   expect(await page.evaluate(() => getL(EX(cx).items[0], 'm', 'p'))).toBeNull();
 
@@ -98,13 +98,21 @@ test('quantidade de volta à da RM desliga o alerta e vira Confirmado', async ({
   await expect(a0()).toHaveClass(/\bconf\b/);
   expect(await page.evaluate(() => getL(EX(cx).items[0], '0', 'p').st)).toBe('conf');
   await fecharAcc(page);
-  // equipamento: com o kit decidido volta a Confirmado e a quantidade volta à da RM
+  // equipamento com o kit ainda sem decisão: de volta à da RM, fica só pendente (sem alerta)
+  await qtd(principal(page), 1);
+  await expect(principal(page)).toHaveClass(/\bqtd\b/);
+  await qtd(principal(page), 2);
+  await expect(principal(page)).not.toHaveClass(/\bqtd\b/);
+  expect(await page.evaluate(() => [EX(cx).items[0].qty, getL(EX(cx).items[0], 'm', 'p')])).toEqual([2, null]);
+  // na saída, com o kit conferido: de volta à da RM, vira Confirmado
+  await btn(page, 'Confirmar todos os pendentes').click();
+  expect(await fase(page)).toBe('CONFERINDO_SAIDA');
   await confirmarKit(page);
   await qtd(principal(page), 1);
   await expect(principal(page)).toHaveClass(/\bqtd\b/);
   await qtd(principal(page), 2);
   await expect(principal(page)).toHaveClass(/\bconf\b/);
-  expect(await page.evaluate(() => [EX(cx).items[0].qty, getL(EX(cx).items[0], 'm', 'p').st])).toEqual([2, 'conf']);
+  expect(await page.evaluate(() => [EX(cx).items[0].qty, getL(EX(cx).items[0], 'm', 's').st])).toEqual([2, 'conf']);
   expect(errors).toEqual([]);
 });
 

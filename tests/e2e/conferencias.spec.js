@@ -81,6 +81,7 @@ test('fluxo completo com observações acompanhando até o retorno e histórico 
   const cobrados = await page.evaluate(() => lines(EX(cx), 'r').map(l => l.idx));
   const canceladoNaSep = await page.evaluate(() => { const t = EX(cx).items[0]; return Object.keys(t.ac || {}).find(j => (t.ac[j].p || {}).st == 'canc'); });
   expect(cobrados).not.toContain(canceladoNaSep);
+  await page.evaluate(() => { EX(cx).rp = '2026-01-01'; render(); });   // na data da devolução: confere tudo e finaliza (2026-12-22)
   await btn(page, 'Confirmar todos os pendentes').click();
   await btn(page, 'Finalizar retorno').click();
   await page.locator('#dlg button', { hasText: 'Encerrar' }).click();
@@ -159,7 +160,7 @@ test('quantidade mudada na separação: saída avança e o retorno espera a quan
   await expect(page.locator('#dlg .li.sub').first()).toContainText('0× ' + accName);
   await fecharAcc(page);
   await btn(page, 'Confirmar todos os pendentes').click();
-  await btn(page, 'Registrar retorno').click();
+  await btn(page, 'Registrar devolução deste item').click();   // antes do prazo: um item por vez (2026-12-22)
   await page.locator('#dlg button', { hasText: 'Registrar' }).click();
   const miss = await page.evaluate(() => EX(cx).rets.at(-1).lines.filter(l => l.miss > 0).length);
   expect(miss).toBe(0);

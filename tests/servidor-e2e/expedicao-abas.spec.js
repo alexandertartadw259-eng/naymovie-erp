@@ -376,7 +376,7 @@ test('retorno passa pela trava', async ({ page }) => {
   await expect.poll(() => fase(page)).toBe('CONFERINDO_RETORNO');
   await page.locator('#v button', { hasText: 'Confirmar todos os pendentes' }).first().click();
   await sincronizado(page);
-  await page.evaluate(() => exClose());
+  await page.evaluate(() => { EX(cx).rp = '2026-01-01'; exClose(); });   // na data da devolução: finaliza com tudo conferido (2026-12-22)
   await page.locator('#dlg button', { hasText: /Encerrar/ }).last().click();
   await sincronizado(page);
   expect(await sql(page, `select fase from expedicoes where rm = '9823'`)).toEqual([{ fase: 'ENCERRADA' }]);
@@ -607,7 +607,7 @@ test('foto da separação e cores acompanham a RM até encerrada, também depois
   await expect(linha.locator('.tri')).toHaveText([/Separação/, /Saída/]);
   await tira();
   await pend(); await sincronizado(page);
-  await page.evaluate(() => exClose());
+  await page.evaluate(() => { EX(cx).rp = '2026-01-01'; exClose(); });   // na data da devolução: finaliza com tudo conferido (2026-12-22)
   await page.locator('#dlg button', { hasText: /Encerrar/ }).last().click();
   await sincronizado(page);
   expect(await sql(page, `select fase from expedicoes where rm = '9861'`)).toEqual([{ fase: 'ENCERRADA' }]);
