@@ -159,9 +159,10 @@ test('antes do prazo: devolução parcial com o cliente, registro por item e Fin
   await expect(toast(page)).toContainText('com o cliente');
 
   await registrarItem(page);
-  const r = await page.evaluate(tid => { const x = EX(cx), t = x.items.find(i => i.id == tid); return { rets: x.rets.length, rv: t.rv, m: getL(t, 'm', 'r'), lin: x.rets[0].lines.find(l => l.idx == 'm') }; }, tid);
+  const r = await page.evaluate(tid => { const x = EX(cx), t = x.items.find(i => i.id == tid); return { rets: x.rets.length, rv: t.rv, ret: t.ret, m: getL(t, 'm', 'r'), lin: x.rets[0].lines.find(l => l.idx == 'm') }; }, tid);
   expect(r.rets).toBe(1);
   expect(r.rv).toEqual({ m: 1 });
+  expect(r.ret).toBe(1);                                    // o que voltou já conta no estoque
   expect(r.m).toBeNull();                                   // o resto volta a esperar na aba Retorno
   expect(r.lin).toMatchObject({ exp: 2, got: 1, miss: 0, cli: 1 });
   await expect(page.locator('#v .abas button.on')).toContainText('Retorno');

@@ -3146,7 +3146,7 @@ retRegister=function(x,trouxe,recebeu,final,soT){const L=retLines(x).filter(l=>!
     const exp=ln.q0!=null?ln.q0:retEsp(x,t,idx),client=ln.st=='canc'&&ln.m=='Cancelado pelo cliente',cli=ln.st=='qtd'&&ln.parc=='cli';
     const got=client?exp:ln.st=='canc'?0:ln.st=='qtd'?ln.q:exp,resto=Math.max(0,exp-got),miss=cli?0:resto;
     r.lines.push({eq:t.eq,idx,name,exp,got,miss,cli:cli?resto:0,st:ln.st,m:ln.m||'',o:ln.o||''});
-    if(cli){t.rv=Object.assign({},t.rv,{[idx]:((t.rv||{})[idx]||0)+got});putL(t,idx,'r',null);if(!main){t.ck_r=t.ck_r||{};t.ck_r[idx]=false}return}
+    if(cli){t.rv=Object.assign({},t.rv,{[idx]:((t.rv||{})[idx]||0)+got});putL(t,idx,'r',null);if(main)t.ret=t.rv.m;else{t.ck_r=t.ck_r||{};t.ck_r[idx]=false}return}   // o que voltou já conta no estoque
     ln.rd=id;
     if(main){t.ret=t.qty;
       if(ln.st=='canc'&&!client){t.boDone=true;openBO({eq:t.eq,unit:t.unit,rm:x.rm,qty:t.qty,desc:(ln.m||'Não devolvido')+' · RM '+x.rm});S.bo[0].exid=x.id}
