@@ -140,7 +140,7 @@ test('situacaoAgora', () => {
   mini({ S: U({ mt: [{ eq: 'X', unit: 'NM1', st: 'Entrada' }] }) });
   expect(situacaoAgora({ tipo: 'u', u: st.S.units.X[0], eq: 'X' })).toMatchObject({ cor: 'bad', onde: 'Em manutenção' });
   const s = U(); s.units.X[0].st = 'quar'; mini({ S: s });
-  expect(situacaoAgora({ tipo: 'u', u: st.S.units.X[0], eq: 'X' })).toMatchObject({ cor: 'bad', onde: 'Aguardando conferência' });
+  expect(situacaoAgora({ tipo: 'u', u: st.S.units.X[0], eq: 'X' })).toMatchObject({ cor: 'wr', onde: 'Aguardando conferência' });
   mini({ S: U({ ex: [{ id: 'e2', rm: '200', job: 'K', sp: '2026-12-10', rp: '2026-12-12', phase: 'SEPARACAO', items: [it({ unit: 'NM1' })] }] }) });
   expect(situacaoAgora({ tipo: 'u', u: st.S.units.X[0], eq: 'X' }).onde).toBe('Na RM 200');
   mini({ S: U({ ex: [{ id: 'e3', rm: '300', job: 'K', sp: '2026-12-08', rp: '2026-12-12', phase: 'SEPARACAO', items: [it()] }] }) });

@@ -32,7 +32,7 @@ export function rmStat(k, s) {
 export function sem(u) {
   if (st.S.bo.some(b => b.unit == u.id && b.st != 'Fechado')) return ['bad', 'Bloqueada · ocorrência aberta'];
   if (st.S.mt.some(m => m.unit == u.id && m.st != 'Concluído')) return ['bad', 'Bloqueada · em manutenção'];
-  if (u.st == 'quar') return ['bad', 'Aguardando conferência'];
+  if (u.st == 'quar') return ['wr', 'Aguardando conferência'];
   if ((st.S.ind || []).some(m => m.unit == u.id)) return ['bad', 'Indisponível'];
   if (u.st == 'leve') return ['wr', 'Avaria leve conhecida'];
   return ['ok', 'Liberada'];

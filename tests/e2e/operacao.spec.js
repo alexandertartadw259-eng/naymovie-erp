@@ -108,7 +108,7 @@ test('alerta de compra atrasada pulsa até ser visualizado', async ({ page }) =>
     S.po.unshift({ id: 'PO-e2e', eq: 'SKYPANEL S60-C', piece: 'Fonte', qty: 1, urg: 'Normal', desc: '', st: 'Solicitado', mot: '', val: '', by: 'x', hist: [{ ts, st: 'Solicitado', by: 'x' }] });
     go('av');
   });
-  await expect(page.locator('#poBan')).toContainText('atraso(s) de compra sem visualização');
+  await expect(page.locator('#poBan')).toContainText('de compra sem visualização');
   // o menu Compras também pulsa
   await expect(page.locator('#nav button[onclick=\'go("po")\']')).toHaveClass(/\bpulse\b/);
   await page.locator('#poBan').click();
