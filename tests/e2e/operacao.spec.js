@@ -46,12 +46,19 @@ test('RM ida e volta com falta de acessório', async ({ page }) => {
   await expect(page.locator('.rmb')).toContainText('Retorno iniciado');
 
   await page.locator('#v .acb').first().click();                 // acessórios ficam num pop-up
-  await page.locator('#dlg .li.sub .b-canc').first().click();
-  await page.locator('#dlg button', { hasText: 'Faltante' }).click();
+  // devolução parcial: o acessório não vai voltar (2026-12-22: no retorno não há Cancelado)
+  await page.locator('#dlg .li.sub .b-parc').first().click();
+  await page.locator('#pv').fill('0');
+  await page.locator('#dlg button', { hasText: 'Não vai voltar (faltou)' }).click();
+  await page.locator('#dlg button', { hasText: 'Salvar' }).click();
   await page.locator('#dlg .accp button', { hasText: 'Fechar' }).click();
   await btn(page, 'Confirmar todos os pendentes').click();
-  await btn(page, 'Registrar retorno').click();
-  await page.locator('#dlg button', { hasText: 'Registrar' }).click();
+  // antes do prazo: registra um item por vez
+  const reg = page.locator('#v button', { hasText: 'Registrar devolução deste item' });
+  while (await reg.count()) {
+    await reg.first().click();
+    await page.locator('#dlg button', { hasText: 'Registrar' }).click();
+  }
   await expect(page.locator('.rmb')).toContainText('Retorno parcial');
 
   await btn(page, 'Finalizar retorno').click();

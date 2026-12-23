@@ -376,6 +376,9 @@ test('retorno passa pela trava', async ({ page }) => {
   await expect.poll(() => fase(page)).toBe('CONFERINDO_RETORNO');
   await page.locator('#v button', { hasText: 'Confirmar todos os pendentes' }).first().click();
   await sincronizado(page);
+  // na data da devolução: finaliza com tudo conferido. O relógio vai para o dia da devolução
+  // (mudar a data da RM depois da saída é recusado pelo banco: só a Gestão edita).
+  { const rp = await page.evaluate(() => EX(cx).rp); await page.clock.setFixedTime(new Date(rp + 'T12:00:00')); }
   await page.evaluate(() => exClose());
   await page.locator('#dlg button', { hasText: /Encerrar/ }).last().click();
   await sincronizado(page);
@@ -607,6 +610,9 @@ test('foto da separação e cores acompanham a RM até encerrada, também depois
   await expect(linha.locator('.tri')).toHaveText([/Separação/, /Saída/]);
   await tira();
   await pend(); await sincronizado(page);
+  // na data da devolução: finaliza com tudo conferido. O relógio vai para o dia da devolução
+  // (mudar a data da RM depois da saída é recusado pelo banco: só a Gestão edita).
+  { const rp = await page.evaluate(() => EX(cx).rp); await page.clock.setFixedTime(new Date(rp + 'T12:00:00')); }
   await page.evaluate(() => exClose());
   await page.locator('#dlg button', { hasText: /Encerrar/ }).last().click();
   await sincronizado(page);

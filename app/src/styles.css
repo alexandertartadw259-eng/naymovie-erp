@@ -535,3 +535,22 @@ label.kdk{display:flex;gap:12px;align-items:center;min-height:44px;margin:0;padd
 .avbar .btn.p{background:var(--sf);color:var(--ink);border-color:var(--sf)}
 .avbar .avft{color:color-mix(in srgb,var(--bad) 45%,var(--sf))}
 .avbar .avpd{color:color-mix(in srgb,var(--wr) 45%,var(--sf))}
+
+/* conferência de retorno nova (2026-12-22) */
+.lb .b-conf.trv{opacity:.4;cursor:not-allowed}
+.lb .b-conf.trv:hover{color:var(--mut);background:transparent;border-color:transparent}
+.lb button.tx{width:auto;gap:6px;padding:0 10px;display:inline-flex;align-items:center;font-size:12px;font-weight:700}
+.lb .b-parc{color:var(--wr)}.lb .b-parc:hover,.lb .b-parc.on{color:var(--wr);border-color:color-mix(in srgb,var(--wr) 55%,transparent);background:var(--wrs)}
+.lb .b-bo{color:var(--bad)}.lb .b-bo:hover{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,transparent);background:var(--bads)}
+.li .lb button.btn.rgi{width:auto;padding:0 12px;color:#fff;background:#6B46B8;border-color:#6B46B8}
+.li .lb button.btn.rgi:hover{background:#5A3AA0;color:#fff;border-color:#5A3AA0}
+.rpl{display:flex;flex-direction:column;gap:8px}
+.rpl .rpo{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;height:auto;min-height:48px;padding:10px 14px;border:2px solid var(--ln);white-space:normal}
+.rpl .rpo span{color:var(--mut);font-weight:400;font-size:13px}
+.rpl .rpo.on{border-color:#6B46B8}
+.sub.bor{color:var(--bad);font-weight:700}
+.retfx{margin:4px 0 8px}
+/* linha do item: botões quebram para baixo no celular e no tablet (varredura 2026-12-23, E1) */
+.lb button.tx{width:auto}
+@media (pointer:coarse){.lb button.tx{width:auto;min-width:44px}}
+@media (max-width:1000px){.li>.lb{grid-column:1/-1;grid-row:auto;flex-wrap:wrap;justify-content:flex-end;margin-top:4px}}

@@ -71,3 +71,29 @@ test('t.ret numérico (quantidade devolvida no retorno) não é retirado', () =>
   expect(retirado({ ret: 3 })).toBe(false);
   expect(retirado({ ret: { por: 'x', em: 1 } })).toBe(true);
 });
+
+// retorno 2026-12-22: o item só vai para Devolvido com o kit inteiro decidido; antes do prazo, só depois de registrado
+test('retorno: kit sem decisão segura o item no Retorno', () => {
+  const x = { phase: 'CONFERINDO_RETORNO' };
+  expect(abaDoItem(x, { eq: 'K', cf: { r: P }, ac: { 0: { r: P } } }, ['a', 'b'])).toBe('ret');
+  expect(abaDoItem(x, { eq: 'K', cf: { r: P }, ac: { 0: { r: P }, 1: { r: P } } }, ['a', 'b'])).toBe('dev');
+});
+
+test('retorno: acessório cancelado na saída não conta', () => {
+  const x = { phase: 'CONFERINDO_RETORNO' };
+  expect(abaDoItem(x, { eq: 'K', cf: { r: P }, ac: { 0: { r: P }, 1: { s: { st: 'canc' } } } }, ['a', 'b'])).toBe('dev');
+});
+
+test('retorno: parte ainda com o cliente segura o item no Retorno', () => {
+  const x = { phase: 'CONFERINDO_RETORNO' };
+  expect(abaDoItem(x, { eq: 'A', cf: { r: { st: 'qtd', q0: 2, q: 1, parc: 'cli' } } }, [])).toBe('ret');
+  expect(abaDoItem(x, { eq: 'A', cf: { r: { st: 'qtd', q0: 2, q: 1, parc: 'falta' } } }, [])).toBe('dev');
+});
+
+test('retorno antes do prazo: só vai para Devolvido depois de registrado', () => {
+  const x = { phase: 'CONFERINDO_RETORNO', rp: '2027-04-12' };
+  expect(abaDoItem(x, { eq: 'A', cf: { r: P } }, [], '2027-04-01')).toBe('ret');
+  expect(abaDoItem(x, { eq: 'A', cf: { r: { st: 'conf', rd: 'R1' } } }, [], '2027-04-01')).toBe('dev');
+  expect(abaDoItem(x, { eq: 'A', cf: { r: P } }, [], '2027-04-12')).toBe('dev');
+  expect(resumoAbas({ ...x, items: [{ eq: 'A', cf: { r: P } }] }, () => null, '2027-04-01').ret).toBe(1);
+});

@@ -236,10 +236,13 @@ test('2. Expedição: da reserva ao encerramento, conferência por linha, retorn
   expect((await exDb())[0].fase).toBe('CONFERINDO_RETORNO');
   await page.evaluate(() => { EXI[EX(cx).id] = true; render(); });
   await linhaMain(page, A).locator('.b-conf').click();
-  await linhaMain(page, K).locator('.b-conf').click();
+  // 2026-12-22: no retorno não há Cancelado; o acessório 0 "não vai voltar" (devolução parcial), o resto do kit e K confirmados
   await page.evaluate(tid => accDlg(tid), id(K));
-  await d(page).locator('.accl .li').first().locator('.b-canc').click();
-  await d(page).locator('button', { hasText: 'Faltante' }).click();
+  await d(page).locator('.accl .li').first().locator('.b-parc').click();
+  await d(page).locator('#pv').fill('0');
+  await d(page).locator('button', { hasText: 'Não vai voltar (faltou)' }).click();
+  await d(page).locator('button', { hasText: 'Salvar' }).click();
+  await page.evaluate(tid => { close_(); lnConfAll(tid); }, id(K));
   await sincronizado(page);
   await page.evaluate(() => exRetDlg());
   await d(page).locator('#rt').fill('MARIA DEVOLVE');
