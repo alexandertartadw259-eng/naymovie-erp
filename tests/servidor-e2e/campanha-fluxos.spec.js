@@ -198,6 +198,11 @@ test('2. Expedição: da reserva ao encerramento, conferência por linha, retorn
   const id = n => it.find(t => t.eq == n).id;
   await page.evaluate(id => { EXI[EX(cx).id] = true; render(); }, 0);
 
+  // tirar e diminuir item agora é só da Gestão/Diretoria (2026-12-23): a Gestão segue a conferência daqui
+  await sincronizado(page);
+  await entrar(page, 'gestao');
+  await expect.poll(() => page.evaluate(() => S.ex.some(x => x.job == 'TESTE CAMPANHA EXP'))).toBe(true);
+  await page.evaluate(() => { const x = S.ex.find(x => x.job == 'TESTE CAMPANHA EXP'); openEx(x.id); EXI[x.id] = true; render(); });
   // separação: B vai para a manutenção (cancelado com motivo), o resto confirmado
   await excluir(page, linhaMain(page, B), { motivo: 'Manutenção' });   // tirar é exclusão (2026-12-23)
   await sincronizado(page);
