@@ -30,13 +30,13 @@ export function createSupabaseAuth({ client, url, key, fetch = globalThis.fetch.
     return paraTela(p);
   }
 
-  async function admin(body) {
+  async function admin(body, fn = 'admin-users') {
     const { data } = await client.auth.getSession();
     const s = data && data.session;
     if (!s) throw new Error('Sua sessão expirou. Entre novamente.');
     let r;
     try {
-      r = await fetch(`${url}/functions/v1/admin-users`, {
+      r = await fetch(`${url}/functions/v1/${fn}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + s.access_token, apikey: key },
         body: JSON.stringify(body),
@@ -88,6 +88,8 @@ export function createSupabaseAuth({ client, url, key, fetch = globalThis.fetch.
       return admin(body);
     },
     async excluirUsuario(id) { return admin({ acao: 'excluir', id }); },
+    // agente de orçamentos: a IA reescreve a orientação (Edge Function analisar-orcamento); falha → o app usa o texto-modelo
+    async orientar(body) { return (await admin(body, 'analisar-orcamento')).texto; },
     aoSair(cb) { client.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT') cb(); }); },
   };
 }

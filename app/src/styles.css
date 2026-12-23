@@ -632,3 +632,21 @@ body:has(.avbar:not([hidden])) #toast{bottom:120px}
 /* G5: Sair afastado do Tema, com um traço separando */
 #top .ib.sair{margin-left:14px;position:relative}
 #top .ib.sair::before{content:"";position:absolute;left:-8px;top:25%;bottom:25%;width:1px;background:currentColor;opacity:.35}
+/* agente que confere orçamentos (2026-12-23) */
+.anc h3{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.anc h4{margin:14px 0 6px;font-size:14px}
+.ang{border:2px solid var(--ac)}
+.annum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:12px}
+.annum>div{background:var(--bg);border:1px solid var(--ln);border-radius:12px;padding:10px 12px}
+.annum span{display:block;font-size:12.5px;color:var(--mut)}
+.annum b{font-size:22px}.annum b.ok{color:var(--ok)}.annum b.bad{color:var(--bad)}.annum b.wr{color:var(--wr)}
+.ancol{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
+.anl{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--ln)}
+.anl:last-child{border-bottom:0}.anl .chip{flex:none}
+.antx{min-height:220px;line-height:1.5}
+.antxt{white-space:pre-line;line-height:1.55;margin-top:10px;padding:12px;border-radius:12px;background:var(--bg);border:1px solid var(--ln)}
+.anajl{display:flex;gap:10px;align-items:center;min-height:40px;color:var(--ink)}
+.anajl input{width:20px;height:20px;flex:none}
+.btn.p.ok{background:var(--ok);border-color:var(--ok);color:#fff}
+@media (max-width:820px){.ancol{grid-template-columns:1fr}.annum{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.chip.etp{background:var(--ac);color:#fff;font-weight:700}
