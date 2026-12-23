@@ -611,3 +611,7 @@ body:has(.avbar:not([hidden])) #toast{bottom:120px}
 .evn{display:none}
 .evl{display:flex;flex-direction:column;gap:6px;margin-top:10px}.evl .row{width:100%;text-align:left;min-height:52px;border:1px solid var(--ln);border-radius:12px;background:var(--sf);font:inherit;color:inherit;cursor:pointer}
 @media (max-width:820px){.cal.cm .ev{min-height:0;pointer-events:none}.cal.cm .cd{cursor:pointer;position:relative;min-height:56px}.cal.cm .evm{display:none}.cal.cm .evn{display:grid;place-items:center;position:absolute;right:4px;bottom:4px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--ac);color:var(--acf);font-size:12px;font-weight:700}}
+/* G3/E9/M1/O2: ações que apagam ou cancelam de verdade em vermelho; "Cancelar" de janela virou "Voltar" */
+.btn.bad,.btn.p.bad{background:#B42318;border-color:#B42318;color:#fff}.btn.bad:hover{background:#912018}
+.btn.tbad{color:var(--bad)}
+.btn.bad[disabled]{background:var(--ln);border-color:var(--ln);color:var(--mut)}

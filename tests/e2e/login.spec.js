@@ -24,7 +24,7 @@ test('administração: cria, edita, bloqueia e exclui usuário', async ({ page }
   await page.locator('#up').fill('inicial9');
   await page.locator('#dlg .btn.p').click();
   await expect(page.locator('#toast')).toContainText('já existe');
-  await page.locator('#dlg button', { hasText: 'Cancelar' }).click();
+  await page.locator('#dlg button', { hasText: 'Voltar' }).click();
 
   // Bloquear: some da tela de entrada.
   await page.locator('#v .row', { hasText: 'Fulano Teste' }).getByRole('button', { name: 'Editar' }).click();
@@ -105,7 +105,7 @@ test('troca obrigatória não fecha com Esc repetido; Enter duplo não entra dua
   await page.locator('#v .row', { hasText: 'Admin Teste' }).getByRole('button', { name: 'Editar' }).click();
   await expect(page.locator('#ua')).toBeDisabled();
   await expect(page.locator('#uo')).toHaveCount(0);
-  await page.locator('#dlg button', { hasText: 'Cancelar' }).click();
+  await page.locator('#dlg button', { hasText: 'Voltar' }).click();
   await page.getByRole('button', { name: 'Novo usuário' }).click();
   await page.locator('#un').fill('Esc Teste'); await page.locator('#uu').fill('esc.teste'); await page.locator('#up').fill('inicial9');
   await page.locator('#dlg .btn.p').click();

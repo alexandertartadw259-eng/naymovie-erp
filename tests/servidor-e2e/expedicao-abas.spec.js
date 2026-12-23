@@ -189,7 +189,7 @@ test('acrescentar sem estoque recusa e locação pega de parceiro', async ({ pag
   await expect(page.locator('#dlg')).toContainText('Sem estoque próprio de ');
   await expect(page.locator('#dlg')).toContainText('Recomendar parceiro');
   expect(await page.evaluate(() => EX(cx).items.length)).toBe(2);
-  await page.locator('#dlg button', { hasText: 'Cancelar' }).click();
+  await page.locator('#dlg button', { hasText: 'Voltar' }).click();
   await sincronizado(page);
   await entrar(page, 'locacao');
   await abrirRM(page, '9807');

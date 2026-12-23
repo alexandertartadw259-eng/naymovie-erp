@@ -391,7 +391,7 @@ test('2d. Expedição: cancelar a expedição apaga do banco e a reserva pode se
   await page.locator('#v button', { hasText: 'Confirmar todos os pendentes' }).click();
   await sincronizado(page);
   expect(await sql(page, `select count(*)::int n from exp_linhas`)).toEqual([{ n: 1 }]);
-  await page.locator('#v button', { hasText: /^Cancelar$/ }).click();
+  await page.locator('#v button', { hasText: 'Cancelar expedição' }).click();
   await d(page).locator('button', { hasText: 'Cancelar expedição' }).click();
   await sincronizado(page);
   expect(await recusas(page)).toEqual([]);
