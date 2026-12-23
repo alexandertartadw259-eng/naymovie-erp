@@ -70,7 +70,7 @@ test('cada status tem a sua cor, a mesma na lista e dentro da RM', async ({ page
     await expect(faixa).toBeVisible();
     const dentro = await cor(faixa);
     await page.evaluate(() => { EXT = 'a'; go('exp'); });
-    expect(await cor(page.locator('#exl .rg', { hasText: 'RM 99016' }).locator('.chip', { hasText: t }))).toBe(dentro);
+    expect(await cor(page.locator('#exl .rg', { hasText: 'RM 99016' }).locator('.chip:not(.fs)', { hasText: t }))).toBe(dentro);
     vistas.push(dentro);
   }
   expect(new Set(vistas).size).toBe(4);
