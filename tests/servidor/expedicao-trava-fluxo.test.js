@@ -5,13 +5,14 @@ import { newDb, mkUser } from '../sql/harness.js';
 import { criarPgCliente } from '../fixtures/pg-supabase.js';
 import { criarStore } from '../../app/src/store/index.js';
 
-let db, exp, n = 0;
+let db, exp, ges, n = 0;
 const abertos = [];
 const linha = async (sql, p) => (await db.query(sql, p)).rows[0];
 
 beforeAll(async () => {
   db = await newDb();
   exp = await mkUser(db, { setor: 'Expedição', login: 'expedicao' });
+  ges = await mkUser(db, { setor: 'Gestão', login: 'gestao' });
 }, 60000);
 afterEach(() => { while (abertos.length) abertos.pop().parar(); });
 
@@ -40,7 +41,7 @@ async function cenario(status, fase) {
 
 test('confirmar a saída junto com a leitura do QR (mesmo envio): aceito', async () => {
   const c = await cenario('RESERVADO', 'CONFERINDO_SAIDA');
-  const p = await entrar(exp);
+  const p = await entrar(ges);   // baixar a quantidade antes da saída é só Gestão/Diretoria (0017)
   const x = p.S.ex.find(e => e.id === 'EXP-TF' + n);
   const t = x.items[0];
   // na conferência de saída: QR lido (unidade), quantidade baixada, linha s; e logo a saída confirmada — tudo antes de enviar
