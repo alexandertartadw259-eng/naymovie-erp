@@ -431,10 +431,10 @@ const adicionarAntigo = (page, eq, q) => page.evaluate(([eq, q]) => {
 test('Adicionar item e QR na Conferência de saída entram NOVO na Separação, com a reserva', async ({ page }) => {
   const erros = await abrir(page);
   await rmEmSeparacao(page, '9830', ['Abas Spot A30', 'Abas Spot B30', 'Abas Spot C30', 'Abas Spot D30']);
-  await expect(page.locator('#v button', { hasText: 'Adicionar item' })).toHaveCount(1);   // antes da conferência: monta a lista
+  await expect(page.locator('#v button', { hasText: /^Adicionar item$/ })).toHaveCount(1);   // antes da conferência: monta a lista
   await page.locator('#v button', { hasText: 'Confirmar todos os pendentes' }).first().click();
   await expect.poll(() => fase(page)).toBe('CONFERINDO_SAIDA');
-  await expect(page.locator('#v button', { hasText: /^Adicionar item$/ })).toHaveCount(0);   // depois: só o "+ Acrescentar item"
+  await expect(page.locator('#v button', { hasText: /^Adicionar item$/ })).toHaveCount(0);   // depois: só o "+ Adicionar item"
   await adicionarAntigo(page, 'Abas Spot C30', 2);
   // separação por QR de um modelo que não está na RM
   await page.evaluate(() => qrSeparar(null, 'Abas Spot D30', 1, null));

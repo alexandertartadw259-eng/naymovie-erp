@@ -83,7 +83,7 @@ test('cancelar ou Esc não deixa resto; reimportar e desistir volta ao pedido an
   await expect.poll(() => page.evaluate(() => PI)).toBe(null);
   await bt(page, 'Importar pedido').click(); await page.fill('#pd_txt', 'bom dia'); await bt(page, 'Ler pedido').click();
   await expect(dl(page).getByRole('alert')).toContainText('Não encontrei itens');
-  await ler(page, cab(`1 - ${SKY}`)); await bt(page, 'Importar outro').click(); await bt(page, 'Cancelar').click();
+  await ler(page, cab(`1 - ${SKY}`)); await bt(page, 'Importar outro').click(); await bt(page, 'Cancelar importação').click();
   await expect(linha(page)).toContainText(SKY);
   // pedido aberto aqui: Orçamentos avisa antes de descartar
   await go(page, 'orc'); await expect(page.locator('h1')).not.toContainText('Importar pedido'); await bt(page, 'Importar pedido').click();
