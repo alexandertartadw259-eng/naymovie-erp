@@ -526,7 +526,7 @@ function addPhoto(id,k,inp){const x=EX(cx),t=x.items.find(i=>i.id==id);addPh(inp
 function retItem(x,t){if(t.er=='Cancelado')return;const u=t.unit?rawUnit(t.unit):null;
   if(t.er!='OK')openBO({eq:t.eq,unit:t.unit,rm:x.rm,qty:t.qty,desc:t.er+(t.or_o?' · '+t.or_o:'')});
   else if(u){u.st='quar';u.ts=Date.now();uev(u,'Retornou da RM '+x.rm+' · aguardando conferência')}}
-/* ocorrências (BO) */
+/* ocorrências (B.O.) */
 function openBO(o){const id='BO-'+Date.now().toString(36)+Math.random().toString(36).slice(2,4),b={id,eq:o.eq,unit:o.unit||'',rm:o.rm||'',qty:o.qty||1,desc:o.desc||'',st:'Aberto',ts:Date.now(),by:me(),dev:false,hist:[{ts:Date.now(),st:'Aberto',by:me()}]};
   S.bo.unshift(b);S.mt.unshift({id:Date.now()+Math.floor(Math.random()*999),eq:o.eq,qty:o.qty||1,obs:o.desc||'',st:'Entrada',ent:td(),rm:o.rm||'',bo:id,unit:o.unit||''});
   const u=o.unit?rawUnit(o.unit):null;if(u){u.st='bo';uev(u,'Ocorrência aberta: '+(o.desc||''))}
@@ -535,7 +535,7 @@ function boNew(i,uid){dlg(`<h2>Nova ocorrência</h2><label>Equipamento</label><s
 function boSel(){const n=EQ[+$('#bq').value].n;$('#bu').innerHTML=isMode(n)&&units(n).length?`<label>Unidade</label><select id="bun">${units(n).map(x=>`<option value="${x.id}" ${x.id==cur.bu?'selected':''}>${esc(x.sn)||'Série pendente'}</option>`).join('')}</select>`:''}
 function boGo(){const n=EQ[+$('#bq').value].n,d=$('#bdsc').value.trim();if(!d){say('Descreva o que aconteceu');return}const id=openBO({eq:n,unit:$('#bun')?$('#bun').value:'',rm:$('#br').value.trim(),desc:d});save();boDlg(id);say('Ocorrência aberta')}
 function boView(){const L=S.bo.filter(b=>(b.st!='Fechado')==(EXT=='a'));
-  return `<div class="hd"><div><h1>Ocorrências</h1><div class="sub">BO digital: só fecha quando o equipamento volta completo</div></div><button class="btn p" onclick="boNew(0)">Nova ocorrência</button></div>
+  return `<div class="hd"><div><h1>Ocorrências</h1><div class="sub">B.O. digital: só fecha quando o equipamento volta completo</div></div><button class="btn p" onclick="boNew(0)">Nova ocorrência</button></div>
   <div class="tabs"><button class="${EXT=='a'?'on':''}" onclick="EXT='a';render()">Abertas</button><button class="${EXT=='e'?'on':''}" onclick="EXT='e';render()">Fechadas</button></div>
   <div class="card">${L.map(b=>`<div class="row c" onclick="boDlg(${jsv(b.id)})">${thumb(b.eq)}<div class="m"><b>${nm(b.eq)}</b><span>${esc(b.desc)||'—'}${b.rm?' · RM '+esc(b.rm):''} · ${dAgo(b.ts)} d</span></div><span class="chip ${b.st=='Fechado'?'ok':b.st=='Aberto'?'bad':'wr'}">${b.st}</span></div>`).join('')||'<div class="empty">Nenhuma ocorrência.</div>'}</div>`}
 function boDlg(id){const b=S.bo.find(x=>x.id==id);if(!b)return;const i=BS.indexOf(b.st),nx=BS[i+1],ph=P.filter(p=>p.ex==b.id&&p.kind=='bo'),u=b.unit?rawUnit(b.unit):null;
@@ -548,7 +548,7 @@ function boDlg(id){const b=S.bo.find(x=>x.id==id);if(!b)return;const i=BS.indexO
 function boDev(id,v){S.bo.find(x=>x.id==id).dev=v;save()}
 function boSet(id,st){const b=S.bo.find(x=>x.id==id),m=S.mt.find(x=>x.bo==id);
   if(st=='Conferido'&&!b.dev){say('Marque: peças devolvidas e conferidas');return}
-  if(st=='Fechado'&&!isG()){say('Só o gestor pode fechar a ocorrência');return}
+  if(st=='Fechado'&&!isG()){say('Só a Gestão pode fechar a ocorrência');return}
   b.st=st;b.hist.unshift({ts:Date.now(),st,by:me()});
   if(m){if(st=='Em manutenção')m.st='Em reparo';else if(st=='Reparado'||st=='Conferido'||st=='Fechado')m.st='Concluído'}
   if(st=='Fechado'){const u=b.unit?rawUnit(b.unit):null;if(u){u.st='ok';uev(u,'Ocorrência fechada · liberada')}postSys('Locação','Liberado: '+b.eq+' (ocorrência fechada)')}
@@ -578,7 +578,7 @@ function poDet(id){const p=S.po.find(x=>x.id==id);if(!p)return;const n=PN[p.st],
   <label>Histórico</label><div class="tl">${p.hist.map(h=>`<div>${hm(h.ts)} · ${h.st}${h.mot?' ('+esc(h.mot)+')':''} · ${esc(h.by)}</div>`).join('')}</div>
   <div class="act"><button class="btn" onclick="close_()">Fechar</button>${p.st=='Aguardando aprovação'&&isA()?`<button class="btn" onclick="poAct(${jsv(p.id)},'Recusado')">Recusar</button>`:''}${n&&canPo(p)?`<button class="btn p" onclick="poAct(${jsv(p.id)},${jsv(n[0])})">Avançar para ${n[0]}</button>`:''}</div>${n&&!canPo(p)?`<div class="sub" style="text-align:right;margin-top:6px">Esta etapa é de ${WHO[p.st]||'outro setor'}.</div>`:''}`)}
 function poAct(id,st){const p=S.po.find(x=>x.id==id),n=PN[p.st];
-  if(st=='Recusado'){if(!isA()){say('Só a diretoria recusa');return}}else if(!n||n[0]!=st||!canPo(p)){say('Você não pode avançar esta etapa');return}
+  if(st=='Recusado'){if(!isA()){say('Só a Gestão recusa');return}}else if(!n||n[0]!=st||!canPo(p)){say('Você não pode avançar esta etapa');return}
   const m=$('#pm')?$('#pm').value:'',v=$('#pv')?$('#pv').value.trim():'';if(v)p.val=v;p.mot=m;p.st=st;p.hist.unshift({ts:Date.now(),st,by:me(),mot:m});
   ev(p.eq,'Compra '+p.piece+': '+st);postSys('Compras',p.piece+' ×'+p.qty+' · '+st+(m?' ('+m+')':''));save();close_();render();say(st)}
 /* relatório */
@@ -749,7 +749,7 @@ V.po=function(){const A=['Recebido','Recusado'],L=S.po.filter(p=>(POT=='a'?!A.in
   <div class="tabs"><button class="${POT=='a'?'on':''}" onclick="POT='a';render()">Abertos</button><button class="${POT=='p'?'on':''}" onclick="POT='p';render()">Para aprovar (${S.po.filter(p=>p.st=='Aguardando aprovação').length})</button><button class="${POT=='c'?'on':''}" onclick="POT='c';render()">Concluídos</button></div>
   ${sbox('po','Buscar peça, equipamento ou etapa',"render();sfocus('po')")}<div class="card">${L.map(p=>{const u=urg(p.eq,p.hist[0].ts);return `<div class="row c" onclick="poDet(${jsv(p.id)})"><div class="m"><b>${esc(p.piece)} ×${p.qty}</b><span>${nm(p.eq)} · ${dAgo(p.hist[0].ts)} d nesta etapa${p.mot?' · '+esc(p.mot):''}${p.val?' · R$ '+esc(p.val):''}</span></div>${p.urg=='Alta'?'<span class="chip bad">Alta</span>':''}${!A.includes(p.st)?`<span class="chip ${u.lvl}">${LV[u.lvl]}</span>`:''}<span class="chip ${p.st=='Recebido'?'ok':p.st=='Recusado'?'bad':''}">${p.st}</span>${POT=='p'&&isA()?`<button class="btn s p" onclick="event.stopPropagation();poAct(${jsv(p.id)},'Aprovado')">Aprovar</button><button class="btn s" onclick="event.stopPropagation();poAct(${jsv(p.id)},'Recusado')">Recusar</button>`:''}</div>`}).join('')||'<div class="empty">Nada por aqui.</div>'}</div>`};
 boView=function(){const L=S.bo.filter(b=>(b.st!='Fechado')==(EXT=='a')&&(!SQ.bo||smart(SQ.bo,b.eq+' '+b.desc+' '+(b.rm||''))));
-  return `<div class="hd"><div><h1>Ocorrências</h1><div class="sub">BO digital: só fecha quando o equipamento volta completo</div></div><button class="btn p" onclick="boNew(0)">Nova ocorrência</button></div>
+  return `<div class="hd"><div><h1>Ocorrências</h1><div class="sub">B.O. digital: só fecha quando o equipamento volta completo</div></div><button class="btn p" onclick="boNew(0)">Nova ocorrência</button></div>
   <div class="tabs"><button class="${EXT=='a'?'on':''}" onclick="EXT='a';render()">Abertas</button><button class="${EXT=='e'?'on':''}" onclick="EXT='e';render()">Fechadas</button></div>
   ${sbox('bo','Buscar equipamento, RM ou descrição',"render();sfocus('bo')")}<div class="card">${L.map(b=>`<div class="row c" onclick="boDlg(${jsv(b.id)})">${thumb(b.eq)}<div class="m"><b>${nm(b.eq)}</b><span>${esc(b.desc)||'—'}${b.rm?' · RM '+esc(b.rm):''} · ${dAgo(b.ts)} d</span></div><span class="chip ${b.st=='Fechado'?'ok':b.st=='Aberto'?'bad':'wr'}">${b.st}</span></div>`).join('')||'<div class="empty">Nenhuma ocorrência.</div>'}</div>`};
 V.indv=function(){const L=S.ind.map((m,i)=>({m,i})).filter(x=>!SQ.ind||smart(SQ.ind,x.m.eq+' '+(x.m.motivo||'')+' '+(x.m.local||'')));
@@ -1188,7 +1188,7 @@ const HELP=[
 {id:'unidades',t:'Rastreio por unidade e QR code',k:'unidade unidades serial numero serie qr etiqueta imprimir escanear rastreio quantidade',a:'Em Equipamentos, toque no item → "Rastreio: por unidade" → "Criar as unidades". Cada unidade ganha número de série e QR próprio. Use "QR" para imprimir a etiqueta e o ícone de QR (topo) para escanear. Itens baratos podem ficar "por quantidade".',go:'eq'},
 {id:'semaforo',t:'Semáforo e quarentena',k:'semaforo verde amarelo vermelho quarentena bloqueada liberada conferencia unidade',a:'<b>Verde</b>: liberada. <b>Amarelo</b>: avaria leve conhecida (exige foto e atenção). <b>Vermelho</b>: bloqueada por ocorrência, manutenção ou conferência pendente. Ao voltar da rua, a unidade entra em quarentena até alguém confirmar a conferência.'},
 {id:'manut',t:'Manutenção: entrada, edição e conclusão',k:'manutencao entrada editar entregou recebeu liberou ocorrido servico realizado concluir fila pedir peca',a:'<ol><li>Manutenção → Registrar entrada (equipamento, quem entregou, quem recebeu, ocorrido).</li><li>Editar: status, datas de cada etapa, quem liberou e a manutenção realizada.</li><li>Para concluir é obrigatório informar a manutenção realizada e quem liberou.</li><li>"Pedir peça" abre um pedido em Compras.</li></ol>',go:'mt'},
-{id:'bo',t:'Ocorrências (BO digital)',k:'ocorrencia ocorrencias bo boletim avaria dano fechar ciclo reparado conferido',a:'A ocorrência segue: Aberto → Em manutenção → Reparado → Conferido → Fechado. Só fecha depois de marcar "peças devolvidas e conferidas", e só o gestor fecha. Enquanto aberta, o equipamento fica bloqueado.',go:'bo'},
+{id:'bo',t:'Ocorrências (B.O. digital)',k:'ocorrencia ocorrencias bo boletim avaria dano fechar ciclo reparado conferido',a:'A ocorrência segue: Aberto → Em manutenção → Reparado → Conferido → Fechado. Só fecha depois de marcar "peças devolvidas e conferidas", e só a Gestão fecha. Enquanto aberta, o equipamento fica bloqueado.',go:'bo'},
 {id:'indisp',t:'Equipamentos indisponíveis',k:'indisponivel indisponiveis perda guardado retirado liberar',a:'A aba Indisponíveis lista equipamentos fora da locação (perda, guardados). Eles saem da contagem de disponibilidade até você tocar em Liberar.',go:'ind'},
 {id:'compras',t:'Compras: pedidos, urgência e prazos',k:'compras pedido comprar peca urgencia prazo aprovacao cartao etapa angelica diretoria',a:'<ol><li>Compras → Novo pedido (equipamento, peça, quantidade, urgência).</li><li>O pedido passa por: Solicitado → Em análise → Aguardando aprovação → Aprovado → Cartão liberado → Comprado → Recebido.</li><li>Urgência: Baixa, Normal, Alta, Urgente ou Crítica. Quanto maior, menor o prazo por etapa.</li></ol>Quem aprova é a Diretoria; Compras avança as demais etapas.',go:'po'},
 {id:'alertaCompra',t:'Alerta de atraso de compra piscando',k:'alerta atraso compra piscando pulsando visualizado atrasado vermelho parar',a:'Quando um pedido passa do prazo, o aviso fica pulsando em vermelho. Toque nele e marque como <b>Visualizado</b> para parar. Fica registrado como mensagem para Expedição e Manutenção.',go:'po'},
@@ -1289,7 +1289,7 @@ const _ofe9=orcFromEx;orcFromEx=function(){_ofe9();const o=O(),x=EX(cx);if(!o||!
   if(L.length){o.obs=L.join('\n');save();render()}};
 HELP.push({id:'itinerario',t:'Itinerário e acompanhamento da entrega',k:'itinerario entrega trecho acompanhamento saiu deposito chegou local entregue coletado motorista veiculo placa endereco contato horario rota',a:'Dentro de uma expedição, o cartão <b>Itinerário e acompanhamento</b> mostra 5 trechos: Saiu do depósito → Chegou ao local → Equipamento entregue → Coletado no local → Chegou ao depósito. Toque em "Marcar agora" a cada passo: fica registrado quem marcou e a hora. Em "Dados da entrega" preencha local, endereço, contato, acesso, veículo, placa, motorista e horários. Ao usar "Gerar RM", esses dados vão para as observações do documento.',go:'exp'});
 
-/* ===== v10: fluxo da RM (reserva → expedição → retorno), status, retorno parcial, BO lembrete, falta conhecida, identificação de unidade ===== */
+/* ===== v10: fluxo da RM (reserva → expedição → retorno), status, retorno parcial, B.O. lembrete, falta conhecida, identificação de unidade ===== */
 const canExp=()=>!!U&&(U.f=='Expedição'||U.f=='Gestão'||!!U.admin);
 function exNeed(){if(canExp())return true;say('Só o setor Expedição (ou a Gestão) pode iniciar ou avançar uma expedição');return false}
 function xlog(x,t){x.log=x.log||[];x.log.push({ts:Date.now(),by:me(),t:t+(U&&U.f!='Expedição'?' · autorizado pela Gestão':'')})}
@@ -1409,8 +1409,8 @@ const _lnRow10=lnRow;lnRow=function(x,t,idx,k,ed){const L=getL(t,idx,k),done=k==
 function fkDlg(ei,nome){const e=EQ[ei];if(!e)return;const L=fkFor(e.n,nome);if(!L.length){close_();return}
   dlg(`<h2>Falta conhecida</h2><div class="sub">${nm(e.n)} · ${esc(L[0].name)}</div>${L.map(f=>`<div class="row"><div class="m"><b>Faltam ${f.q}</b><span>RM ${esc(f.rm)} · anotado por ${esc(f.by)} · ${hm(f.ts)}</span></div><button class="btn s" onclick="fkOk(${jsv(f.id)})">Encontrei</button></div>`).join('')}<div class="sub">A lista completa está em Manutenção → Procurar.</div><div class="act"><button class="btn" onclick="close_()">Fechar</button></div>`)}
 function fkOk(id){proAchei(id)}
-/* BO lembrete: resolução, patrimônio, PDF */
-const _boSet10=boSet;boSet=function(id,st){const b=S.bo.find(x=>x.id==id);if(b&&b.rem){if(st=='Fechado'&&!isG()){say('Só o gestor pode fechar a ocorrência');return}b.st=st;b.hist.unshift({ts:Date.now(),st,by:me()});if(st=='Fechado'){S.fk.filter(f=>f.open&&!f.lk&&!f.po&&f.eq==b.eq&&f.rm==b.rm).forEach(f=>{f.open=false;f.ok=Date.now()});postSys('Locação','Ocorrência fechada: '+b.eq)}ev(b.eq,'Ocorrência '+st);save();boDlg(id);return}_boSet10(id,st)};
+/* B.O. lembrete: resolução, patrimônio, PDF */
+const _boSet10=boSet;boSet=function(id,st){const b=S.bo.find(x=>x.id==id);if(b&&b.rem){if(st=='Fechado'&&!isG()){say('Só a Gestão pode fechar a ocorrência');return}b.st=st;b.hist.unshift({ts:Date.now(),st,by:me()});if(st=='Fechado'){S.fk.filter(f=>f.open&&!f.lk&&!f.po&&f.eq==b.eq&&f.rm==b.rm).forEach(f=>{f.open=false;f.ok=Date.now()});postSys('Locação','Ocorrência fechada: '+b.eq)}ev(b.eq,'Ocorrência '+st);save();boDlg(id);return}_boSet10(id,st)};
 const _boDlg10=boDlg;boDlg=function(id){_boDlg10(id);const b=S.bo.find(x=>x.id==id),a=document.querySelector('#dlg .act');if(!b||!a)return;const r=b.res||{};
   a.insertAdjacentHTML('beforebegin',`<label>Resolução</label><div class="steps">${[['rest','Restaurado'],['mant','Passou por manutenção'],['rec','Recuperado']].map(z=>`<label class="chip n" style="cursor:pointer;margin:0"><input type="checkbox" style="width:auto;vertical-align:middle" ${r[z[0]]?'checked':''} onchange="boRes(${jsv(b.id)},${jsv(z[0])},this.checked)"> ${z[1]}</label>`).join('')}</div>
   <label>Patrimônio ou nº de série ${b.unit||b.pat?'':'<span class="chip wr">a identificar</span>'}</label><input value="${esc(b.pat||'')}" placeholder="${b.unit?'Unidade já vinculada':'Informe quando souber'}" onchange="boPat(${jsv(b.id)},this.value)">
@@ -1425,7 +1425,7 @@ async function boPdf(id){const b=S.bo.find(x=>x.id==id);let dl=null;try{dl=DL}ca
     const w=(t,f,s)=>{String(t).split('\n').forEach(l=>{pg.drawText(l.replace(/[^\x20-\xFF]/g,'?').slice(0,95),{x:50,y,size:s,font:f,color:rgb(0,0,0)});y-=s+8})};
     w('Naymovie - Boletim de ocorrência',B,16);y-=6;w(boTxt(b),F,11);y-=8;w('Histórico',B,12);b.hist.slice().reverse().forEach(h=>w(hm(h.ts)+' - '+h.st+' - '+h.by,F,10));
     const bytes=await doc.save();await dl.save({filename:b.id+'.pdf',data:bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength)});say('PDF gerado')}catch(e){if(e&&e.code=='declined')return;say('Falha ao gerar o PDF')}}
-/* ---- unidades a identificar (BO, manutenção, indisponíveis) ---- */
+/* ---- unidades a identificar (B.O., manutenção, indisponíveis) ---- */
 function idList(kind){if(kind=='bo')return S.bo.filter(b=>b.st!='Fechado'&&!b.unit&&!b.pat).map(b=>({k:b.id,eq:b.eq,txt:b.desc||'',q:b.qty}));
   if(kind=='mt')return S.mt.filter(m=>m.st!='Concluído'&&!m.unit&&!m.pat&&!m.bo).map(m=>({k:m.id,eq:m.eq,txt:m.obs||'',q:m.qty}));
   return S.ind.map((m,i)=>({k:i,eq:m.eq,txt:m.motivo||'',q:m.q||1,u:m.unit||m.pat})).filter(r=>!r.u)}
@@ -1715,7 +1715,7 @@ const _send5=send;send=function(ch,s){const i=$('#cm'+s);SEND5=i&&i.value.trim()
 const _start5=start;start=async function(){await _start5();if(!CHAT5||!U)return;try{M=await CHAT5.carregar();NTS=Date.now();ml()}catch(e){say('Não foi possível carregar o chat. Verifique a internet.')}};
 const _logout5=logout;logout=async function(){if(CHAT5){CHAT5.parar();M=[]}return _logout5()};
 
-/* ===== etapa 6: fotos no Supabase (expedição, BO, faltas, arquivamentos e checklists vão pelo store) =====
+/* ===== etapa 6: fotos no Supabase (expedição, B.O., faltas, arquivamentos e checklists vão pelo store) =====
    As telas já sabiam usar uma coleção de fotos na nuvem (PDB.add, PDB.where('ex','==',id).get(), PDB.doc(id).delete())
    e receber a lista P de fora; no modo Supabase, PDB é o módulo de fotos. */
 const FOTOS6=st.fotos;let BK6=null;
@@ -1812,9 +1812,9 @@ const _renderV=render;render=function(){_renderV();if(PRES)presOnline()};
 addEventListener('pagehide',()=>{if(PRES)PRES.sair()});
 const _dlgV=dlg;dlg=function(h){_dlgV(h);if(PRES)presMostrar()};
 $('#dlg').addEventListener('close',()=>{if(PRES)presMostrar()});
-/* ===== triagem de BO: o BO espera a Gestão; frentes com setor responsável; liberar; fechar só com tudo concluído =====
+/* ===== triagem de B.O.: o B.O. espera a Gestão; frentes com setor responsável; liberar; fechar só com tudo concluído =====
    Substitui a cadeia antiga Aberto → Em manutenção → Reparado → Conferido → Fechado (BS/boSet/boRes) e a entrada
-   automática na manutenção. Mudanças numa frente não tocam o BO (setores diferentes trabalham ao mesmo tempo). */
+   automática na manutenção. Mudanças numa frente não tocam o B.O. (setores diferentes trabalham ao mesmo tempo). */
 let BOT='t',FRS='',PES=[];
 async function pesLoad(){try{PES=await AU.pessoas()}catch(e){PES=[]}}
 const pesNome=id=>{const p=PES.find(x=>x.id==id);return p?p.nome:'pessoa do setor'};
@@ -1823,14 +1823,14 @@ const frCor=s=>s=='Concluída'?'ok':s=='Cancelada'?'n':s=='Em andamento'?'wr':'b
 const brl=v=>'R$ '+Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 function frDe(k,id){if(!id)return null;for(const b of S.bo)for(const f of b.fr||[])if(f[k]==id)return {b,f};return null}
 function boLog(b,t){b.hist=b.hist||[];b.hist.unshift({ts:Date.now(),st:t,by:me()})}
-function boSoltar(b){const u=b.unit?rawUnit(b.unit):null;if(u&&u.st=='bo'){u.st='ok';u.ts=Date.now();uev(u,'Liberado para locação (BO '+b.id+')')}}
+function boSoltar(b){const u=b.unit?rawUnit(b.unit):null;if(u&&u.st=='bo'){u.st='ok';u.ts=Date.now();uev(u,'Liberado para locação (B.O. '+b.id+')')}}
 
 openBO=function(o){const id='BO-'+Date.now().toString(36)+Math.random().toString(36).slice(2,4),
   b={id,eq:o.eq,unit:o.unit||'',rm:o.rm||'',qty:o.qty||1,desc:o.desc||'',st:'Aberto',ts:Date.now(),by:me(),dev:false,hist:[{ts:Date.now(),st:'Aberto',by:me()}]};
   S.bo.unshift(b);const u=o.unit?rawUnit(o.unit):null;if(u){u.st='bo';uev(u,'Ocorrência aberta: '+(o.desc||''))}
   ev(o.eq,'Ocorrência aberta'+(o.rm?' (RM '+o.rm+')':''));
-  postSys('Gestão','Novo BO para triagem: '+o.eq+(o.desc?' · '+o.desc:'')+(o.rm?' · RM '+o.rm:''));postSys('Locação','Equipamento bloqueado: '+o.eq);return id};
-const _remBOT=remBO;remBO=function(o){const id=_remBOT(o);postSys('Gestão','Novo BO para triagem: '+(o.desc||o.eq)+(o.rm?' · RM '+o.rm:''));return id};
+  postSys('Gestão','Novo B.O. para triagem: '+o.eq+(o.desc?' · '+o.desc:'')+(o.rm?' · RM '+o.rm:''));postSys('Locação','Equipamento bloqueado: '+o.eq);return id};
+const _remBOT=remBO;remBO=function(o){const id=_remBOT(o);postSys('Gestão','Novo B.O. para triagem: '+(o.desc||o.eq)+(o.rm?' · RM '+o.rm:''));return id};
 boSet=function(id,st){if(st=='Fechado')boFechar(id)};
 mtApply=function(m,st){if(m.st==st)return;m.st=st;m.hist=m.hist||[];m.hist.unshift({ts:Date.now(),st,by:me()});if(st=='Em reparo'&&!m.d_rep)m.d_rep=td();if(st=='Concluído')m.d_fim=td();
   ev(m.eq,'Manutenção: '+st);if(st=='Concluído'){const x=frDe('mt',m._id);if(x)postSys('Gestão','Frente concluída: Manutenção · '+m.eq+' · '+x.b.id)}};
@@ -1841,7 +1841,7 @@ mtCanc=function(id){const m=S.mt.find(x=>x.id==id);if(!m)return;const x=frDe('mt
   dlg(`<h2>Cancelar manutenção</h2><div class="sub">${esc(m.eq)} volta a ficar disponível. Use quando o registro foi lançado por engano.</div><div class="act"><button class="btn" onclick="close_()">Voltar</button><button class="btn p bad" onclick="mtCancGo(${jsv(id)})">Cancelar manutenção</button></div>`)};
 
 boView=function(){const K={t:'Em triagem',a:'Em andamento',e:'Fechado'},L=S.bo.filter(b=>(faseBO(b,S)==K[BOT]||BOT=='a'&&faseBO(b,S)=='Pronto para fechar')&&(!SQ.bo||smart(SQ.bo,b.eq+' '+b.desc+' '+(b.rm||'')+' '+b.id)));
-  return `<div class="hd"><div><h1>Ocorrências</h1><div class="sub">O BO espera a Gestão decidir; cada frente tem um setor responsável e o BO só fecha com todas concluídas</div></div><button class="btn p" onclick="boNew(0)">Nova ocorrência</button></div>
+  return `<div class="hd"><div><h1>Ocorrências</h1><div class="sub">O B.O. espera a Gestão decidir; cada frente tem um setor responsável e o B.O. só fecha com todas concluídas</div></div><button class="btn p" onclick="boNew(0)">Nova ocorrência</button></div>
   <div class="tabs">${[['t','Em triagem'],['a','Em andamento'],['e','Fechadas']].map(([c,t])=>`<button class="${BOT==c?'on':''}" onclick="BOT=${jsv(c)};render()">${t}</button>`).join('')}</div>
   ${sbox('bo','Buscar equipamento, RM, código ou descrição',"render();sfocus('bo')")}<div class="card">${L.map(b=>{const n=(b.fr||[]).filter(f=>ativa(f,S)).length,fa=faseBO(b,S);
     return `<div class="row c" onclick="boDlg(${jsv(b.id)})">${thumb(b.eq)}<div class="m"><b>${nm(b.eq)}</b><span>${esc(b.desc)||'—'}${b.rm?' · RM '+esc(b.rm):''} · ${dAgo(b.ts)} d${n?` · ${n} frente${n>1?'s':''} em aberto`:''}${b.lib&&b.st!='Fechado'?' · equipamento liberado':''}</span></div><span class="chip ${fa=='Fechado'||fa=='Pronto para fechar'?'ok':fa=='Em triagem'?'bad':'wr'}">${fa}</span></div>`}).join('')||'<div class="empty">Nenhuma ocorrência.</div>'}</div>`};
@@ -1874,17 +1874,17 @@ boDlg=function(id){const b=S.bo.find(x=>x.id==id);if(!b)return;const g=isG(),ab=
   <label>Patrimônio ou nº de série ${b.unit||b.pat?'':'<span class="chip wr">a identificar</span>'}</label><input value="${esc(b.pat||'')}" placeholder="${b.unit?'Unidade já vinculada':'Informe quando souber'}" onchange="boPat(${jsv(b.id)},this.value)">
   <label>Histórico</label><div class="tl">${boHist(b).map(h=>`<div>${hm(h.ts)} · ${esc(h.t||'')} · ${esc(h.by||'')}</div>`).join('')}</div>
   <div class="steps" style="margin-top:8px"><button class="btn s" onclick="boPdf(${jsv(b.id)})">Gerar PDF da ocorrência</button><button class="btn s" onclick="boCopy(${jsv(b.id)})">Copiar resumo</button></div>
-  <div class="act"><button class="btn" onclick="close_()">Fechar janela</button>${g&&ab&&!b.lib&&!b.rem?`<button class="btn" onclick="boLiberar(${jsv(b.id)})">Liberar equipamento</button>`:''}${g&&ab?`<button class="btn p" onclick="boFechar(${jsv(b.id)})">Fechar BO</button>`:''}</div>`)};
+  <div class="act"><button class="btn" onclick="close_()">Fechar janela</button>${g&&ab&&!b.lib&&!b.rem?`<button class="btn" onclick="boLiberar(${jsv(b.id)})">Liberar equipamento</button>`:''}${g&&ab?`<button class="btn p" onclick="boFechar(${jsv(b.id)})">Fechar B.O.</button>`:''}</div>`)};
 function boParecer(id,v){const b=S.bo.find(x=>x.id==id);if(!b||!isG())return;const t=v.trim();if(t==(b.parecer||''))return;b.parecer=t;boLog(b,'Parecer da Gestão atualizado');save();say('Parecer salvo')}
 function boLiberar(id){const b=S.bo.find(x=>x.id==id);if(!b||!isG()||b.st=='Fechado'||b.lib)return;b.lib=Date.now();b.libBy=me();boSoltar(b);boLog(b,'Equipamento liberado para locação');
-  ev(b.eq,'Liberado para locação com o BO '+b.id+' aberto');postSys('Locação','Liberado: '+b.eq+' (BO '+b.id+' ainda aberto)');save();boDlg(id);render();say('Equipamento liberado')}
+  ev(b.eq,'Liberado para locação com o B.O. '+b.id+' aberto');postSys('Locação','Liberado: '+b.eq+' (B.O. '+b.id+' ainda aberto)');save();boDlg(id);render();say('Equipamento liberado')}
 function boFechar(id){const b=S.bo.find(x=>x.id==id);if(!b)return;if(!isG()){say('Só a Gestão fecha o BO');return}if(b.st=='Fechado')return;
   const r=podeFechar(b,S);if(!r.ok){say(r.texto);return}
-  if(r.motivo){const mo=$('#boMot');if(!mo){dlg(`<h2>Fechar BO</h2><div class="sub">${nm(b.eq)} · ${esc(b.id)}. Nenhuma frente foi concluída: diga por que o BO pode ser fechado.</div><label>Motivo</label><textarea id="boMot" placeholder="Ex.: o item apareceu no estoque"></textarea><div class="act"><button class="btn" onclick="boDlg(${jsv(b.id)})">Voltar</button><button class="btn p" onclick="boFechar(${jsv(b.id)})">Fechar BO</button></div>`);return}
+  if(r.motivo){const mo=$('#boMot');if(!mo){dlg(`<h2>Fechar B.O.</h2><div class="sub">${nm(b.eq)} · ${esc(b.id)}. Nenhuma frente foi concluída: diga por que o B.O. pode ser fechado.</div><label>Motivo</label><textarea id="boMot" placeholder="Ex.: o item apareceu no estoque"></textarea><div class="act"><button class="btn" onclick="boDlg(${jsv(b.id)})">Voltar</button><button class="btn p" onclick="boFechar(${jsv(b.id)})">Fechar B.O.</button></div>`);return}
     const t=mo.value.trim();if(!t){say('Informe o motivo');return}b.motivo=t}
   b.st='Fechado';b.fechado=Date.now();if(!b.lib){b.lib=Date.now();b.libBy=me()}boSoltar(b);boLog(b,'Fechado'+(b.motivo?': '+b.motivo:''));
   if(b.rem)S.fk.filter(f=>f.open&&!f.lk&&!f.po&&f.eq==b.eq&&f.rm==b.rm).forEach(f=>{f.open=false;f.ok=Date.now()});
-  ev(b.eq,'Ocorrência fechada');postSys('Locação','Liberado: '+b.eq+' (BO fechado)');save();close_();render();say('BO fechado')}
+  ev(b.eq,'Ocorrência fechada');postSys('Locação','Liberado: '+b.eq+' (B.O. fechado)');save();close_();render();say('BO fechado')}
 
 async function frNova(id){const b=S.bo.find(x=>x.id==id);if(!b||!isG())return;if(!PES.length)await pesLoad();
   dlg(`<h2>Nova frente</h2><div class="sub">${nm(b.eq)} · ${esc(b.id)}</div>
@@ -1902,9 +1902,9 @@ function frCriar(id){const b=S.bo.find(x=>x.id==id);if(!b||!isG()||b.st=='Fechad
   const f={_id:crypto.randomUUID(),tipo:t,setor:s,st:'Aberta',ts:Date.now(),hist:[{ts:Date.now(),by:me(),t:'Frente criada'+(o?': '+o:'')}]};if(ti)f.titulo=ti;if(p)f.pessoa=p;
   if(t=='Cobrar do cliente'){const v=parseFloat(($('#frV').value||'').replace(/\./g,'').replace(',','.'));if(!isNaN(v))f.valor=v}
   if(t=='Manutenção'){const m={id:Date.now()+Math.floor(Math.random()*999),_id:crypto.randomUUID(),eq:b.eq,qty:b.qty||1,obs:b.desc||'',st:'Entrada',ent:td(),rm:b.rm||'',bo:b.id,by_in:me(),rec:'',hist:[{ts:Date.now(),st:'Entrada',by:me()}]};
-    if(b.unit)m.unit=b.unit;S.mt.unshift(m);f.mt=m._id;ev(b.eq,'Entrada em manutenção pelo BO '+b.id)}
+    if(b.unit)m.unit=b.unit;S.mt.unshift(m);f.mt=m._id;ev(b.eq,'Entrada em manutenção pelo B.O. '+b.id)}
   if(t=='Compras'){const q={id:'PO-'+Date.now().toString(36),_id:crypto.randomUUID(),eq:b.eq,piece:pc,qty:Math.max(1,+$('#frQ').value||1),urg:$('#frU').value,desc:'BO '+b.id+(o?' · '+o:''),st:'Solicitado',mot:'',val:'',by:me(),hist:[{ts:Date.now(),st:'Solicitado',by:me()}]};
-    S.po.unshift(q);f.po=q._id;ev(b.eq,'Compra '+pc+': Solicitado (BO '+b.id+')')}
+    S.po.unshift(q);f.po=q._id;ev(b.eq,'Compra '+pc+': Solicitado (B.O. '+b.id+')')}
   b.fr=b.fr||[];b.fr.push(f);boLog(b,'Frente criada: '+t+' · '+s);
   postSys(s,'Nova frente: '+t+(ti?' ('+ti+')':'')+' · '+b.eq+' · '+b.id+(o?' · '+o:''));save();boDlg(b.id);render();say('Frente criada')}
 const frPode=f=>isG()||(U&&U.f==f.setor);
@@ -1917,7 +1917,7 @@ function frDlg(id,fid){const b=S.bo.find(x=>x.id==id),f=b&&(b.fr||[]).find(x=>x.
   ${meu?'<label>Anotação</label><textarea id="frN" placeholder="O que foi feito, o que falta"></textarea>':''}
   <label>Anexos (foto ou PDF)</label>${meu?`<input type="file" accept="image/*,application/pdf" onchange="frAnexo(this,${jsv(b.id)},${jsv(f._id)})">`:''}<div class="ph">${ph.map(x=>/^data:application\/pdf|\.pdf(\?|$)/.test(x.d)?`<button type="button" class="btn s" data-u="${esc(x.d)}" onclick="abrirAnexo(this.dataset.u)">PDF${x.by?' · '+esc(x.by):''}</button>`:`<img src="${esc(urlSegura(x.d))}" alt="" onclick="window.open(this.src)">`).join('')||'<div class="sub">Nenhum anexo.</div>'}</div>
   <label>Histórico da frente</label><div class="tl">${(f.hist||[]).map(h=>`<div>${hm(h.ts)} · ${esc(h.t||h.st||'')} · ${esc(h.by||'')}</div>`).join('')}</div>
-  <div class="act"><button class="btn" onclick="boDlg(${jsv(b.id)})">Voltar ao BO</button>${meu?`<button class="btn" onclick="frNota(${jsv(b.id)},${jsv(f._id)})">Anotar</button>`:''}${meu&&!lig&&s!='Cancelada'?['Em andamento','Concluída'].filter(x=>x!=s).map(x=>`<button class="btn p" onclick="frSit(${jsv(b.id)},${jsv(f._id)},${jsv(x)})">${x}</button>`).join(''):''}${g&&b.st!='Fechado'&&s!='Cancelada'?`<button class="btn" onclick="frSit(${jsv(b.id)},${jsv(f._id)},'Cancelada')">Cancelar frente</button>`:''}</div>`);
+  <div class="act"><button class="btn" onclick="boDlg(${jsv(b.id)})">Voltar ao B.O.</button>${meu?`<button class="btn" onclick="frNota(${jsv(b.id)},${jsv(f._id)})">Anotar</button>`:''}${meu&&!lig&&s!='Cancelada'?['Em andamento','Concluída'].filter(x=>x!=s).map(x=>`<button class="btn p" onclick="frSit(${jsv(b.id)},${jsv(f._id)},${jsv(x)})">${x}</button>`).join(''):''}${g&&b.st!='Fechado'&&s!='Cancelada'?`<button class="btn" onclick="frSit(${jsv(b.id)},${jsv(f._id)},'Cancelada')">Cancelar frente</button>`:''}</div>`);
   if($('#frRP')){if(PES.length)frPesR(f.pessoa||'');else pesLoad().then(()=>frPesR(f.pessoa||''))}}
 function frPesR(sel){const e=$('#frRP');if(!e)return;const s=$('#frRS').value;e.innerHTML='<option value="">— qualquer pessoa do setor —</option>'+PES.filter(p=>p.setor==s).map(p=>`<option value="${p.id}" ${p.id==sel?'selected':''}>${esc(p.nome)}</option>`).join('')}
 function frRedist(id,fid){const b=S.bo.find(x=>x.id==id),f=b&&(b.fr||[]).find(x=>x._id==fid);if(!f||!isG()||b.st=='Fechado')return;const s=$('#frRS').value,p=$('#frRP').value;
@@ -1943,7 +1943,7 @@ async function frAnexo(inp,id,fid){const a=inp.files[0];if(!a)return;
   P.unshift(o);say('Arquivo salvo');frDlg(id,fid)}
 
 V.fr=function(){const g=isG(),L=[];S.bo.filter(b=>b.st!='Fechado').forEach(b=>(b.fr||[]).forEach(f=>{if(ativa(f,S)&&(g?(!FRS||f.setor==FRS):f.setor==U.f))L.push({b,f})}));
-  return `<div class="hd"><div><h1>Minhas frentes</h1><div class="sub">${g?'Frentes de BO em aberto, de todos os setores':'Frentes de BO com o setor '+esc(U.f)}</div></div></div>
+  return `<div class="hd"><div><h1>Minhas frentes</h1><div class="sub">${g?'Frentes de B.O. em aberto, de todos os setores':'Frentes de B.O. com o setor '+esc(U.f)}</div></div></div>
   ${g?`<div class="f"><select aria-label="Filtrar por setor" onchange="FRS=this.value;render()"><option value="">Todos os setores</option>${FUN.map(s=>`<option ${FRS==s?'selected':''}>${s}</option>`).join('')}</select></div>`:''}
   ${['Aberta','Pedido recusado','Em andamento'].map(s=>{const G=L.filter(x=>frSt(x.f)==s);return G.length?`<div class="card"><h3>${s} (${G.length})</h3>${G.map(({b,f})=>`<div class="row c frl" onclick="frDlg(${jsv(b.id)},${jsv(f._id)})">${thumb(b.eq)}<div class="m"><b>${esc(f.tipo)}${f.titulo?' · '+esc(f.titulo):''} · ${nm(b.eq)}</b><span>${esc(b.id)}${b.rm?' · RM '+esc(b.rm):''} · ${esc(f.setor)}${f.pessoa?' · '+esc(pesNome(f.pessoa)):''} · ${dAgo(f.ts||b.ts)} d</span></div><span class="chip ${frCor(s)}">${s}</span></div>`).join('')}</div>`:''}).join('')||'<div class="card"><div class="empty">Nenhuma frente em aberto.</div></div>'}`};
 IC.fr='<path d="M9 5h11M9 12h11M9 19h11"/><path d="M4 5l1 1 2-2M4 12l1 1 2-2M4 19l1 1 2-2"/>';
@@ -1951,7 +1951,7 @@ NAV.splice(NAV.findIndex(n=>n[0]=='mt')+1,0,['fr','Minhas frentes','fr']);NG.fr=
 const _allowT=allow;allow=id=>id=='fr'?!!U:_allowT(id);
 const _startT=start;start=async function(){await _startT();pesLoad()};
 {const h=HELP.find(x=>x.id=='bo');if(h){h.k+=' triagem frente frentes parecer liberar garantia fornecedor cobranca cobrar reposicao minhas';
-  h.a='Todo BO novo fica <b>Em triagem</b>: não vai sozinho para a Manutenção e o equipamento fica bloqueado. A Gestão abre o BO, vê a análise da RM (itinerário, quem liberou, quem recebeu, conferências e fotos), escreve o parecer e cria <b>frentes</b>: Manutenção, Compras, Reposição de peças, Análise com fornecedor, Garantia, Cobrar do cliente ou Outra, cada uma com um setor responsável. Cada setor vê as suas em <b>Minhas frentes</b>. Frentes de Manutenção e Compras concluem sozinhas quando o conserto termina ou o pedido chega. A Gestão pode <b>liberar o equipamento</b> antes, e só fecha o BO quando todas as frentes terminam.'}}
+  h.a='Todo B.O. novo fica <b>Em triagem</b>: não vai sozinho para a Manutenção e o equipamento fica bloqueado. A Gestão abre o B.O., vê a análise da RM (itinerário, quem liberou, quem recebeu, conferências e fotos), escreve o parecer e cria <b>frentes</b>: Manutenção, Compras, Reposição de peças, Análise com fornecedor, Garantia, Cobrar do cliente ou Outra, cada uma com um setor responsável. Cada setor vê as suas em <b>Minhas frentes</b>. Frentes de Manutenção e Compras concluem sozinhas quando o conserto termina ou o pedido chega. A Gestão pode <b>liberar o equipamento</b> antes, e só fecha o B.O. quando todas as frentes terminam.'}}
 /* cancelar pelo formulário (status CANCELADO) também pede o motivo */
 const _resSaveMot=resSave;resSave=function(){if(RN&&RN.s=='CANCELADO'&&!RN.mot){resMotDlg();return}return _resSaveMot()};
 let RNM=null;
@@ -2002,7 +2002,7 @@ addEventListener('hashchange',lerHashQR);
 let QRA=null;
 const qrGestao=()=>!!U&&(U.f=='Gestão'||!!U.admin);
 const QRI={ok:'✓',wr:'!',bad:'✕'},QRF={ok:'Pode sair',wr:'Atenção',bad:'Não pode sair'};
-const QRK={bo:'Ocorrência (BO)',mt:'Manutenção',conf:'Conferência',ind:'Indisponível',avaria:'Avaria',outraRM:'Outra RM',periodo:'Período',nestaRM:'Pertence a esta RM'};
+const QRK={bo:'Ocorrência (B.O.)',mt:'Manutenção',conf:'Conferência',ind:'Indisponível',avaria:'Avaria',outraRM:'Outra RM',periodo:'Período',nestaRM:'Pertence a esta RM'};
 const qrRmOk=x=>!!(x&&view=='exd'&&['SEPARACAO','CONFERINDO_SAIDA'].includes(x.phase)&&canExp());
 const qrSn=u=>u.sn||'série pendente';
 function qrVer(a,x,q){return a.tipo=='u'?vereditoUnidade(a.u.id,x):vereditoModelo(a.eq,x,q)}
@@ -2068,17 +2068,17 @@ function qrPedir(){const a=QRA,x=EX(cx);if(!a||!qrRmOk(x))return;const v=qrVer(a
   const mot=v.checks.filter(c=>c.ok=='bad').map(c=>c.txt).join('; ');
   const peca=a.tipo=='u'?a.eq+' '+qrSn(a.u)+' · código '+a.u.id:qrQ()+'× '+a.eq+' · código #qr/e/'+qrEqId(EQ.findIndex(e=>e.n==a.eq));
   postSys('Gestão','Pedido de liberação · RM '+x.rm+' · '+peca+' · '+mot);xlog(x,'Pedido de liberação à Gestão: '+peca+' · '+mot);save();say('Pedido enviado à Gestão')}
-// conferência manual (✓ ou em lote) de uma peça rastreada: o vermelho do estado da peça (BO, manutenção, quarentena, outra RM) também trava
+// conferência manual (✓ ou em lote) de uma peça rastreada: o vermelho do estado da peça (B.O., manutenção, quarentena, outra RM) também trava
 const QRTRAVA=['bo','mt','conf','ind','outraRM'];
 const QRFORCA='Liberação forçada por ';
-// o vermelho de agora da peça, com os ids de cada BO bloqueante, manutenção aberta e registro de indisponível (id e _id, os dois estáveis)
+// o vermelho de agora da peça, com os ids de cada B.O. bloqueante, manutenção aberta e registro de indisponível (id e _id, os dois estáveis)
 const qrIds=r=>[r.id,r._id].filter(v=>v!=null&&v!=='').map(String);
 function qrAgora(x,uid){const f=findU(uid),b=outraRMcom(uid,x);
   return {bo:(S.bo||[]).filter(o=>o.unit==uid&&o.st!='Fechado'&&!o.lib&&!o.rem).map(qrIds),mt:(S.mt||[]).filter(m=>m.unit==uid&&m.st!='Concluído').map(qrIds),
     ind:(S.ind||[]).filter(m=>m.unit==uid).map(qrIds),conf:!!(f&&f.u.st=='quar'),outraRM:b?String(b.rm):null}}
 // o que o forçar libera: gravado na linha conferida (o.lib), com a unidade que a Gestão viu
 function qrLib(x,uid){const a=qrAgora(x,uid);return {uid,bo:a.bo.flat(),mt:a.mt.flat(),ind:a.ind.flat(),conf:a.conf,outraRM:a.outraRM}}
-// um forçar cobre a checagem só se já via exatamente esse vermelho (todo BO / manutenção / indisponível de agora estava na lista dele)
+// um forçar cobre a checagem só se já via exatamente esse vermelho (todo B.O. / manutenção / indisponível de agora estava na lista dele)
 function qrCobre(c,lib,a){if(!lib)return false;const tem=(L,ids)=>ids.some(i=>(L||[]).map(String).includes(i));
   if(c.k=='bo'||c.k=='mt'||c.k=='ind')return a[c.k].every(ids=>tem(lib[c.k],ids));
   if(c.k=='conf')return !!lib.conf;
@@ -2121,13 +2121,13 @@ ajuda('novaReserva','travado trava lock livre pre-reserva reservado estoque recu
 ajuda('exp','retorno parcial cancelar expedicao bloqueada bloqueio gestao libera','A expedição segue: <b>Conferência de separação</b> → <b>Conferência de saída</b> → <b>Alugado</b> → <b>Conferência de retorno</b> → <b>Devolvido</b>. Em cada conferência decida cada linha (Confirmado, Alterar quantidade, Cancelado ou Observações) e use o botão de confirmar a fase. O que a separação cancelou ou mudou de quantidade já chega pronto na saída, e as observações de cada fase continuam aparecendo até o retorno. Tudo fica no Histórico da RM. Se você desfizer um cancelamento, os avisos que ele gerou são apagados.<br><b>Retorno parcial:</b> se só parte volta, use <b>Registrar retorno</b> (quem trouxe e quem recebeu) e depois <b>Encerrar RM</b> quando acabar. <b>Cancelar:</b> o botão Cancelar da expedição pede o motivo, apaga a expedição e libera os equipamentos; a reserva pode ser expedida de novo. <b>Peça bloqueada:</b> a RM não avança de fase enquanto houver peça bloqueada que não foi cancelada nem liberada pela Gestão.');
 ajuda('conf','acessorios popup decididos confirmar todos bloqueada pendente','Cada equipamento e acessório tem 4 botões: <b>Confirmado</b> (verde), <b>Alterar quantidade</b> (amarelo), <b>Cancelado</b> (vermelho, nome riscado) e <b>Observações</b> (laranja). Os itens ficam agrupados por categoria; use "Confirmar categoria" ou "Confirmar todos os pendentes" para agilizar. Os acessórios de cada item abrem num pop-up ("N de M decididos"), com o botão <b>Confirmar todos</b>. Uma peça bloqueada (vermelha) não é confirmada em lote: fica pendente e só a Gestão libera. A fase só avança quando nenhuma linha estiver pendente.');
 ajuda('unidades','unidade modelo etiqueta link camera celular forcar forçar qr motivo veredito separar confirmo pedir liberacao ficha cartoes matriz antigas','<b>Criar:</b> em Equipamentos, toque no item → "Rastreio: por unidade" → "Criar as unidades". Cada unidade ganha número de série e QR próprio. Itens baratos podem ficar "por quantidade".<br><b>Etiquetas:</b> na unidade, o botão <b>QR</b> imprime a etiqueta da peça. Para itens "por quantidade", o botão <b>QR do modelo</b> (no equipamento) imprime uma etiqueta coletiva. A etiqueta traz um link: qualquer câmera de celular abre o sistema. As etiquetas antigas continuam valendo.<br><b>Na separação:</b> abra a RM em separação e toque em <b>Escanear QR</b>. O sistema mostra o resultado: <b>verde</b> (Separar), <b>amarelo</b> (atenção: toque em "Confirmo, separar") ou <b>vermelho</b> (bloqueada). Ao separar, a linha já fica confirmada e os acessórios abrem um a um. Para modelo, informe a quantidade. Vermelho: a Gestão escreve o motivo e toca em <b>Forçar com motivo</b>; os outros setores tocam em <b>Pedir liberação à Gestão</b>. Etiqueta que o sistema não conhece avisa "Etiqueta não reconhecida".<br><b>Fora da separação:</b> escanear abre a <b>ficha</b> da peça: a situação agora e um cartão por assunto (reservas, orçamentos, manutenções, ocorrências, itinerários, indicadores). Cada setor vê só os assuntos liberados pela Administração (quadro "Ficha do QR").',  'Rastreio por unidade e etiquetas QR');
-ajuda('semaforo','foto obrigatoria saida retorno bloqueada separacao gestao libera motivo amarelo vermelho indisponivel atencao','<b>Verde</b>: liberada. <b>Amarelo</b>: avaria leve conhecida; no veredito do QR também ocorrência (BO) já liberada pela Gestão, volta da manutenção há 7 dias ou menos e, dentro da RM, modelo fora da lista da RM (entra como item extra). O amarelo pede atenção: na separação você confirma com "Confirmo, separar" e a linha fica anotada "separada com atenção". <b>Vermelho</b>: bloqueada por ocorrência aberta, manutenção, conferência pendente, unidade marcada como <b>Indisponível</b> ou por já estar em outra RM; no veredito da RM também quando não há quantidade livre no período. Ao voltar da rua, a unidade entra em quarentena até alguém confirmar a conferência. Na separação a peça vermelha não sai: só a Gestão libera, e precisa escrever o motivo. Todo item rastreado por unidade precisa de pelo menos 1 foto para confirmar a saída e o retorno.');
+ajuda('semaforo','foto obrigatoria saida retorno bloqueada separacao gestao libera motivo amarelo vermelho indisponivel atencao','<b>Verde</b>: liberada. <b>Amarelo</b>: avaria leve conhecida; no veredito do QR também ocorrência (B.O.) já liberada pela Gestão, volta da manutenção há 7 dias ou menos e, dentro da RM, modelo fora da lista da RM (entra como item extra). O amarelo pede atenção: na separação você confirma com "Confirmo, separar" e a linha fica anotada "separada com atenção". <b>Vermelho</b>: bloqueada por ocorrência aberta, manutenção, conferência pendente, unidade marcada como <b>Indisponível</b> ou por já estar em outra RM; no veredito da RM também quando não há quantidade livre no período. Ao voltar da rua, a unidade entra em quarentena até alguém confirmar a conferência. Na separação a peça vermelha não sai: só a Gestão libera, e precisa escrever o motivo. Todo item rastreado por unidade precisa de pelo menos 1 foto para confirmar a saída e o retorno.');
 ajuda('chat','menu topo icone aba','Cada setor só vê as conversas em que participa. Escolha o setor de destino e escreva. "Avisos" traz os alertas automáticos do sistema. O administrador vê tudo na aba "Tudo". A aba Chat do menu é só da Gestão; os outros setores abrem o chat pelo <b>ícone de balão no topo</b>. Cada expedição também tem um chat próprio.');
 ajuda('admin','qr ficha matriz setores quadro','Na Administração você cria usuários e senhas iniciais, escolhe as abas liberadas, bloqueia ou exclui acessos, faz backup e arquivamento de RMs encerradas, edita os dados da empresa e vincula kits da planilha. No quadro <b>Ficha do QR</b> (no fim da tela) você marca quais assuntos cada setor vê ao escanear uma peça. Gestão e administradores veem tudo; "Situação agora" aparece sempre.');
 ajuda('sync','salvando falha tentando de novo carregando conflito alguem alterou permissao dado invalido recusado','O canto da tela mostra o estado: <b>Carregando dados…</b>, <b>Salvando…</b>, <b>Sincronizado</b> (tudo na nuvem, igual em todos os aparelhos) ou <b>Falha ao salvar — tentando de novo</b> (sem internet; o sistema tenta sozinho). "Só neste aparelho" aparece quando se usa sem a nuvem. Avisos de recusa: "Você não tem permissão para alterar isto." (seu setor não faz isso), "Alguém alterou isto ao mesmo tempo. Os dados foram atualizados — confira." (veja de novo e repita), "Não foi possível salvar: dado inválido" (as informações foram recarregadas) e, em reservas, o aviso de que outra pessoa reservou antes.');
 ajuda('perm','qr','O administrador define as abas de cada pessoa em Administração → Editar usuário. O Painel, o Relatório e a Administração têm acesso restrito. Se a aba aparece mas você não consegue alterar ou apagar algo, veja "Não consigo alterar ou apagar algo".');
-nova('permSetor','Não consigo alterar ou apagar algo','permissao permissoes apagar excluir alterar editar nao consigo setor gestao estoque orcamento bo fechado pedido compra foto locacao somente leitura criar equipamento renomear','Algumas ações dependem do setor. Gestão e administradores podem tudo.<ul><li><b>Equipamentos:</b> só Gestão e Estoque criam, renomeiam ou apagam; ao renomear, o nome muda em todo o sistema. Os outros setores atualizam foto, ficha técnica e rastreio.</li><li><b>Orçamento:</b> só a Gestão ou quem o criou apaga.</li><li><b>Ocorrência (BO):</b> depois de fechada, só a Gestão altera. Só a Gestão apaga BOs e pedidos de compra.</li><li><b>Fotos:</b> só a Gestão ou quem tirou a foto troca ou apaga.</li><li><b>Conferência da RM:</b> só Expedição e Gestão conferem e avançam as fases; Locação abre a RM só para consultar, sem os botões de conferência.</li><li><b>Peça bloqueada:</b> só a Gestão libera.</li></ul>Se aparecer "Você não tem permissão para alterar isto.", peça a quem tem acesso.');
-nova('frentes','Minhas frentes','frente frentes minhas bo setor trabalho manutencao compras concluir automatica','Cada Ocorrência (BO) pode gerar <b>frentes</b> de trabalho para os setores. Em <b>Minhas frentes</b> você vê as do seu setor. As frentes de Manutenção e de Compras concluem sozinhas quando o conserto termina ou o pedido chega. A Gestão acompanha tudo no BO.','fr');
+nova('permSetor','Não consigo alterar ou apagar algo','permissao permissoes apagar excluir alterar editar nao consigo setor gestao estoque orcamento bo fechado pedido compra foto locacao somente leitura criar equipamento renomear','Algumas ações dependem do setor. Gestão e administradores podem tudo.<ul><li><b>Equipamentos:</b> só Gestão e Estoque criam, renomeiam ou apagam; ao renomear, o nome muda em todo o sistema. Os outros setores atualizam foto, ficha técnica e rastreio.</li><li><b>Orçamento:</b> só a Gestão ou quem o criou apaga.</li><li><b>Ocorrência (B.O.):</b> depois de fechada, só a Gestão altera. Só a Gestão apaga BOs e pedidos de compra.</li><li><b>Fotos:</b> só a Gestão ou quem tirou a foto troca ou apaga.</li><li><b>Conferência da RM:</b> só Expedição e Gestão conferem e avançam as fases; Locação abre a RM só para consultar, sem os botões de conferência.</li><li><b>Peça bloqueada:</b> só a Gestão libera.</li></ul>Se aparecer "Você não tem permissão para alterar isto.", peça a quem tem acesso.');
+nova('frentes','Minhas frentes','frente frentes minhas bo setor trabalho manutencao compras concluir automatica','Cada Ocorrência (B.O.) pode gerar <b>frentes</b> de trabalho para os setores. Em <b>Minhas frentes</b> você vê as do seu setor. As frentes de Manutenção e de Compras concluem sozinhas quando o conserto termina ou o pedido chega. A Gestão acompanha tudo no BO.','fr');
 nova('presenca','Quem está online e quem olha o mesmo item','online presenca outra pessoa mesmo equipamento reserva ver quem esta','Para Locação, Comercial, Gestão e administradores, o topo da tela mostra <b>Online:</b> com quem está com o sistema aberto. Na reserva, se outra pessoa está olhando o mesmo equipamento, aparece <b>👀 nome também (N un)</b> abaixo do item: combine antes de salvar, para não reservarem a mesma peça.');
 HCTX.fr='frentes'}
 

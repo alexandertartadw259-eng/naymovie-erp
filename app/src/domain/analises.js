@@ -52,9 +52,9 @@ function conferencia(x, [k, fase, titulo], kitOf) {
 
 function ocorrencias(rm, bos) {
   const B = (bos || []).filter(b => String(b.rm || '') === rm);
-  if (!B.length) return ['OCORRÊNCIAS (BO): nenhuma'];
+  if (!B.length) return ['OCORRÊNCIAS (B.O.): nenhuma'];
   const ab = B.filter(b => b.st !== 'Fechado').length;
-  return ['OCORRÊNCIAS (BO): ' + B.length + ' (' + ab + ' aberta' + (ab === 1 ? '' : 's') + ')']
+  return ['OCORRÊNCIAS (B.O.): ' + B.length + ' (' + ab + ' aberta' + (ab === 1 ? '' : 's') + ')']
     .concat(limitar(B.map(b => b.eq + (b.desc ? ': ' + b.desc : '') + ' · ' + b.st)));
 }
 

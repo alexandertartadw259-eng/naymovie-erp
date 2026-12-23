@@ -35,7 +35,7 @@ test('resume cada conferência com situação, contagem, exceções e quem fez',
     '  - Cancelado: Tripé (Faltante)',
     'CONFERÊNCIA DE SAÍDA: em andamento · 3 de 4 linhas analisadas · por Ana, Bia · 05/12 14:30',
     'CONFERÊNCIA DE RETORNO: não iniciada',
-    'OCORRÊNCIAS (BO): nenhuma',
+    'OCORRÊNCIAS (B.O.): nenhuma',
   ]);
 });
 
@@ -53,7 +53,7 @@ test('fase pulada aparece como não realizada; BOs da RM listados', () => {
     'CONFERÊNCIA DE SAÍDA: não realizada',
     'CONFERÊNCIA DE RETORNO: concluída · 1 de 1 linhas analisadas · por Ana · 05/12 14:30',
     '  - Cancelado: Luz (Manutenção)',
-    'OCORRÊNCIAS (BO): 2 (1 aberta)',
+    'OCORRÊNCIAS (B.O.): 2 (1 aberta)',
     '  - Luz: lâmpada queimada · Aberto',
     '  - Cabo · Fechado',
   ]);

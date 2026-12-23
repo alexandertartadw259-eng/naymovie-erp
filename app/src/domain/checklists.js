@@ -6,7 +6,7 @@ export const CHECKLISTS = {
     "Confirmar retiradas do dia",
     "Confirmar devoluções do dia",
     "Atualizar status das reservas",
-    "Registrar BO se houver",
+    "Registrar B.O. se houver",
     "Fazer backup se for sexta"
   ],
   Semanal: [

@@ -83,7 +83,7 @@ test('PDF da RM traz o resumo das análises depois das observações', async ({ 
   expect(depois.some(l => l.startsWith('CONFERÊNCIA DE SEPARAÇÃO: concluída · 1 de 1 linhas analisadas · por Ana'))).toBe(true);
   expect(depois).toContain('  - Cancelado: SKYPANEL S60-C (Faltante)');
   expect(depois).toContain('CONFERÊNCIA DE RETORNO: não iniciada');
-  expect(depois).toContain('OCORRÊNCIAS (BO): 1 (1 aberta)');
+  expect(depois).toContain('OCORRÊNCIAS (B.O.): 1 (1 aberta)');
   expect(depois).toContain('  - SKYPANEL S60-C: lente riscada · Aberto');
   expect(errors).toEqual([]);
 });
