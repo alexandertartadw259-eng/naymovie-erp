@@ -3,7 +3,7 @@ import { openAs } from './helpers.js';
 
 // As cinco fases da RM aparecem iguais na lista da Expedição e dentro da RM:
 // concluída = verde, atual = pulsando na cor do status, vermelha só com problema, próxima = cinza. Pedido de 2026-12-17.
-const FASES = ['Conferência de separação', 'Conferência de saída', 'Alugado', 'Conferência de retorno', 'Encerrado'];
+const FASES = ['Conferência de separação', 'Conferência de saída', 'Alugado', 'Conferência de retorno', 'Devolvido'];
 const PHS = ['SEPARACAO', 'CONFERINDO_SAIDA', 'EM_CAMPO', 'CONFERINDO_RETORNO', 'ENCERRADA'];
 
 async function abrir(page) {
@@ -64,7 +64,7 @@ test('cada status tem a sua cor, a mesma na lista e dentro da RM', async ({ page
   const errors = await abrir(page);
   const cor = l => l.evaluate(e => getComputedStyle(e).color + ' ' + getComputedStyle(e).backgroundColor);
   const vistas = [];
-  for (const [ph, t] of [['SEPARACAO', 'Em separação'], ['CONFERINDO_SAIDA', 'Conferindo saída'], ['EM_CAMPO', 'Na rua (alocado)'], ['CONFERINDO_RETORNO', 'Retorno iniciado']]) {
+  for (const [ph, t] of [['SEPARACAO', 'Em separação'], ['CONFERINDO_SAIDA', 'Conferindo saída'], ['EM_CAMPO', 'Alugado'], ['CONFERINDO_RETORNO', 'Retorno iniciado']]) {
     await page.evaluate(ph => { const x = S.ex.find(x => x.rm == '99016'); x.phase = ph; openEx(x.id); }, ph);
     const faixa = page.locator('#v .rmb', { hasText: t });
     await expect(faixa).toBeVisible();

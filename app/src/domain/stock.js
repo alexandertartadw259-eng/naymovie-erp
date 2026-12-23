@@ -147,7 +147,7 @@ export function where(n) {
 // "Hoje" estruturado: uma linha por situação (reservado/na rua, manutenção, indisponível, estoque, próxima pré-reserva).
 export function hojeLista(n) {
   const u = use(n, td(), td()), L = [];
-  u.hard.forEach(r => L.push({ k: r.s == 'EXPEDIÇÃO' ? 'Na rua' : 'Reservado', q: r.q, job: r.job || '', rm: r.rm || '', ate: r.d || r.c }));
+  u.hard.forEach(r => L.push({ k: r.s == 'EXPEDIÇÃO' ? 'Alugado' : 'Reservado', q: r.q, job: r.job || '', rm: r.rm || '', ate: r.d || r.c }));
   if (u.man) L.push({ k: 'Em manutenção', q: u.man });
   if (u.ind > u.proc) L.push({ k: 'Indisponível', q: u.ind - u.proc });
   if (u.proc) L.push({ k: 'Em busca', q: u.proc });

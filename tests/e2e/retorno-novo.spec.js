@@ -143,7 +143,7 @@ test('antes do prazo: devolução parcial com o cliente, registro por item e Fin
   const tid = await page.evaluate(() => EX(cx).items[0].id);
   // nada registrado: Finalizar bloqueado
   await btn(page, 'Finalizar retorno').click();
-  await expect(toast(page)).toContainText('Faltam 1 item(ns) para conferir');
+  await expect(toast(page)).toContainText('Falta 1 item para conferir');
   expect(await fase(page)).toBe('CONFERINDO_RETORNO');
 
   // voltou 1 de 2; o outro ainda está com o cliente
@@ -232,7 +232,7 @@ test('na data: sem registro por item; Finalizar só com tudo conferido', async (
   await confirmarKit(page);
   await expect(page.locator('#v button', { hasText: 'Registrar devolução deste item' })).toHaveCount(0);
   await btn(page, 'Finalizar retorno').click();
-  await expect(toast(page)).toContainText('Faltam 1 item(ns) para conferir');
+  await expect(toast(page)).toContainText('Falta 1 item para conferir');
   await principal(page).locator('.b-conf').click();
   // conferido na data: o item já aparece em Devolvido
   expect(await page.evaluate(() => abaDe(EX(cx), EX(cx).items[0]))).toBe('dev');

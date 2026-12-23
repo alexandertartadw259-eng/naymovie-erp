@@ -37,7 +37,7 @@ test('RM ida e volta com falta de acessório', async ({ page }) => {
   await page.locator('#pn').fill('Motorista Teste');
   await page.locator('#pd').fill('RG 123');
   await page.locator('#dlg button', { hasText: 'Confirmar' }).click();
-  await expect(page.locator('.rmb')).toContainText('Na rua');
+  await expect(page.locator('.rmb')).toContainText('Alugado');
 
   await btn(page, 'Iniciar retorno').click();
   await page.locator('#pn').fill('Produtor Teste');
@@ -63,7 +63,7 @@ test('RM ida e volta com falta de acessório', async ({ page }) => {
 
   await btn(page, 'Finalizar retorno').click();
   await page.locator('#dlg button', { hasText: 'Encerrar' }).click();
-  await expect(page.locator('.rmb')).toContainText('Devolvida com pendências');
+  await expect(page.locator('.rmb')).toContainText('Devolvido com pendências');
 
   await go(page, 'bo');
   await expect(page.locator('#v .row:visible', { hasText: 'Acessório faltando' }).first()).toBeVisible();
@@ -108,7 +108,7 @@ test('alerta de compra atrasada pulsa até ser visualizado', async ({ page }) =>
     S.po.unshift({ id: 'PO-e2e', eq: 'SKYPANEL S60-C', piece: 'Fonte', qty: 1, urg: 'Normal', desc: '', st: 'Solicitado', mot: '', val: '', by: 'x', hist: [{ ts, st: 'Solicitado', by: 'x' }] });
     go('av');
   });
-  await expect(page.locator('#poBan')).toContainText('atraso(s) de compra sem visualização');
+  await expect(page.locator('#poBan')).toContainText('de compra sem visualização');
   // o menu Compras também pulsa
   await expect(page.locator('#nav button[onclick=\'go("po")\']')).toHaveClass(/\bpulse\b/);
   await page.locator('#poBan').click();

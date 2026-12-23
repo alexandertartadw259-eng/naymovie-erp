@@ -166,7 +166,7 @@ const abrirRM = (page, rm) => page.evaluate(rm => { openEx(S.ex.find(e => e.rm =
 test('acrescentar com estoque entra NOVO e soma na reserva', async ({ page }) => {
   const erros = await abrir(page);
   await rmEmSeparacao(page, '9806', ['Abas Spot A6', 'Abas Spot B6', 'Abas Spot C6']);
-  await page.locator('#v button', { hasText: '+ Acrescentar item' }).click();
+  await page.locator('#v button', { hasText: '+ Adicionar item' }).click();
   await acrPreencher(page, 'Abas Spot B6', 2);
   await page.locator('#dlg button', { hasText: 'Acrescentar' }).click();
   await expect(page.locator('#dlg')).toBeHidden();
@@ -189,7 +189,7 @@ test('acrescentar sem estoque recusa e locação pega de parceiro', async ({ pag
   await expect(page.locator('#dlg')).toContainText('Sem estoque próprio de ');
   await expect(page.locator('#dlg')).toContainText('Recomendar parceiro');
   expect(await page.evaluate(() => EX(cx).items.length)).toBe(2);
-  await page.locator('#dlg button', { hasText: 'Cancelar' }).click();
+  await page.locator('#dlg button', { hasText: 'Voltar' }).click();
   await sincronizado(page);
   await entrar(page, 'locacao');
   await abrirRM(page, '9807');
@@ -326,7 +326,7 @@ test('depois da saída, expedição não vê Editar e Cancelar', async ({ page }
   await rmSaiu(page, '9820', ['Abas Spot A20', 'Abas Spot B20']);
   await expect(page.locator('#v button[onclick="exEdit()"]')).toHaveCount(0);
   await expect(page.locator('#v button[onclick="exCanc()"]')).toHaveCount(0);
-  await expect(page.locator('#v button', { hasText: '+ Acrescentar item' })).toHaveCount(0);
+  await expect(page.locator('#v button', { hasText: '+ Adicionar item' })).toHaveCount(0);
   await expect(page.locator('#v button', { hasText: 'Retirar' })).toHaveCount(0);
   await expect(page.locator('#v button[onclick="advance()"]')).toBeVisible();   // o retorno continua
   await entrar(page, 'gestao');

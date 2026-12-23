@@ -4,7 +4,7 @@
 const FASES = ['SEPARACAO', 'CONFERINDO_SAIDA', 'EM_CAMPO', 'CONFERINDO_RETORNO', 'ENCERRADA'];
 const NOME_FASE = {
   SEPARACAO: 'Conferência de separação', CONFERINDO_SAIDA: 'Conferência de saída', EM_CAMPO: 'Alugado',
-  CONFERINDO_RETORNO: 'Conferência de retorno', ENCERRADA: 'Encerrado',
+  CONFERINDO_RETORNO: 'Conferência de retorno', ENCERRADA: 'Devolvido',
 };
 // cada conferência: chave da linha, fase em que acontece, título no PDF
 const CONF = [['p', 'SEPARACAO', 'SEPARAÇÃO'], ['s', 'CONFERINDO_SAIDA', 'SAÍDA'], ['r', 'CONFERINDO_RETORNO', 'RETORNO']];
@@ -52,9 +52,9 @@ function conferencia(x, [k, fase, titulo], kitOf) {
 
 function ocorrencias(rm, bos) {
   const B = (bos || []).filter(b => String(b.rm || '') === rm);
-  if (!B.length) return ['OCORRÊNCIAS (BO): nenhuma'];
+  if (!B.length) return ['OCORRÊNCIAS (B.O.): nenhuma'];
   const ab = B.filter(b => b.st !== 'Fechado').length;
-  return ['OCORRÊNCIAS (BO): ' + B.length + ' (' + ab + ' aberta' + (ab === 1 ? '' : 's') + ')']
+  return ['OCORRÊNCIAS (B.O.): ' + B.length + ' (' + ab + ' aberta' + (ab === 1 ? '' : 's') + ')']
     .concat(limitar(B.map(b => b.eq + (b.desc ? ': ' + b.desc : '') + ' · ' + b.st)));
 }
 
