@@ -4,6 +4,7 @@
 // A chave ANTHROPIC_API_KEY só existe aqui, como segredo do Supabase. Nunca vai para o navegador.
 // Sem a chave, ou se a IA falhar, o app usa o texto-modelo das regras.
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import Anthropic from 'npm:@anthropic-ai/sdk';   // import fixo: no editor do painel do Supabase o import dinâmico derruba a função
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -79,7 +80,7 @@ function realDeps() {
     temChave: () => !!Deno.env.get('ANTHROPIC_API_KEY'),
     exemplos: () => Deno.env.get('ORIENTACAO_EXEMPLOS') || '',
     escrever: async (system, texto) => {
-      if (!cliente) { const { default: Anthropic } = await import('npm:@anthropic-ai/sdk'); cliente = new Anthropic(); }
+      cliente ||= new Anthropic();
       const r = await cliente.beta.messages.create({
         model: 'claude-opus-5-5',
         max_tokens: 16000,
