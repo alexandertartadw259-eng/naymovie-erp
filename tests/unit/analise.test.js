@@ -27,8 +27,15 @@ describe('analisar', () => {
 
   it('com parecidos: segue a ordem de parecença e ignora o que não cobre a falta', () => {
     const r = analisar(ped([{ d: 'Lente 50', q: 4 }]), base({ parecidos: () => ['Lente 85', 'Tripé', 'Lente 35'] }));
-    expect(r.ajustes).toEqual([{ k: 'troca', de: 'Lente 50', para: 'Tripé', q: 2 }]);
-    expect(r.achados[0].x).toContain('2× Tripé ou 2× Lente 35');
+    expect(r.ajustes).toEqual([{ k: 'troca', de: 'Lente 50', para: 'Lente 35', q: 2 }]);
+    expect(r.achados[0].x).toContain('Sugestão: completar com 2× Lente 35.');   // tripé não tem palavra em comum
+  });
+
+  it('bemParecido: duas palavras em comum (ou todas, se o nome tem uma só)', async () => {
+    const { bemParecido } = await import('../../app/src/domain/analise.js');
+    expect(bemParecido('AIR TUBE GODOX S4A', 'AIR TUBE GODOX S6A')).toBe(true);
+    expect(bemParecido('AIR TUBE GODOX S4A', 'COLCHÃO GODOX KNOWLED F800R')).toBe(false);
+    expect(bemParecido('Lente 50', 'Lente 35')).toBe(true);
   });
 
   it('soma a mesma linha repetida e não sugere substituto que já está no pedido', () => {

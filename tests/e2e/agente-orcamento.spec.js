@@ -11,7 +11,7 @@ const montar = page => page.evaluate(([a, b]) => {
   const f = n => use(n, a, b).free;
   for (const e of EQ) {
     if (f(e.n) < 1) continue;
-    const sn = parecidos(e.n, EQ).find(n => f(n) >= 2), s = sn && EQ.find(x => x.n == sn);
+    const sn = parecidos(e.n, EQ).find(n => f(n) >= 2 && bemParecido(e.n, n)), s = sn && EQ.find(x => x.n == sn);
     if (!s) continue;
     const o = { id: 'orc-agente', num: 4242, rev: 'A', cli: 'Cliente Exemplo', job: 'Job Exemplo', ini: a, fim: b, items: [{ q: f(e.n) + 2, d: e.n }], acc: false, ts: Date.now() };
     S.orc.unshift(o); save();

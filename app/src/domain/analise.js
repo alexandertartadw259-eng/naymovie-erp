@@ -4,6 +4,9 @@
 
 const fdc = s => (s ? String(s).slice(8, 10) + '/' + String(s).slice(5, 7) : '');
 const lista = L => (L.length < 2 ? L.join('') : L.slice(0, -1).join(', ') + ' e ' + L[L.length - 1]);
+// palavras do nome que contam para dizer se dois equipamentos são parecidos (3+ letras, sem acento)
+const pals = n => new Set(String(n).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^a-z0-9]+/).filter(w => /^[a-z]{3,}$/.test(w)));
+export const bemParecido = (a, b) => { const A = pals(a), B = pals(b); let k = 0; for (const w of A) if (B.has(w)) k++; return k >= Math.min(2, A.size); };
 export const PEDE_PRECO = /desconto|pre[çc]o|valor|mais barat|negocia/i;
 
 // pedido = { itens: [{ d, q }], ini, fim, rec }
@@ -32,7 +35,7 @@ export function analisar(pedido, deps) {
     // substituto: os parecidos da Disponibilidade (mesmo tipo e palavras do nome), na ordem de parecença; sem eles, o mesmo tipo
     const tipo = cad.get(n).t;
     const cands = parecidos ? parecidos(n) || [] : tipo && tipo != '—' ? EQ.filter(e => e.t == tipo && e.n != n).map(e => e.n).sort((a, b) => (+livre(b) || 0) - (+livre(a) || 0) || a.localeCompare(b, 'pt')) : [];
-    const subs = cands.filter(c => cad.has(c) && c != n && !soma.has(c)).map(c => ({ n: c, L: Math.max(0, +livre(c) || 0) })).filter(s => s.L >= falta).slice(0, 2);
+    const subs = cands.filter(c => cad.has(c) && c != n && !soma.has(c) && (!parecidos || bemParecido(n, c))).map(c => ({ n: c, L: Math.max(0, +livre(c) || 0) })).filter(s => s.L >= falta).slice(0, 2);
     const x = 'Pediram ' + q + ', há ' + L + (L == 1 ? ' livre' : ' livres') + '.' + (com.length ? ' As outras estão ' + (com.length > 1 ? 'em ' : 'na ') + lista(com) + '.' : '')
       + (subs.length ? ' Sugestão: completar com ' + subs.map(s => falta + '× ' + s.n).join(' ou ') + '.' : ' Não há substituto livre do mesmo tipo: avaliar parceiro.');
     const o = n + ': só temos ' + L + '. ' + (subs.length ? 'Ofereçam ' + falta + '× ' + subs[0].n + ' no lugar ' + (falta == 1 ? 'da que falta.' : 'das outras ' + falta + '.') : 'Vejam com parceiro as ' + falta + ' que faltam.');
