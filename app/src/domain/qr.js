@@ -101,7 +101,7 @@ export function vereditoModelo(n, x, q) {
 export const motivosAtencao = checks => checks.filter(c => c.ok == 'wr').map(c => c.txt).join('; ');
 
 // ---- Ficha e quadro de visibilidade ----
-export const PARTES = [['agora', 'Situação agora'], ['res', 'Reservas e pré-reservas'], ['orc', 'Orçamentos'], ['mt', 'Manutenções'], ['bo', 'Ocorrências (BO)'], ['it', 'Itinerários'], ['ind', 'Indicadores']];
+export const PARTES = [['agora', 'Situação agora'], ['res', 'Reservas e pré-reservas'], ['orc', 'Orçamentos'], ['mt', 'Manutenções'], ['bo', 'Ocorrências (B.O.)'], ['it', 'Itinerários'], ['ind', 'Indicadores']];
 export const SETORES_QR = ['Locação', 'Comercial', 'Expedição', 'Estoque', 'Manutenção', 'Compras', 'Diretoria', 'Financeiro', 'Outro'];
 const LOC = ['agora', 'res', 'orc', 'bo', 'it', 'ind'];
 export const QR_PADRAO = {
@@ -193,7 +193,7 @@ export function ficha(alvo, partes) {
   if (partes.has('res')) { L.push(card('res+', 'Próximas reservas', futuras)); L.push(card('res-', 'Reservas passadas', passadas)); }
   if (partes.has('orc')) L.push(card('orc', 'Orçamentos', orcs));
   if (partes.has('mt')) L.push(card('mt', 'Manutenções', mtl, mts.some(m => m.st != 'Concluído') ? 'wr' : 'n'));
-  if (partes.has('bo')) L.push(card('bo', 'Ocorrências (BO)', bol, bos.some(bloqueado) ? 'bad' : 'n'));
+  if (partes.has('bo')) L.push(card('bo', 'Ocorrências (B.O.)', bol, bos.some(bloqueado) ? 'bad' : 'n'));
   if (partes.has('it')) L.push(card('it', 'Itinerários', itl));
   if (partes.has('ind')) L.push(card('ind', 'Indicadores', indl, 'n', saidas));
   return { topo: situacaoAgora(alvo), cartoes: L };

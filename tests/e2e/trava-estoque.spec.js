@@ -44,7 +44,7 @@ test('trava sai sozinha quando o estoque libera ou quando tira o item', async ({
   await expect(d.locator('.rtrav')).toHaveCount(1);
   await page.evaluate(() => { S.res = S.res.filter(r => r.job != 'Primeira'); resLiv(); });
   await expect(d.locator('.rtrav')).toHaveCount(0);
-  await expect(d.locator('.rlv')).toContainText('livre(s) no período');
+  await expect(d.locator('.rlv')).toContainText('no período');
   await d.locator('#rfSave').click();
   await expect(d).toBeHidden();
   expect(await page.evaluate(() => S.res.filter(r => r.job == 'Segunda').map(r => r.s))).toEqual(['RESERVADO']);

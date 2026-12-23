@@ -602,9 +602,9 @@ test('ficha por setor', async ({ page }) => {
   const erros = await abrir(page);
   const u = await criarUnidades(page);
   const ver = async login => { await entrar(page, login); await page.evaluate(id => { close_(); scanGo(id); }, u.id); await expect(d(page)).toContainText(u.n); return titulos(page); };
-  expect(await ver('compras')).toEqual(['Manutenções', 'Ocorrências (BO)']);
-  expect(await ver('expedicao')).toEqual(['Próximas reservas', 'Reservas passadas', 'Manutenções', 'Ocorrências (BO)', 'Itinerários']);
-  expect(await ver('gestao')).toEqual(['Próximas reservas', 'Reservas passadas', 'Orçamentos', 'Manutenções', 'Ocorrências (BO)', 'Itinerários', 'Indicadores']);
+  expect(await ver('compras')).toEqual(['Manutenções', 'Ocorrências (B.O.)']);
+  expect(await ver('expedicao')).toEqual(['Próximas reservas', 'Reservas passadas', 'Manutenções', 'Ocorrências (B.O.)', 'Itinerários']);
+  expect(await ver('gestao')).toEqual(['Próximas reservas', 'Reservas passadas', 'Orçamentos', 'Manutenções', 'Ocorrências (B.O.)', 'Itinerários', 'Indicadores']);
   await expect(d(page).locator('.chip')).toBeVisible();
   expect(erros).toEqual([]);
 });
@@ -618,7 +618,7 @@ test('tocar no cartão abre a lista', async ({ page }) => {
   await page.evaluate(id => { close_(); scanGo(id); }, u.id);
   const bo = d(page).locator('.qrc.bad');
   await expect(bo).toHaveCount(1);
-  await expect(bo).toContainText('Ocorrências (BO)');
+  await expect(bo).toContainText('Ocorrências (B.O.)');
   await expect(bo.locator('.qrcn')).toHaveText('1');
   await bo.click();
   await expect(d(page)).toContainText('quebrou na ficha');
@@ -642,7 +642,7 @@ test('quadro só para admin', async ({ page }) => {
   expect(r[0].qr_ver['Expedição']).toContain('res');
   await entrar(page, 'expedicao');
   await page.evaluate(id => { close_(); scanGo(id); }, u.id);
-  expect(await titulos(page)).not.toContain('Ocorrências (BO)');
+  expect(await titulos(page)).not.toContain('Ocorrências (B.O.)');
   await entrar(page, 'gestao');
   await page.evaluate(() => { close_(); go('adm'); });
   await expect(page.locator('h3', { hasText: 'Ficha do QR' })).toHaveCount(0);
