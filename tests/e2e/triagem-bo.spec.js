@@ -29,7 +29,7 @@ test('BO novo fica em triagem e não cria manutenção', async ({ page }) => {
   await go(page, 'bo');
   await expect(page.locator('#v .tabs button.on', { hasText: 'Em triagem' })).toBeVisible();
   await expect(page.locator('#v .row.c', { hasText: 'tela trincada' })).toBeVisible();
-  expect(await page.evaluate(() => M.filter(m => m.ch == 'Gestão' && /Novo BO para triagem/.test(m.t)).length)).toBe(1);
+  expect(await page.evaluate(() => M.filter(m => m.ch == 'Gestão' && /Novo B\.O\. para triagem/.test(m.t)).length)).toBe(1);
   expect(errors).toEqual([]);
 });
 
@@ -54,7 +54,7 @@ test('Gestão cria frente Manutenção; concluir a manutenção conclui a frente
   await trocar(page, 'gestao');
   await abrirBO(page, id);
   await expect(d(page).locator('.frl')).toContainText('Concluída');
-  await d(page).locator('button', { hasText: 'Fechar BO' }).click();
+  await d(page).locator('button', { hasText: 'Fechar B.O.' }).click();
   await expect(d(page).locator('#boMot')).toHaveCount(0);
   expect(await page.evaluate(id => S.bo.find(b => b.id == id).st, id)).toBe('Fechado');
   expect(errors).toEqual([]);
@@ -88,17 +88,17 @@ test('fechar com frente aberta é recusado; sem frentes pede motivo', async ({ p
   const id = await novoBO(page);
   await abrirBO(page, id);
   await novaFrente(page, 'Outra', { '#frTi': 'Ligar para o cliente' });
-  await d(page).locator('button', { hasText: 'Fechar BO' }).click();
+  await d(page).locator('button', { hasText: 'Fechar B.O.' }).click();
   await expect(toast(page)).toContainText('Há frentes em aberto');
 
   const id2 = await novoBO(page, 'sumiu');
   await abrirBO(page, id2);
-  await d(page).locator('button', { hasText: 'Fechar BO' }).click();
+  await d(page).locator('button', { hasText: 'Fechar B.O.' }).click();
   await expect(d(page).locator('#boMot')).toBeVisible();
-  await d(page).locator('button', { hasText: 'Fechar BO' }).click();
+  await d(page).locator('button', { hasText: 'Fechar B.O.' }).click();
   await expect(toast(page)).toContainText('motivo');
   await d(page).locator('#boMot').fill('Item apareceu no estoque');
-  await d(page).locator('button', { hasText: 'Fechar BO' }).click();
+  await d(page).locator('button', { hasText: 'Fechar B.O.' }).click();
   expect(await page.evaluate(id => S.bo.find(b => b.id == id), id2)).toMatchObject({ st: 'Fechado', motivo: 'Item apareceu no estoque' });
   expect(errors).toEqual([]);
 });
@@ -124,7 +124,7 @@ test('setor sem ser Gestão não vê os botões de decisão', async ({ page }) =
   await trocar(page, 'manutencao');
   await abrirBO(page, id);
   await expect(d(page)).toContainText('tela trincada');
-  for (const t of ['Liberar equipamento', 'Fechar BO']) await expect(d(page).locator('button', { hasText: t })).toHaveCount(0);
+  for (const t of ['Liberar equipamento', 'Fechar B.O.']) await expect(d(page).locator('button', { hasText: t })).toHaveCount(0);
   await expect(d(page).locator('#frNova')).toHaveCount(0);
   await expect(d(page).locator('#boPar')).toHaveCount(0);
   expect(errors).toEqual([]);
