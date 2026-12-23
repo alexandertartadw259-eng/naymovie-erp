@@ -2381,7 +2381,7 @@ const _resOpenT=resOpen;resOpen=function(i){_resOpenT(i);if(!resSaiu(RGL[i])||is
   const e=[...document.querySelectorAll('#dlg .act button')].find(b=>/^resEditar\(/.test(b.getAttribute('onclick')||''));if(e)e.remove()};
 // botões: Editar, Cancelar e os pedidos de parceiro somem para quem não é Gestão
 const _exdT=V.exd;V.exd=function(){const x=EX(cx),h=_exdT();if(!x||!rmSaiu(x)||isG())return h;
-  return h.replace(/ ?<button class="btn" onclick="exEdit\(\)">Editar<\/button>/,'').replace(/ ?<button class="btn" onclick="exCanc\(\)">Cancelar<\/button>/,'')};
+  return h.replace(/ ?<button class="btn" onclick="exEdit\(\)">Editar<\/button>/,'').replace(/ ?<button class="btn[^"]*" onclick="exCanc\(\)">[^<]*<\/button>/,'')};
 // complemento: RM <N>/B, /C… (nova reserva da Locação, com a mesma base)
 const compBase=rm=>String(rm||'').split('/')[0];
 const compSuf=rm=>/\/[B-Z]$/.test(String(rm||''));   // a planilha usa /A: só /B a /Z é complemento (igual ao índice da 0015)
