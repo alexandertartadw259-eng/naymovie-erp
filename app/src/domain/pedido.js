@@ -25,6 +25,7 @@ const CAMPOS = [['job', 'job'], ['diretor a de fotografia', 'dirFoto'], ['direto
 // RM no modelo da empresa ("Remessa de Equipamentos em Locação"): número, cabeçalho, lista, Observações e
 // "ACOMPANHA OS EQUIPAMENTOS"; o resto (cláusulas, assinaturas, cabeçalho de página) não é pedido
 const RM_TITULO = /remessa de equipamentos em loca/i;
+const RM_COLUNA = /\s+(?=(?:Produtor|Telefone|Eletric\.?|Maquin\.?|Resp\.? Res\.?|Dir\.? (?:Prod|Foto|Cena)\.?)\s*:)/;
 const RM_NUM = /^(\d{3,7})\s*\/\s*([A-Z])$/;
 const RM_RUIDO = /^\d{1,2}\/\d{1,2}\/\d{4}$|^\d{1,2}:\d{2}(?::\d{2})?$|^p[áa]g\.?\s*\d+$|\bcep:|\btel:|^equipamentos$|^qtde\.?(?:\s|$)|encontram-se segurados|confirma[çc][ãa]o da loca|sujeito a an[áa]lise|responsabilidade do cliente o seguro|^declaro\b|^\[_*\]|^(?:nome|rg):?$|_{4,}/i;
 function campo(t) {                                              // undefined = não é cabeçalho; campo '' = cabeçalho sem uso
@@ -97,10 +98,12 @@ function linhaData(t) {
 
 // → cab, itens (equiv: aceita equivalente; serv: equipe ou transporte), duvidas (uma pessoa resolve), conversa (texto do e-mail, só para consulta), datas
 export function lerPedido(texto, { hoje = new Date().toISOString().slice(0, 10) } = {}) {
-  const r = { cab: {}, itens: [], duvidas: [], conversa: [], datas: { a: '', b: '', txt: '' }, obs: [], acomp: [] };
-  const linhas = String(texto || '').split(/\r?\n/), topo = linhas.findIndex(l => REMETENTE.test(l));
-  let sec = '', fim = false, ret = '', dev = '';
+  const r = { cab: {}, itens: [], duvidas: [], conversa: [], datas: { a: '', b: '', txt: '' } };
   const rm = RM_TITULO.test(String(texto || ''));
+  if (rm) { r.obs = []; r.acomp = []; }
+  // na RM as duas colunas do cabeçalho podem vir na mesma linha ("Cliente: X   Produtor: Y")
+  const linhas = String(texto || '').split(/\r?\n/).flatMap(l => rm ? l.split(RM_COLUNA) : [l]), topo = linhas.findIndex(l => REMETENTE.test(l));
+  let sec = '', fim = false, ret = '', dev = '';
   let zona = '', vimProd = false, posCli = false;                 // zona da RM: '' | 'obs' | 'acomp' | 'fim'
   for (const [nl, linha] of linhas.entries()) {
     if (rm) {
@@ -136,7 +139,7 @@ export function lerPedido(texto, { hoje = new Date().toISOString().slice(0, 10) 
     if (dt) {
       const [a, b] = lerDatas(dt.v, hoje);
       if (!a) { r.conversa.push(limpa(t)); continue; }
-      if (dt.qual == 'a') ret = a; else if (dt.qual == 'b') dev = b; else if (!r.datas.a) { r.datas.a = a; r.datas.b = b; r.datas.pa = a; r.datas.pb = b; }
+      if (dt.qual == 'a') ret = a; else if (dt.qual == 'b') dev = b; else if (!r.datas.a) { r.datas.a = a; r.datas.b = b; if (rm) { r.datas.pa = a; r.datas.pb = b; } }
       r.datas.txt += (r.datas.txt ? ' · ' : '') + limpa(t);
       continue;
     }
