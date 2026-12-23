@@ -621,3 +621,6 @@ body:has(.avbar:not([hidden])) #toast{bottom:120px}
 /* G5: Sair afastado do Tema, com um traço separando */
 #top .ib.sair{margin-left:14px;position:relative}
 #top .ib.sair::before{content:"";position:absolute;left:-8px;top:25%;bottom:25%;width:1px;background:currentColor;opacity:.35}
+
+/* textos de baixo da linha em linhas separadas (Manutenção: "pouca saída" e "Entregue por" grudavam) */
+.row .m>span:not(.chip)+span:not(.chip){display:block;margin-top:2px}
