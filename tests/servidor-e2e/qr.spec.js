@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { confirmaExclusao } from '../e2e/helpers.js';
 
 // QR do equipamento: etiqueta com link, leitor com formato antigo e abertura pela câmera do celular.
 const d = page => page.locator('#dlg');
@@ -399,7 +400,7 @@ test('RM não avança com peça bloqueada sem liberação da Gestão', async ({ 
   expect(await fase()).toBe('SEPARACAO');
   // cancelada, a linha deixa avançar
   await page.evaluate(() => lnCanc(EX(cx).items[0].id, 'm'));
-  await d(page).getByRole('button', { name: 'Cancelado pelo cliente' }).click();
+  await confirmaExclusao(page, { motivo: 'Faltante' });   // cancelar é exclusão (2026-12-23)
   await sincronizado(page);
   await page.locator('#v button[onclick="advance()"]').click();
   await sincronizado(page);

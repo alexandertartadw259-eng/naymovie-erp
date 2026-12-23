@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { openAs, toast } from './helpers.js';
+import { openAs, toast, confirmaExclusao } from './helpers.js';
 
 // Conferência de retorno nova (pedido de 2026-12-22):
 // - kit: o equipamento só fica Confirmado com todos os acessórios decididos (separação, saída e retorno);
@@ -87,6 +87,7 @@ test('quantidade de volta à da RM desliga o alerta e vira Confirmado', async ({
     await row.locator('.b-qtd').first().click();
     await page.locator('#lq').fill(String(q));
     await page.locator('#dlg button', { hasText: 'Salvar' }).click();
+    if (await page.locator('#dlg #exq').isVisible().catch(() => false)) await confirmaExclusao(page, {});   // diminuir é exclusão (2026-12-23)
   };
   // acessório
   await abrirAcc(page);
