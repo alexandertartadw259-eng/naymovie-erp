@@ -602,3 +602,7 @@ body:has(.avbar:not([hidden])) .cfdesf{bottom:120px}
 body:has(.avbar:not([hidden])) #toast{bottom:120px}
 @media (max-width:700px){#presAl{top:calc(env(safe-area-inset-top,0px) + 70px);bottom:auto}}
 .avfalta{color:var(--bad)}
+/* G1: mensagem do sistema — erro em vermelho com ícone; tocar fecha */
+#toast.on{pointer-events:auto;cursor:pointer}
+#toast.erro{background:#B42318;color:#fff}
+#toast.erro::before{content:"⚠";margin-right:8px}
