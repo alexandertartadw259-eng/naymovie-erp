@@ -45,6 +45,9 @@ test('expedição não decide Cancelado nem baixa a quantidade na conferência; 
   expect(await fails(asUser(db, U.expedicao, tx => linha(tx, c.xi, { status: 'qtd', q0: 4, q: 2 })))).toBe(MSG);
   const ok = await asUser(db, U.expedicao, tx => linha(tx, c.xi, { idx: '0', status: 'qtd', motivo: 'Faltante', q0: 2, q: 0 }).then(() => 'ok'));
   expect(ok).toBe('ok');
+  // "Não encontrei" de acessório de 1 unidade grava canc + Faltante: também é falta, passa
+  const ok1 = await asUser(db, U.expedicao, tx => linha(tx, c.xi, { idx: '1', status: 'canc', motivo: 'Faltante' }).then(() => 'ok'));
+  expect(ok1).toBe('ok');
   const conf = await asUser(db, U.expedicao, tx => linha(tx, c.xi, { status: 'conf' }).then(() => 'ok'));
   expect(conf).toBe('ok');
 });

@@ -4,7 +4,7 @@
 -- Vale antes da saída (SEPARACAO e CONFERINDO_SAIDA); depois da saída a 0015 já deixa só a Gestão.
 -- Para quem não é Gestão, Diretoria nem administrador (nem o servidor), ficam bloqueados:
 --   exp_itens:  apagar o item; baixar a quantidade; marcar o item como retirado (extra.ret vira objeto);
---   exp_linhas: decidir "Cancelado" (status canc) ou baixar a quantidade (status qtd com qtd < qtd_prevista).
+--   exp_linhas: decidir "Cancelado" (status canc, menos motivo Faltante) ou baixar a quantidade (status qtd com qtd < qtd_prevista).
 -- Continuam livres:
 --   - "Guardei na prateleira" de um item que a Gestão ou a Diretoria já retirou (apaga item com extra.ret objeto);
 --   - "Não encontrei" (quantidade menor com motivo Faltante): é registro de falta, não exclusão;
@@ -64,7 +64,7 @@ begin
   if auth.uid() is null or public.pode_excluir_item() or new.fase = 'r' then return new; end if;
   select i.expedicao_id into xid from exp_itens i where i.id = new.exp_item_id;
   if xid is null or not public.exp_antes_saida(xid) then return new; end if;
-  tira := new.status = 'canc'
+  tira := (new.status = 'canc' and new.motivo is distinct from 'Faltante')   -- "Não encontrei" de 1 unidade grava canc + Faltante: é falta, não exclusão
           or (new.status = 'qtd' and new.qtd is not null and new.qtd_prevista is not null and new.qtd < new.qtd_prevista
               and new.motivo is distinct from 'Faltante');
   if not tira then return new; end if;
