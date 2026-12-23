@@ -4,7 +4,7 @@
 const FASES = ['SEPARACAO', 'CONFERINDO_SAIDA', 'EM_CAMPO', 'CONFERINDO_RETORNO', 'ENCERRADA'];
 const NOME_FASE = {
   SEPARACAO: 'Conferência de separação', CONFERINDO_SAIDA: 'Conferência de saída', EM_CAMPO: 'Alugado',
-  CONFERINDO_RETORNO: 'Conferência de retorno', ENCERRADA: 'Encerrado',
+  CONFERINDO_RETORNO: 'Conferência de retorno', ENCERRADA: 'Devolvido',
 };
 // cada conferência: chave da linha, fase em que acontece, título no PDF
 const CONF = [['p', 'SEPARACAO', 'SEPARAÇÃO'], ['s', 'CONFERINDO_SAIDA', 'SAÍDA'], ['r', 'CONFERINDO_RETORNO', 'RETORNO']];

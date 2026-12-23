@@ -48,7 +48,7 @@ test('fase pulada aparece como não realizada; BOs da RM listados', () => {
   ];
   expect(resumoAnalises({ rm: '77', exps: [x], bos, kitOf })).toEqual([
     'ANÁLISES DO SISTEMA',
-    'Fase atual: Encerrado',
+    'Fase atual: Devolvido',
     'CONFERÊNCIA DE SEPARAÇÃO: não realizada',
     'CONFERÊNCIA DE SAÍDA: não realizada',
     'CONFERÊNCIA DE RETORNO: concluída · 1 de 1 linhas analisadas · por Ana · 05/12 14:30',

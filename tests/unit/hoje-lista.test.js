@@ -15,7 +15,7 @@ test('reserva de hoje, expedição na rua, manutenção, indisponível e estoque
   });
   expect(hojeLista('X')).toEqual([
     { k: 'Reservado', q: 2, job: 'Filme', rm: '6604', ate: '2026-12-03' },
-    { k: 'Na rua', q: 1, job: 'Novela', rm: '77', ate: '2026-12-05' },
+    { k: 'Alugado', q: 1, job: 'Novela', rm: '77', ate: '2026-12-05' },
     { k: 'Em manutenção', q: 1 },
     { k: 'Indisponível', q: 1 },
     { k: 'No estoque', q: 5 },

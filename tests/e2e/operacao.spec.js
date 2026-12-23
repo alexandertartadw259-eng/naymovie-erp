@@ -37,7 +37,7 @@ test('RM ida e volta com falta de acessório', async ({ page }) => {
   await page.locator('#pn').fill('Motorista Teste');
   await page.locator('#pd').fill('RG 123');
   await page.locator('#dlg button', { hasText: 'Confirmar' }).click();
-  await expect(page.locator('.rmb')).toContainText('Na rua');
+  await expect(page.locator('.rmb')).toContainText('Alugado');
 
   await btn(page, 'Iniciar retorno').click();
   await page.locator('#pn').fill('Produtor Teste');
@@ -63,7 +63,7 @@ test('RM ida e volta com falta de acessório', async ({ page }) => {
 
   await btn(page, 'Finalizar retorno').click();
   await page.locator('#dlg button', { hasText: 'Encerrar' }).click();
-  await expect(page.locator('.rmb')).toContainText('Devolvida com pendências');
+  await expect(page.locator('.rmb')).toContainText('Devolvido com pendências');
 
   await go(page, 'bo');
   await expect(page.locator('#v .row:visible', { hasText: 'Acessório faltando' }).first()).toBeVisible();
