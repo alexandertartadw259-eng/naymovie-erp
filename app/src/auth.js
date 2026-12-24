@@ -4,6 +4,8 @@
 // U = { id, u: login, n: nome, f: setor, admin, tabs: abas liberadas (null = todas), must: trocar senha }.
 // No navegador só entram a URL do projeto e a chave pública; o resto passa pela Edge Function admin-users.
 
+import { criarAcessosSupabase } from './store/acessos.js';
+
 export const DOMINIO = 'naymovie.app';
 export const emailDe = login => `${String(login).trim().toLowerCase()}@${DOMINIO}`;
 
@@ -22,6 +24,8 @@ const muitas = e => e && (e.status === 429 || /rate limit|too many/i.test(e.mess
 const semRede = e => e && (e.status === 0 || /fetch|network|Failed to fetch/i.test(e.message || '') || e.name === 'AuthRetryableFetchError');
 
 export function createSupabaseAuth({ client, url, key, fetch = globalThis.fetch.bind(globalThis) }) {
+  // registro de acessos (Edge Function "acesso" + funções da 0018); falha no registro nunca impede o login
+  const acessos = criarAcessosSupabase({ client, url, key, fetch });
   async function carregar() {
     const { data, error } = await client.rpc('meu_perfil');
     if (error) { await client.auth.signOut().catch(() => {}); throw new Error('Não foi possível carregar seu perfil. Tente de novo.'); }
@@ -50,6 +54,7 @@ export function createSupabaseAuth({ client, url, key, fetch = globalThis.fetch.
 
   return {
     modo: 'supabase',
+    acessos,
     client,                                       // usado pelo store de dados (etapa 4)
     async iniciar() {
       const { data } = await client.auth.getSession();
@@ -58,7 +63,10 @@ export function createSupabaseAuth({ client, url, key, fetch = globalThis.fetch.
     },
     async entrar(login, senha) {
       const { error } = await client.auth.signInWithPassword({ email: emailDe(login), password: senha });
-      if (error) throw new Error(semRede(error) ? 'Sem conexão com o servidor. Tente de novo.' : muitas(error) ? MUITAS : 'Login ou senha inválidos');
+      if (error) {
+        if (!semRede(error)) acessos.falhou(login);               // senha errada: registra a tentativa (sem esperar)
+        throw new Error(semRede(error) ? 'Sem conexão com o servidor. Tente de novo.' : muitas(error) ? MUITAS : 'Login ou senha inválidos');
+      }
       return carregar();
     },
     async sair() { await client.auth.signOut(); },

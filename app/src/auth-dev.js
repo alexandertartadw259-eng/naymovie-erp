@@ -2,6 +2,7 @@
 // Só entram quando o Supabase não está configurado e o app roda em desenvolvimento (testes E2E).
 // O build de produção não inclui este arquivo.
 import { senhaInvalida } from './auth.js';
+import { criarAcessosDev } from './store/acessos.js';
 
 export const DEV_PROFILES = [
   { u: 'admin', n: 'Admin Teste', f: 'Gestão', admin: true },
@@ -22,13 +23,17 @@ export function createDevAuth(store = globalThis.localStorage) {
   const lista = () => ler() || DEV_PROFILES.map(p => ({ id: 'dev-' + p.u, u: p.u, n: p.n, f: p.f, admin: p.admin, on: true, must: false, tabs: null }));
   const tela = x => ({ id: x.id, u: x.u, n: x.n, f: x.f, admin: !!x.admin, tabs: x.tabs || null, must: !!x.must });
   const achar = login => lista().find(x => x.u === login && x.on);
+  const atual = () => { let s = null; try { s = store.getItem(SES); } catch (e) { /* */ } const x = s && achar(s); return x ? tela(x) : null; };
+  // registro de acessos simulado (sem servidor): mesmas telas e regras do Supabase
+  const acessos = criarAcessosDev({ store, eu: atual, perfis: lista });
 
   return {
     modo: 'teste',
+    acessos,
     perfisTeste: () => lista().filter(x => x.on),
     telaTeste: esc => `<div class="lc"><div class="logo" style="padding:0"><i></i><span>Naymovie</span></div><h2>Entrar</h2><div class="sub">Modo desenvolvimento · escolha um perfil de teste</div>${lista().filter(x => x.on).map(u => `<button class="btn" style="width:100%;margin-top:8px" data-u="${esc(u.u)}" onclick="devLogin('${esc(u.u)}')">${esc(u.n)} · ${esc(u.f)}${u.admin ? ' (admin)' : ''}</button>`).join('')}</div>`,
     async iniciar() { let s = null; try { s = store.getItem(SES); } catch (e) { /* */ } const x = s && achar(s); return x ? tela(x) : null; },
-    async entrar(login) { const x = achar(String(login).trim().toLowerCase()); if (!x) throw new Error('Login ou senha inválidos'); try { store.setItem(SES, x.u); } catch (e) { /* */ } return tela(x); },
+    async entrar(login) { const x = achar(String(login).trim().toLowerCase()); if (!x) { acessos.falhou(login); throw new Error('Login ou senha inválidos'); } try { store.setItem(SES, x.u); } catch (e) { /* */ } return tela(x); },
     async sair() { try { store.removeItem(SES); } catch (e) { /* */ } },
     async trocarSenha(atual, nova, login) {
       const ruim = senhaInvalida(nova); if (ruim) throw new Error(ruim);
