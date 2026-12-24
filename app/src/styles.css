@@ -653,3 +653,10 @@ body:has(.avbar:not([hidden])) #toast{bottom:120px}
 
 /* textos de baixo da linha em linhas separadas (Manutenção: "pouca saída" e "Entregue por" grudavam) */
 .row .m>span:not(.chip)+span:not(.chip){display:block;margin-top:2px}
+/* acessos (2026-12-24): linha da LGPD no login, nome/IP que filtram o histórico, tela "Fora da rede" */
+.lc .lgpd{font-size:12.5px;margin-top:12px;line-height:1.4}
+.acsq{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+.acsq:hover,.acsq:focus-visible{color:var(--ac)}
+.acsfora h2{font-size:21px}
+.acsst .row .btn{margin-left:6px}
+.acsr .chip{margin-right:4px}
