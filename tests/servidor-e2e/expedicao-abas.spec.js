@@ -292,7 +292,7 @@ test('retirado só libera no guardei', async ({ page }) => {
   await linha(page, 'Abas Spot A11').locator('button', { hasText: 'Guardei na prateleira' }).click();
   expect(await livre(page, 'Abas Spot A11')).toBe(antes + 1);
   expect(await page.evaluate(() => EX(cx).items.map(i => i.eq))).toEqual(['Abas Spot B11']);
-  expect(await page.evaluate(() => EX(cx).log.map(l => l.t))).toContain('Guardado na prateleira: Abas Spot A11 ×1');
+  expect(await page.evaluate(() => EX(cx).log.map(l => l.t))).toContain('Guardado na prateleira: Abas Spot A11 ×1 · autorizado pela Gestão');   // feito pela Gestão
   await sincronizado(page);
   expect(await reservaItem(page, '9811', 'Abas Spot A11')).toEqual([]);
   expect(await recusas(page)).toEqual([]);
@@ -471,6 +471,8 @@ test('Adicionar item antes da conferência: dentro da reserva não é NOVO; alé
   const erros = await abrir(page);
   await rmEmSeparacao(page, '9831', ['Abas Spot A31', 'Abas Spot B31', 'Abas Spot C31']);
   // como se a unidade tivesse faltado ao iniciar: o item A sai da lista e volta pelo Adicionar item
+  // (tirar linha da expedição é só da Gestão desde a 0017; acrescentar continua livre)
+  await comoGestao(page, '9831');
   await page.evaluate(() => { const x = EX(cx); x.items = x.items.filter(t => t.eq != 'Abas Spot A31'); save(); render(); });
   await adicionarAntigo(page, 'Abas Spot A31', 1);
   await adicionarAntigo(page, 'Abas Spot C31', 1);
@@ -516,7 +518,8 @@ test('retirar item com marca s (sem p) fica RETIRADO e Separação vazia anda a 
   await comoGestao(page, '9834');
   await retirarLinha(page, 'Abas Spot B34');
   await expect.poll(() => fase(page)).toBe('CONFERINDO_SAIDA');
-  expect(await page.evaluate(() => EX(cx).log.map(l => l.t))).toContain('Separação conferida · Fase: Conferência de saída');
+  // a exclusão feita pela Gestão andou a fase, então o registro leva "autorizado pela Gestão"
+  expect(await page.evaluate(() => EX(cx).log.map(l => l.t))).toContain('Separação conferida · Fase: Conferência de saída · autorizado pela Gestão');
   await sincronizado(page);
   expect(await recusas(page)).toEqual([]);
   expect(erros).toEqual([]);
