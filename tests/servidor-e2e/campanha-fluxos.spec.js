@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { excluir, confirmaExclusao } from '../e2e/helpers.js';
 
 // Campanha final de testes: fluxos de negócio por setor, pela tela e conferindo o banco (PGlite + RLS + gatilhos).
 // Cada teste começa numa carga nova (banco novo com o catálogo real). Teste que falha = defeito encontrado.
@@ -197,9 +198,13 @@ test('2. Expedição: da reserva ao encerramento, conferência por linha, retorn
   const id = n => it.find(t => t.eq == n).id;
   await page.evaluate(id => { EXI[EX(cx).id] = true; render(); }, 0);
 
+  // tirar e diminuir item agora é só da Gestão/Diretoria (2026-12-23): a Gestão segue a conferência daqui
+  await sincronizado(page);
+  await entrar(page, 'gestao');
+  await expect.poll(() => page.evaluate(() => S.ex.some(x => x.job == 'TESTE CAMPANHA EXP'))).toBe(true);
+  await page.evaluate(() => { const x = S.ex.find(x => x.job == 'TESTE CAMPANHA EXP'); openEx(x.id); EXI[x.id] = true; render(); });
   // separação: B vai para a manutenção (cancelado com motivo), o resto confirmado
-  await linhaMain(page, B).locator('.b-canc').click();
-  await d(page).locator('button', { hasText: 'Manutenção' }).click();
+  await excluir(page, linhaMain(page, B), { motivo: 'Manutenção' });   // tirar é exclusão (2026-12-23)
   await sincronizado(page);
   await page.locator('#v button', { hasText: 'Confirmar todos os pendentes' }).click();
   await sincronizado(page);
@@ -216,6 +221,7 @@ test('2. Expedição: da reserva ao encerramento, conferência por linha, retorn
   await linhaMain(page, A).locator('.b-qtd').click();
   await d(page).locator('#lq').fill('1');
   await d(page).locator('button', { hasText: 'Salvar' }).click();
+  await confirmaExclusao(page, {});   // diminuir é exclusão (2026-12-23)
   await sincronizado(page);
   await page.locator('#v button', { hasText: 'Confirmar todos os pendentes' }).click();
   await page.locator('#v button[onclick="advance()"]').click();

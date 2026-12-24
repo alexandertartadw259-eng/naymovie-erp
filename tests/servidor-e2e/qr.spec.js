@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { confirmaExclusao } from '../e2e/helpers.js';
 
 // QR do equipamento: etiqueta com link, leitor com formato antigo e abertura pela câmera do celular.
 const d = page => page.locator('#dlg');
@@ -397,9 +398,13 @@ test('RM não avança com peça bloqueada sem liberação da Gestão', async ({ 
   expect((await avisos(page)).some(m => m.startsWith('1 peça(s) bloqueada(s) na RM'))).toBe(true);
   const fase = async () => (await sql(page, `select fase from expedicoes where rm = '9710'`))[0].fase;
   expect(await fase()).toBe('SEPARACAO');
-  // cancelada, a linha deixa avançar
+  // cancelada, a linha deixa avançar (cancelar é exclusão: só a Gestão/Diretoria; a Expedição só pede)
   await page.evaluate(() => lnCanc(EX(cx).items[0].id, 'm'));
-  await d(page).getByRole('button', { name: 'Cancelado pelo cliente' }).click();
+  await expect(page.locator('#dlg h2')).toHaveText('Pedir exclusão');
+  await page.locator('#dlg button', { hasText: 'Voltar' }).click();
+  await entrar(page, 'gestao');
+  await page.evaluate(() => { openEx(S.ex.find(x => x.rm == '9710').id); lnCanc(EX(cx).items[0].id, 'm'); });
+  await confirmaExclusao(page, { motivo: 'Faltante' });   // cancelar é exclusão (2026-12-23)
   await sincronizado(page);
   await page.locator('#v button[onclick="advance()"]').click();
   await sincronizado(page);

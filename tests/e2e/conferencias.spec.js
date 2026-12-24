@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { openAs } from './helpers.js';
+import { openAs, excluir, confirmaExclusao } from './helpers.js';
 
 // Três conferências: separação → saída → (Alugado) → retorno → Encerrado. Pedido de 2026-12-02.
 
@@ -42,8 +42,7 @@ test('fluxo completo com observações acompanhando até o retorno e histórico 
   const principal = page.locator('#v .li:not(.sub)').first();
   await obs(page, principal, 'arranhão na lateral');
   await abrirAcc(page);
-  await page.locator('#dlg .li.sub .b-canc').first().click();
-  await page.locator('#dlg button', { hasText: 'Cancelado pelo cliente' }).click();
+  await excluir(page, page.locator('#dlg .li.sub').first(), { motivo: 'Cancelado pelo cliente' });
   await fecharAcc(page);
   await btn(page, 'Confirmar todos os pendentes').click();
   // a Separação ficou vazia: a fase passou sozinha para a Conferência de saída (abas)
@@ -103,17 +102,17 @@ test('fluxo completo com observações acompanhando até o retorno e histórico 
 
 test('desfazer um cancelamento apaga os avisos e a entrada automática na manutenção', async ({ page }) => {
   const errors = await novaExpedicao(page);
-  const avisos = () => page.evaluate(() => M.filter(m => m.by == 'Sistema' && m.t.includes('RM 99003')).map(m => m.ch + ':' + m.t.split(':')[0]));
+  const avisos = () => page.evaluate(() => M.filter(m => m.by == 'Sistema' && m.t.includes('RM 99003') && !/^(Exclusão|Pedido de exclusão)/.test(m.t)).map(m => m.ch + ':' + m.t.split(':')[0]));
   const mt = () => page.evaluate(() => S.mt.filter(m => m.rm == '99003').length);
   const principal = () => page.locator('#v .li:not(.sub)').first();
 
-  await principal().locator('.b-canc').click();
-  await page.locator('#dlg button', { hasText: 'Faltante' }).click();
+  await excluir(page, principal(), { motivo: 'Faltante' });
   expect((await avisos()).sort()).toEqual(['Estoque:Faltante', 'Locação:Faltante']);
 
-  // Troca o motivo: os avisos do motivo anterior saem.
-  await principal().locator('.b-canc').click();
-  await page.locator('#dlg button', { hasText: 'Manutenção' }).click();
+  // Desfaz e exclui de novo com outro motivo: os avisos do motivo anterior saem.
+  await principal().locator('.b-conf').click();
+  expect(await avisos()).toEqual([]);
+  await excluir(page, principal(), { motivo: 'Manutenção' });
   expect(await avisos()).toEqual(['Manutenção:Enviado à manutenção']);
   expect(await mt()).toBe(1);
 
@@ -131,6 +130,8 @@ const qtd = async (page, row, n) => {
   await row.locator('.b-qtd').first().click();
   await page.locator('#lq').fill(String(n));
   await page.locator('#dlg button', { hasText: 'Salvar' }).click();
+  // diminuir é exclusão (só Gestão/Diretoria, 2 passos, 2026-12-23): a janela já vem com a diferença
+  if (await page.locator('#dlg #exq').isVisible().catch(() => false)) await confirmaExclusao(page, {});
 };
 
 test('quantidade mudada na separação: saída avança e o retorno espera a quantidade nova', async ({ page }) => {
@@ -155,10 +156,7 @@ test('quantidade mudada na separação: saída avança e o retorno espera a quan
   await page.locator('#pn').fill('Produtor');
   await page.locator('#pd').fill('RG 2');
   await page.locator('#dlg button', { hasText: 'Confirmar' }).click();
-  // O acessório saiu com 0: o retorno espera 0 dele.
-  await abrirAcc(page);
-  await expect(page.locator('#dlg .li.sub').first()).toContainText('0× ' + accName);
-  await fecharAcc(page);
+  // O acessório foi excluído inteiro na separação (vira Cancelado): o retorno não cobra nada dele.
   await btn(page, 'Confirmar todos os pendentes').click();
   await btn(page, 'Registrar devolução deste item').click();   // antes do prazo: um item por vez (2026-12-22)
   await page.locator('#dlg button', { hasText: 'Registrar' }).click();
@@ -173,8 +171,7 @@ test('item cancelado antes de sair não aparece para conferir no retorno', async
   await novaExpedicao(page);
   await page.evaluate(() => { const x = EX(cx); x.items.push(Object.assign({}, x.items[0], { id: 777, cf: {}, ac: {}, eq: 'SKYPANEL S60-C' })); save(); render(); });
   const segundo = page.locator('#v .li:not(.sub)').nth(1);
-  await segundo.locator('.b-canc').click();
-  await page.locator('#dlg button', { hasText: 'Cancelado pelo cliente' }).click();
+  await excluir(page, segundo, { motivo: 'Faltante' });
   await btn(page, 'Confirmar todos os pendentes').click();
   // a Separação ficou vazia: a fase passou sozinha para a Conferência de saída (abas)
   await btn(page, 'Confirmar todos os pendentes').click();
@@ -209,10 +206,9 @@ test('locação vê a conferência mas não decide as linhas', async ({ page }) 
 
 test('restaurar na saída apaga também os avisos do cancelamento feito na separação', async ({ page }) => {
   await novaExpedicao(page);
-  const avisos = () => page.evaluate(() => M.filter(m => m.by == 'Sistema' && m.t.includes('RM 99003')).length);
-  await page.locator('#v .li:not(.sub)').first().locator('.b-canc').click();
-  await page.locator('#dlg button', { hasText: 'Cancelado pelo cliente' }).click();
-  expect(await avisos()).toBe(1);
+  const avisos = () => page.evaluate(() => M.filter(m => m.by == 'Sistema' && m.t.includes('RM 99003') && !/^(Exclusão|Pedido de exclusão)/.test(m.t)).length);
+  await excluir(page, page.locator('#v .li:not(.sub)').first(), { motivo: 'Faltante' });
+  expect(await avisos()).toBe(2);
   // a Separação ficou vazia: a fase passou sozinha para a Conferência de saída (abas)
   await page.locator('#v .li:not(.sub)').first().locator('.b-conf').click();
   expect(await avisos()).toBe(0);
@@ -221,8 +217,7 @@ test('restaurar na saída apaga também os avisos do cancelamento feito na separ
 test('manutenção já em andamento mantém a entrada e o aviso ao desfazer', async ({ page }) => {
   await novaExpedicao(page);
   const p = () => page.locator('#v .li:not(.sub)').first();
-  await p().locator('.b-canc').click();
-  await page.locator('#dlg button', { hasText: 'Manutenção' }).click();
+  await excluir(page, p(), { motivo: 'Manutenção' });
   await page.evaluate(() => { S.mt.find(m => m.rm == '99003').st = 'Em reparo'; save(); });
   await p().locator('.b-conf').click();
   expect(await page.evaluate(() => S.mt.filter(m => m.rm == '99003').length)).toBe(1);

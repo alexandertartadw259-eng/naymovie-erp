@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { openAs } from './helpers.js';
+import { openAs, excluir } from './helpers.js';
 
 // Tela da expedição enxuta: ícones nas linhas, acessórios num pop-up, progresso em uma linha,
 // itinerário e dados da entrega fechados por padrão. Pedido de 2026-12-03.
@@ -37,7 +37,7 @@ test('linhas usam ícones; acessórios abrem num pop-up que volta depois das per
   await expect(card.locator('.cfp')).toContainText('0 de 6 decididos');
   await expect(card).not.toContainText('Qtd alterada 0');
   const p = page.locator('#v .li:not(.sub)').first();
-  for (const [c, n] of [['b-conf', 'Confirmado'], ['b-qtd', 'Alterar quantidade'], ['b-canc', 'Cancelado'], ['b-obs', 'Observações'], ['b-foto', 'Estado e fotos']]) {
+  for (const [c, n] of [['b-conf', 'Confirmado'], ['b-qtd', 'Alterar quantidade'], ['b-obs', 'Observações'], ['b-foto', 'Estado e fotos']]) {
     await expect(p.locator('.' + c)).toHaveAttribute('aria-label', n);
     expect((await p.locator('.' + c).textContent()).trim()).toBe('');
   }
@@ -50,8 +50,8 @@ test('linhas usam ícones; acessórios abrem num pop-up que volta depois das per
   await expect(d.locator('.accp .li.sub')).toHaveCount(5);
   await d.locator('.li.sub .b-conf').first().click();
   await expect(d.locator('.li.sub').first()).toHaveClass(/conf/);
-  await d.locator('.li.sub .b-canc').nth(1).click();                  // abre a pergunta do motivo
-  await d.getByRole('button', { name: 'Faltante' }).click();
+  await expect(p.locator('.b-canc')).toHaveCount(0);                  // tirar item é exclusão (2026-12-23)
+  await excluir(page, d.locator('.li.sub').nth(1), { motivo: 'Faltante' });
   await expect(d.locator('.accp')).toBeVisible();                     // pop-up dos acessórios volta
   await expect(d.locator('.li.sub').nth(1)).toHaveClass(/canc/);
   await d.getByRole('button', { name: 'Fechar' }).click();

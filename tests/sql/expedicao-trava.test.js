@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { newDb, asUser, commitAs, mkUser, fails } from './harness.js';
 
 const MSG = 'RM já saiu: só a Gestão edita ou cancela';
+const EXC = 'Só a Gestão ou a Diretoria tiram item da expedição: use Pedir exclusão';
 const rpc = (tx, plano) => tx.query('select * from public.aplicar_reservas($1::jsonb)', [JSON.stringify(plano)]);
 const vazio = { reservas: [], itens: [], apagar_itens: [], apagar_reservas: [] };
 let db, U, n = 0;
@@ -111,7 +112,7 @@ test('confirmar saída passa: RESERVADO→ALUGADO via aplicar_reservas com itens
   // como o store manda (cada tabela numa transação): a expedição com a fase de antes, os itens e as linhas; por último o ALUGADO e a fase nova
   const c = await mk('RESERVADO', 'CONFERINDO_SAIDA');
   await commitAs(db, U.expedicao, tx => tx.query(`update expedicoes set retirou_nome = 'Motorista', retirou_doc = '123', itinerario = '{"a":1}' where id = $1`, [c.xid]));
-  await commitAs(db, U.expedicao, tx => tx.query(`update exp_itens set estado_saida = 'OK', obs_saida = 'ok', qtd = 1, extra = '{"oq":2}' where id = $1`, [c.xi]));   // quantidade baixada na conferência de saída
+  await commitAs(db, U.gestao, tx => tx.query(`update exp_itens set estado_saida = 'OK', obs_saida = 'ok', qtd = 1, extra = '{"oq":2}' where id = $1`, [c.xi]));   // quantidade baixada na conferência de saída (0017: só Gestão/Diretoria)
   await commitAs(db, U.expedicao, tx => tx.query(`insert into exp_linhas(exp_item_id, idx, fase, status) values ($1, 'm', 's', 'conf')`, [c.xi]));
   await commitAs(db, U.expedicao, tx => rpc(tx, { ...vazio, reservas: [reg(c.rid, 'ALUGADO')], itens: [item(c.iid, c.rid, c.eq)] }));
   await commitAs(db, U.expedicao, tx => tx.query(`update expedicoes set fase = 'EM_CAMPO' where id = $1`, [c.xid]));
@@ -211,8 +212,10 @@ test('reserva RESERVADO sem expedição em campo continua livre para locação',
     await tx.query(`update expedicoes set job = 'Outro', saida_prevista = '2027-03-11' where id = $1`, [c.xid]);
     await tx.query(`update exp_itens set qtd = 4 where id = $1`, [c.xi]);
     await tx.query(`insert into exp_itens(expedicao_id, equipamento, qtd) values ($1, 'Outro eq', 1)`, [c.xid]);
-    await tx.query('delete from exp_itens where id = $1', [c.xi]);
   });
+  // tirar o item: só a Gestão ou a Diretoria (0017)
+  expect(await fails(asUser(db, U.expedicao, tx => tx.query('delete from exp_itens where id = $1', [c.xi])))).toBe(EXC);
+  await asUser(db, U.gestao, tx => tx.query('delete from exp_itens where id = $1', [c.xi]));
 });
 
 test('update sem mudança em reserva ALUGADO passa', async () => {
@@ -277,8 +280,13 @@ test('locação e comercial mexem só em extra, item novo e marca de retirada', 
     await asUser(db, u, tx => tx.query(`update expedicoes set extra = '{"pend":[{"eq":"X","q":1}]}' where id = $1`, [c.xid]));
     await asUser(db, u, tx => tx.query(`update expedicoes set extra = '{}' where id = $1`, [c.xid]));
     const novo = (await asUser(db, u, tx => tx.query(`insert into exp_itens(expedicao_id, codigo, equipamento, qtd, extra) values ($1, '9', $2, 1, '{"add":{"por":"A"}}') returning id`, [c.xid, c.eq]))).rows[0].id;
-    await asUser(db, u, tx => tx.query(`update exp_itens set extra = '{"ret":{"por":"A"}}' where id = $1`, [c.xi]));
-    await asUser(db, u, tx => tx.query('delete from exp_itens where id = $1', [novo]));     // sem conferência: pode sair
+    // 0017: marcar retirada e tirar item (mesmo o que acabou de entrar) é só da Gestão ou da Diretoria
+    expect(await fails(asUser(db, u, tx => tx.query(`update exp_itens set extra = '{"ret":{"por":"A"}}' where id = $1`, [c.xi])))).toBe(EXC);
+    expect(await fails(asUser(db, u, async tx => {
+      const id = (await tx.query(`insert into exp_itens(expedicao_id, codigo, equipamento, qtd, extra) values ($1, '9', $2, 1, '{"add":{"por":"A"}}') returning id`, [c.xid, c.eq])).rows[0].id;
+      return tx.query('delete from exp_itens where id = $1', [id]);
+    }))).toBe(EXC);
+    expect(novo).toBeTruthy();
     // o que não pode
     for (const q of [`update expedicoes set fase = 'CONFERINDO_SAIDA' where id = $1`, `update expedicoes set rm = '99' where id = $1`,
       `update expedicoes set cliente = 'Outro' where id = $1`])
@@ -311,17 +319,17 @@ test('locação não escreve outras chaves de extra nem depois da saída', async
   expect((await erro(ok(`update expedicoes set extra = '{"rk":"outra"}' where id = $1`, [c.xid]))).code).toBe('42501');
   expect((await erro(ok(`update exp_itens set extra = '{"ret":1}' where id = $1`, [c.xi]))).code).toBe('42501');   // ret numérico = devolvido
   expect((await erro(ok(`update exp_itens set extra = '{"ck_r":{"a":1}}' where id = $1`, [c.xi]))).code).toBe('42501');
-  await ok(`update exp_itens set extra = '{"ret":{"por":"A","em":1}}' where id = $1`, [c.xi]);
+  expect(await fails(ok(`update exp_itens set extra = '{"ret":{"por":"A","em":1}}' where id = $1`, [c.xi]))).toBe(EXC);   // 0017
   const f = await mk('ALUGADO', 'EM_CAMPO');
   expect((await erro(ok(`update expedicoes set extra = '{"pend":[]}' where id = $1`, [f.xid]))).code).toBe('42501');
   expect((await erro(ok(`update exp_itens set extra = '{"ret":{"por":"A"}}' where id = $1`, [f.xi]))).code).toBe('42501');
   expect((await erro(ok(`update exp_itens set extra = '{"ret":2}' where id = $1`, [f.xi]))).code).toBe('42501');
 });
 
-test('locação retira item que não é o último: a ordem dos outros muda', async () => {
+test('Gestão retira item que não é o último: a ordem dos outros muda', async () => {
   const c = await mk('RESERVADO', 'SEPARACAO');
   const e2 = (await um(db.query(`insert into exp_itens(expedicao_id, codigo, equipamento, qtd, ordem) values ($1, '2', $2, 1, 1) returning id`, [c.xid, c.eq]))).id;
-  await commitAs(db, U.locacao, async tx => {
+  await commitAs(db, U.gestao, async tx => {   // 0017: tirar item é da Gestão ou da Diretoria
     await tx.query('delete from exp_itens where id = $1', [c.xi]);
     await tx.query('update exp_itens set ordem = 0 where id = $1', [e2]);
   });

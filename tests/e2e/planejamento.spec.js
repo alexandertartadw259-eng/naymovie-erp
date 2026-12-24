@@ -65,7 +65,8 @@ async function textoPdf(path) {
   return out;
 }
 
-test('PDF da RM traz o resumo das análises depois das observações', async ({ page }) => {
+// pedido do dono (2026-12-23): a RM não traz mais o resumo automático de conferências e B.O.
+test('PDF da RM traz as observações e não traz mais o resumo das análises', async ({ page }) => {
   const errors = await openAs(page, 'admin');
   await page.evaluate(() => {
     S.ex.unshift({ id: 'EXP-T', rm: '124', job: 'J', phase: 'CONFERINDO_SAIDA', log: [], rets: [],
@@ -75,16 +76,9 @@ test('PDF da RM traz o resumo das análises depois das observações', async ({ 
   });
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Baixar PDF' }).click()]);
   const txt = await textoPdf(await dl.path());
-  const i = txt.indexOf('Observações:');
-  expect(i).toBeGreaterThan(-1);
-  const depois = txt.slice(i);
-  expect(depois.indexOf('Entregar na portaria')).toBeLessThan(depois.indexOf('ANÁLISES DO SISTEMA'));
-  expect(depois).toContain('Fase atual: Conferência de saída');
-  expect(depois.some(l => l.startsWith('CONFERÊNCIA DE SEPARAÇÃO: concluída · 1 de 1 linhas analisadas · por Ana'))).toBe(true);
-  expect(depois).toContain('  - Cancelado: SKYPANEL S60-C (Faltante)');
-  expect(depois).toContain('CONFERÊNCIA DE RETORNO: não iniciada');
-  expect(depois).toContain('OCORRÊNCIAS (B.O.): 1 (1 aberta)');
-  expect(depois).toContain('  - SKYPANEL S60-C: lente riscada · Aberto');
+  expect(txt.join('\n')).toContain('Entregar na portaria');
+  expect(txt.join('\n')).not.toContain('ANÁLISES DO SISTEMA');
+  expect(txt.join('\n')).not.toContain('lente riscada');
   expect(errors).toEqual([]);
 });
 

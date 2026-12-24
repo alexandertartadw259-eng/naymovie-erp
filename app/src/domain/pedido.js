@@ -18,7 +18,16 @@ export function letrasTrocadas(a, b, max = 2) {
 }
 
 const CAMPOS = [['job', 'job'], ['diretor a de fotografia', 'dirFoto'], ['diretor de fotografia', 'dirFoto'], ['diretora de fotografia', 'dirFoto'],
-  ['gaffer', 'eletric'], ['chefe maquinista', 'maquin'], ['projeto', 'job'], ['nome do projeto', 'job'], ['filme', 'job'], ['cliente', 'cli'], ['produtora', 'cli'], ['versao', ''], ['concluida em', ''], ['peso', ''], ['potencia', '']];
+  ['gaffer', 'eletric'], ['chefe maquinista', 'maquin'], ['projeto', 'job'], ['nome do projeto', 'job'], ['filme', 'job'], ['cliente', 'cli'], ['produtora', 'cli'], ['versao', ''], ['concluida em', ''], ['peso', ''], ['potencia', ''],
+  // cabeçalho da RM da empresa (modelo 2026-12-23)
+  ['dir prod', 'dirProd'], ['dir foto', 'dirFoto'], ['dir cena', 'dirCena'], ['produtor', 'produtor'], ['telefone', 'tel'], ['eletric', 'eletric'], ['maquin', 'maquin'], ['resp res', 'resp']];
+
+// RM no modelo da empresa ("Remessa de Equipamentos em Locação"): número, cabeçalho, lista, Observações e
+// "ACOMPANHA OS EQUIPAMENTOS"; o resto (cláusulas, assinaturas, cabeçalho de página) não é pedido
+const RM_TITULO = /remessa de equipamentos em loca/i;
+const RM_COLUNA = /\s+(?=(?:Produtor|Telefone|Eletric\.?|Maquin\.?|Resp\.? Res\.?|Dir\.? (?:Prod|Foto|Cena)\.?)\s*:)/;
+const RM_NUM = /^(\d{3,7})\s*\/\s*([A-Z])$/;
+const RM_RUIDO = /^\d{1,2}\/\d{1,2}\/\d{4}$|^\d{1,2}:\d{2}(?::\d{2})?$|^p[áa]g\.?\s*\d+$|\bcep:|\btel:|^equipamentos$|^qtde\.?(?:\s|$)|encontram-se segurados|confirma[çc][ãa]o da loca|sujeito a an[áa]lise|responsabilidade do cliente o seguro|^declaro\b|^\[_*\]|^(?:nome|rg):?$|_{4,}/i;
 function campo(t) {                                              // undefined = não é cabeçalho; campo '' = cabeçalho sem uso
   const m = t.match(/^([^:;]{3,40})[:;]\s*(.*)$/);
   if (!m) return;
@@ -90,9 +99,36 @@ function linhaData(t) {
 // → cab, itens (equiv: aceita equivalente; serv: equipe ou transporte), duvidas (uma pessoa resolve), conversa (texto do e-mail, só para consulta), datas
 export function lerPedido(texto, { hoje = new Date().toISOString().slice(0, 10) } = {}) {
   const r = { cab: {}, itens: [], duvidas: [], conversa: [], datas: { a: '', b: '', txt: '' } };
-  const linhas = String(texto || '').split(/\r?\n/), topo = linhas.findIndex(l => REMETENTE.test(l));
+  const rm = RM_TITULO.test(String(texto || ''));
+  if (rm) { r.obs = []; r.acomp = []; }
+  // na RM as duas colunas do cabeçalho podem vir na mesma linha ("Cliente: X   Produtor: Y")
+  const linhas = String(texto || '').split(/\r?\n/).flatMap(l => rm ? l.split(RM_COLUNA) : [l]), topo = linhas.findIndex(l => REMETENTE.test(l));
   let sec = '', fim = false, ret = '', dev = '';
+  let zona = '', vimProd = false, posCli = false;                 // zona da RM: '' | 'obs' | 'acomp' | 'fim'
   for (const [nl, linha] of linhas.entries()) {
+    if (rm) {
+      const t0 = linha.trim(), cont = posCli; posCli = false;
+      if (!t0) continue;
+      if (zona == 'fim' || RM_TITULO.test(t0)) { r.conversa.push(limpa(t0)); continue; }
+      const mn = t0.match(RM_NUM);
+      if (mn) { if (!r.cab.num) { r.cab.num = String(+mn[1]); r.cab.rev = mn[2]; } r.conversa.push(t0); continue; }
+      if (/^retirada\s*:/i.test(t0)) { zona = 'fim'; r.conversa.push(limpa(t0)); continue; }
+      if (RM_RUIDO.test(t0)) { r.conversa.push(limpa(t0)); continue; }
+      if (/^observa[çc][õo]es\s*:?$/i.test(t0)) { zona = 'obs'; sec = ''; continue; }
+      if (zona && /^acompanha(?:m)? os equipamentos\s*:?$/i.test(t0)) { zona = 'acomp'; continue; }
+      if (cont && /^[A-ZÀ-Ú][A-ZÀ-Ú.&\- ]{1,24}$/.test(t0) && !campo(t0) && r.cab.cli) { r.cab.cli += ' ' + limpa(t0); continue; }   // "LTDA" na linha de baixo
+      if (zona == 'acomp' && !linhaData(t0)) { r.acomp.push(limpa(t0)); continue; }
+      if (zona == 'obs' && !linhaData(t0)) { r.obs.push(limpa(t0)); continue; }
+      const c = zona ? null : campo(t0);
+      if (c) {
+        let k = c.k;
+        if (k == 'produtor') vimProd = true;
+        if (k == 'tel') k = vimProd ? 'prodTel' : 'cliTel';
+        if (k && c.v && !r.cab[k]) r.cab[k] = c.v;
+        if (k == 'cli') posCli = true;
+        continue;
+      }
+    }
     const t = linha.trim().replace(/^[\uE000-\uF8FF•▪●○◦‣]\s*|^o\s+(?=\d)/, '').replace(/^\d{1,3}[.)]\s+(?=\S*\p{L}|\d|\()/u, ''), n = so(t);   // "3) 2x Tripé": o 3 é da lista
     if (!n || (n.length < 3 && !/\d/.test(n))) continue;         // sujeira de 1 ou 2 letras
     if (/lista confeccionada usando|cineequipamentos|saiba como obter o app/.test(nz(t))) continue;
@@ -103,7 +139,7 @@ export function lerPedido(texto, { hoje = new Date().toISOString().slice(0, 10) 
     if (dt) {
       const [a, b] = lerDatas(dt.v, hoje);
       if (!a) { r.conversa.push(limpa(t)); continue; }
-      if (dt.qual == 'a') ret = a; else if (dt.qual == 'b') dev = b; else if (!r.datas.a) { r.datas.a = a; r.datas.b = b; }
+      if (dt.qual == 'a') ret = a; else if (dt.qual == 'b') dev = b; else if (!r.datas.a) { r.datas.a = a; r.datas.b = b; if (rm) { r.datas.pa = a; r.datas.pb = b; } }
       r.datas.txt += (r.datas.txt ? ' · ' : '') + limpa(t);
       continue;
     }

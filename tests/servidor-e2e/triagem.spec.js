@@ -151,7 +151,7 @@ test('Manutenção com o app já aberto recebe a frente nova e o Em reparo é sa
   await page.evaluate(id => { go('bo'); boDlg(id); }, bid);
   await d(page).locator('button', { hasText: 'Liberar equipamento' }).click();
   await expect(d(page)).toContainText('Liberado por');
-  await d(page).locator('button', { hasText: 'Fechar BO' }).click();
+  await d(page).locator('button', { hasText: 'Fechar B.O.' }).click();
   await expect(page.locator('#toast')).toContainText('Há frentes em aberto');
   await page.locator('body').press('Escape');
   await sincronizado(page);
@@ -164,7 +164,7 @@ test('Manutenção com o app já aberto recebe a frente nova e o Em reparo é sa
   await sincronizado(page);
   await entrar(page, 'admin');
   await page.evaluate(id => { go('bo'); boDlg(id); }, bid);
-  await d(page).locator('button', { hasText: 'Fechar BO' }).click();
+  await d(page).locator('button', { hasText: 'Fechar B.O.' }).click();
   await sincronizado(page);
   expect(await sql(page, `select status, liberado_em is not null lib, fechado_em is not null fech from bos`)).toEqual([{ status: 'Fechado', lib: true, fech: true }]);
   // depois de recarregar os dados (F5), a tela mostra o mesmo

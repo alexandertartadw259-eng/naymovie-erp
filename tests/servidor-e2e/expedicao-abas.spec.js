@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { confirmaExclusao } from '../e2e/helpers.js';
 
 // Expedição em abas: cada item fica na aba da sua etapa (Separação, Conferência de saída, Alugado, Retorno, Devolvido).
 const sql = (page, q, p = []) => page.evaluate(([q, p]) => globalThis.__pg.query(q, p).then(r => r.rows), [q, p]);
@@ -162,6 +163,15 @@ const acrPreencher = async (page, eq, q) => { await page.locator('#acr_eq').fill
 const reservaItem = (page, rm, eq) => sql(page, `select ri.qtd, ri.origem, ri.fornecedor from reserva_itens ri join reservas r on r.id = ri.reserva_id where r.rm = '${rm}' and ri.equipamento = '${eq}' order by ri.origem`);
 const livre = (page, eq) => page.evaluate(eq => { const x = EX(cx); return use(eq, x.sp, x.rp).free; }, eq);
 const abrirRM = (page, rm) => page.evaluate(rm => { openEx(S.ex.find(e => e.rm == rm).id); }, rm);
+// tirar item antes da saída é só da Gestão/Diretoria (2026-12-23): troca para a Gestão e abre a RM com os itens
+async function comoGestao(page, rm) {
+  await sincronizado(page);
+  await entrar(page, 'gestao');
+  await expect.poll(() => page.evaluate(rm => S.ex.some(e => e.rm == rm), rm)).toBe(true);
+  await abrirRM(page, rm);
+  await page.evaluate(() => { EXI[cx] = true; render(); });
+}
+const retirarLinha = async (page, eq) => { await linha(page, eq).locator('button.exb', { hasText: 'Excluir' }).click(); await confirmaExclusao(page, {}); };
 
 test('acrescentar com estoque entra NOVO e soma na reserva', async ({ page }) => {
   const erros = await abrir(page);
@@ -255,7 +265,9 @@ test('retirar antes de separar some e libera', async ({ page }) => {
   await page.locator('#dlg button', { hasText: 'Acrescentar' }).click();
   const antes = await livre(page, 'Abas Spot C10');
   expect(await page.evaluate(() => EX(cx).items.length)).toBe(3);
-  await linha(page, 'Abas Spot C10').locator('button', { hasText: 'Retirar' }).click();
+  await comoGestao(page, '9810');
+  await expect(linha(page, 'Abas Spot C10').locator('button', { hasText: 'Retirar' })).toHaveCount(0);
+  await retirarLinha(page, 'Abas Spot C10');
   expect(await page.evaluate(() => EX(cx).items.map(t => t.eq).sort())).toEqual(['Abas Spot A10', 'Abas Spot B10']);
   expect(await livre(page, 'Abas Spot C10')).toBe(antes + 1);
   await sincronizado(page);
@@ -269,8 +281,9 @@ test('retirado só libera no guardei', async ({ page }) => {
   await rmEmSeparacao(page, '9811', ['Abas Spot A11', 'Abas Spot B11']);
   await linha(page, 'Abas Spot A11').locator('.b-conf').click();   // separado
   const antes = await livre(page, 'Abas Spot A11');
+  await comoGestao(page, '9811');
   await aba(page, 'Conferência de saída').click();
-  await linha(page, 'Abas Spot A11').locator('button', { hasText: 'Retirar' }).click();
+  await retirarLinha(page, 'Abas Spot A11');
   const t = await page.evaluate(() => EX(cx).items.find(i => i.eq == 'Abas Spot A11').ret);
   expect(t).toMatchObject({ por: expect.any(String), em: expect.any(Number) });
   expect(await livre(page, 'Abas Spot A11')).toBe(antes);           // ainda ocupa
@@ -279,7 +292,7 @@ test('retirado só libera no guardei', async ({ page }) => {
   await linha(page, 'Abas Spot A11').locator('button', { hasText: 'Guardei na prateleira' }).click();
   expect(await livre(page, 'Abas Spot A11')).toBe(antes + 1);
   expect(await page.evaluate(() => EX(cx).items.map(i => i.eq))).toEqual(['Abas Spot B11']);
-  expect(await page.evaluate(() => EX(cx).log.map(l => l.t))).toContain('Guardado na prateleira: Abas Spot A11 ×1');
+  expect(await page.evaluate(() => EX(cx).log.map(l => l.t))).toContain('Guardado na prateleira: Abas Spot A11 ×1 · autorizado pela Gestão');   // feito pela Gestão
   await sincronizado(page);
   expect(await reservaItem(page, '9811', 'Abas Spot A11')).toEqual([]);
   expect(await recusas(page)).toEqual([]);
@@ -431,10 +444,10 @@ const adicionarAntigo = (page, eq, q) => page.evaluate(([eq, q]) => {
 test('Adicionar item e QR na Conferência de saída entram NOVO na Separação, com a reserva', async ({ page }) => {
   const erros = await abrir(page);
   await rmEmSeparacao(page, '9830', ['Abas Spot A30', 'Abas Spot B30', 'Abas Spot C30', 'Abas Spot D30']);
-  await expect(page.locator('#v button', { hasText: 'Adicionar item' })).toHaveCount(1);   // antes da conferência: monta a lista
+  await expect(page.locator('#v button', { hasText: /^Adicionar item$/ })).toHaveCount(1);   // antes da conferência: monta a lista
   await page.locator('#v button', { hasText: 'Confirmar todos os pendentes' }).first().click();
   await expect.poll(() => fase(page)).toBe('CONFERINDO_SAIDA');
-  await expect(page.locator('#v button', { hasText: /^Adicionar item$/ })).toHaveCount(0);   // depois: só o "+ Acrescentar item"
+  await expect(page.locator('#v button', { hasText: /^Adicionar item$/ })).toHaveCount(0);   // depois: só o "+ Adicionar item"
   await adicionarAntigo(page, 'Abas Spot C30', 2);
   // separação por QR de um modelo que não está na RM
   await page.evaluate(() => qrSeparar(null, 'Abas Spot D30', 1, null));
@@ -458,6 +471,8 @@ test('Adicionar item antes da conferência: dentro da reserva não é NOVO; alé
   const erros = await abrir(page);
   await rmEmSeparacao(page, '9831', ['Abas Spot A31', 'Abas Spot B31', 'Abas Spot C31']);
   // como se a unidade tivesse faltado ao iniciar: o item A sai da lista e volta pelo Adicionar item
+  // (tirar linha da expedição é só da Gestão desde a 0017; acrescentar continua livre)
+  await comoGestao(page, '9831');
   await page.evaluate(() => { const x = EX(cx); x.items = x.items.filter(t => t.eq != 'Abas Spot A31'); save(); render(); });
   await adicionarAntigo(page, 'Abas Spot A31', 1);
   await adicionarAntigo(page, 'Abas Spot C31', 1);
@@ -486,8 +501,10 @@ test('retirar item com marca s (sem p) fica RETIRADO e Separação vazia anda a 
   const erros = await abrir(page);
   await rmEmSeparacao(page, '9833', ['Abas Spot A33', 'Abas Spot B33']);
   // item antigo: marca s sem p (como a saída antiga gravava)
+  await comoGestao(page, '9833');
   await page.evaluate(() => { const t = EX(cx).items.find(i => i.eq == 'Abas Spot A33'); t.cf = { s: { st: 'conf', by: 'X', ts: Date.now() } }; save(); render(); });
   await page.evaluate(() => retirar(EX(cx).items.find(i => i.eq == 'Abas Spot A33').id));
+  await confirmaExclusao(page, {});
   expect(await page.evaluate(() => typeof EX(cx).items.find(i => i.eq == 'Abas Spot A33').ret)).toBe('object');
   await aba(page, 'Separação').click();
   await expect(linha(page, 'Abas Spot A33').locator('.chip', { hasText: 'RETIRADO' })).toBeVisible();
@@ -498,9 +515,11 @@ test('retirar item com marca s (sem p) fica RETIRADO e Separação vazia anda a 
   // retirar o último pendente (sem marca) também anda a fase
   await rmEmSeparacao(page, '9834', ['Abas Spot A34', 'Abas Spot B34']);
   await linha(page, 'Abas Spot A34').locator('.b-conf').click();
-  await linha(page, 'Abas Spot B34').locator('button', { hasText: 'Retirar' }).click();
+  await comoGestao(page, '9834');
+  await retirarLinha(page, 'Abas Spot B34');
   await expect.poll(() => fase(page)).toBe('CONFERINDO_SAIDA');
-  expect(await page.evaluate(() => EX(cx).log.map(l => l.t))).toContain('Separação conferida · Fase: Conferência de saída');
+  // a exclusão feita pela Gestão andou a fase, então o registro leva "autorizado pela Gestão"
+  expect(await page.evaluate(() => EX(cx).log.map(l => l.t))).toContain('Separação conferida · Fase: Conferência de saída · autorizado pela Gestão');
   await sincronizado(page);
   expect(await recusas(page)).toEqual([]);
   expect(erros).toEqual([]);

@@ -46,7 +46,7 @@ function comFalhas(client) {
 // regra que vale uma vez só
 const umaVez = (pred, modo) => { let usada = false; return info => { if (!usada && pred(info)) { usada = true; return modo; } return null; }; };
 
-let db, ges, exp1, exp2, mnt, cmp, loc1, loc2;
+let db, ges, dir, exp1, exp2, mnt, cmp, loc1, loc2;
 const abertos = [];
 afterEach(() => { while (abertos.length) abertos.pop().parar(); });
 
@@ -97,6 +97,7 @@ beforeAll(async () => {
   await db.query(`insert into equipamentos(nome, patrimonio, tipo, qtd, modo) values
     ('CAM A', '1', 'Câmera', 50, 'q'), ('ULTIMA', '2', 'Luz', 1, 'q'), ('DUPLA', '3', 'Luz', 2, 'q'), ('PAR', '4', 'Luz', 2, 'q')`);
   ges = await mkUser(db, { setor: 'Gestão', admin: true, login: 'ges' });
+  dir = await mkUser(db, { setor: 'Diretoria', login: 'dir' });   // baixar/cancelar antes da saída é só Gestão/Diretoria (0017)
   exp1 = await mkUser(db, { setor: 'Expedição', login: 'exp1' });
   exp2 = await mkUser(db, { setor: 'Expedição', login: 'exp2' });
   mnt = await mkUser(db, { setor: 'Manutenção', login: 'mnt' });
@@ -223,7 +224,7 @@ describe('reservas: o último equipamento', () => {
 describe('expedição: duas pessoas conferindo a mesma RM', () => {
   test('linhas diferentes da mesma RM: as duas conferências ficam, sem aviso', async () => {
     const x = await novaExp('CONFERINDO_SAIDA');
-    const a = await entrar(exp1), b = await entrar(exp2);
+    const a = await entrar(exp1), b = await entrar(ges);
     exDe(a, x.id).items[0].cf = { p: { st: 'conf' } };
     exDe(b, x.id).items[1].cf = { p: { st: 'qtd', q0: 2, q: 1, m: 'faltou' } };
     await Promise.all([a.enviar(), b.enviar()]);
@@ -237,7 +238,7 @@ describe('expedição: duas pessoas conferindo a mesma RM', () => {
     const s = await entrar(exp1);
     exDe(s, x.id).items[0].cf = { p: { st: 'conf' } };
     expect(await s.enviar()).toEqual([]);
-    const a = await entrar(exp1), b = await entrar(exp2);
+    const a = await entrar(ges), b = await entrar(dir);
     exDe(a, x.id).items[0].cf.p = { st: 'qtd', q0: 2, q: 1, m: 'faltou 1' };
     expect(await a.enviar()).toEqual([]);
     exDe(b, x.id).items[0].cf.p = { st: 'canc', m: 'cliente desistiu' };
