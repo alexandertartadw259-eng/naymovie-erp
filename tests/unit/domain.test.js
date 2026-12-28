@@ -3,7 +3,8 @@ import { mini, A, B } from '../fixtures/mini.js';
 import { setToday } from '../../app/src/domain/dates.js';
 import { use } from '../../app/src/domain/stock.js';
 import { rmStat } from '../../app/src/domain/status.js';
-import { poSla } from '../../app/src/domain/urgency.js';
+import { poSla, urg } from '../../app/src/domain/urgency.js';
+import { vi } from 'vitest';
 import { fz } from '../../app/src/domain/text.js';
 import { docNo } from '../../app/src/domain/catalog-rules.js';
 
@@ -65,4 +66,17 @@ test('busca tolerante', () => {
 test('docNo', () => {
   expect(docNo({ num: 12479, rev: 'A' })).toBe('012479/A');
   expect(docNo({ num: '', rev: '' })).toBe('000000/A');
+});
+
+// "parado há N d" conta dias de calendário (como a prévia da manutenção), não horas arredondadas (2026-12-28)
+test('urg: entrada hoje ao meio-dia é parado há 0 d; ontem é 1 d', () => {
+  mini({});
+  vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-01T12:40:00'));
+  try {
+    expect(urg('X', '2026-12-01').days).toBe(0);
+    expect(urg('X', '2026-12-01').txt).toMatch(/^parado há 0 d/);
+    expect(urg('X', '2026-11-30').days).toBe(1);
+    vi.setSystemTime(new Date('2026-12-01T23:50:00'));
+    expect(urg('X', '2026-11-30').days).toBe(1);
+  } finally { vi.useRealTimers(); }
 });

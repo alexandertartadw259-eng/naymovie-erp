@@ -16,6 +16,7 @@ test('tocar no nome abre a prévia com situação, textos, datas, pessoas e hist
   const m = await novaMt(page);
   await page.locator('#mtl .row', { hasText: 'tela trincada' }).locator('.m').click();
   await expect(d(page).locator('h2')).toBeVisible();
+  await expect(d(page)).not.toContainText('parado há 1 d');                 // entrada hoje: 0 d nos dois lugares (2026-12-28)
   for (const t of ['Entrada', 'Parado há 0 d', 'tela trincada', 'Ainda não informado', 'Quem entregou', 'Fulano', 'Ciclano', 'RM 9902', 'Peças e compras', 'Histórico desta manutenção', 'Manutenções anteriores'])
     await expect(d(page)).toContainText(t);
   await d(page).getByRole('button', { name: 'Editar' }).click();

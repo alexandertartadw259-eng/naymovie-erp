@@ -1,5 +1,5 @@
 import { st } from '../state.js';
-import { DAY } from './dates.js';
+import { DAY, td } from './dates.js';
 import { RESA } from './stock.js';
 
 export const LV = { bad: 'Crítico', wr: 'Alto', n: 'Normal' };
@@ -8,8 +8,9 @@ export const URC = { Baixa: 'n', Normal: 'n', Alta: 'wr', Urgente: 'bad', Críti
 export const SLA = { Baixa: 10, Normal: 5, Alta: 3, Urgente: 2, Crítica: 1 };
 
 export function urg(eq, since) {
+  // data (aaaa-mm-dd): dias de calendário até hoje, como a prévia da manutenção; hora exata: dias passados
   const sd = typeof since == 'string' ? new Date(since + 'T00:00:00').getTime() : since;
-  const days = Math.max(0, Math.round((Date.now() - sd) / DAY));
+  const days = typeof since == 'string' ? Math.max(0, Math.round((new Date(td() + 'T00:00:00').getTime() - sd) / DAY)) : Math.max(0, Math.round((Date.now() - sd) / DAY));
   const i180 = new Date(Date.now() - 180 * DAY).toISOString().slice(0, 10), i90 = new Date(Date.now() - 90 * DAY).toISOString().slice(0, 10);
   const n = RESA().filter(r => r.eq == eq && r.c >= i180 && r.s != 'CANCELADO').length;
   const lost = st.S.dem.filter(d => d.eq == eq && d.ts > Date.now() - 90 * DAY).length + st.DATA.canc.filter(c => c[0] == eq && c[1] >= i90).length;
