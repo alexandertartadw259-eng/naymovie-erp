@@ -3688,7 +3688,7 @@ function bcRes(){const x=EX(cx);if(!x)return '';const R=buscar(BCQ,bcLinhas(x),4
     const chip=ret?'<span class="chip n">Retirado</span>':st?`<span class="chip ${st=='conf'?'ok':'wr'}">${esc(LSN[st]||st)}</span>`:'<span class="chip bad">Pendente</span>';
     const bt=!ed?'':!st?`<button class="btn s p" type="button" onclick="bcConf(${a})">Confirmar</button>`:st=='conf'?`<button class="btn s" type="button" onclick="bcConf(${a})">Desfazer</button>`:`<button class="btn s" type="button" onclick="itemDlg(${jsv(t.id)})">Abrir</button>`;
     const tr=bcTrava(x,o.l);
-    return `<div class="row bcr"><div class="m"><b>${esc(o.t)}</b><span>${idx=='m'?t.q+'×'+(u?' · série '+(esc(u.sn)||'pendente'):''):'Acessório do kit'}</span>${tr?`<span>${esc(kitMsg(tr))}</span>`:''}</div>${chip}${bt}</div>`}).join('')}
+    return `<div class="row bcr"><div class="m"><b>${esc(o.t)}</b><span>${idx=='m'?(t.qty??t.q??1)+' un'+(u?' · série '+(esc(u.sn)||'pendente'):''):'Acessório do kit'}</span>${tr?`<span>${esc(kitMsg(tr))}</span>`:''}</div>${chip}${bt}</div>`}).join('')}
 function bcPinta(){const l=$('#bc_l');if(l)l.innerHTML=bcRes()}
 function bcAbre(){if(!bcPode(EX(cx)))return;BCQ='';
   dlg(`<h2>Buscar e conferir</h2><div class="sub">Busque pelo nome (pode ser só um pedaço, mesmo com erro de digitação), pelo patrimônio ou pelo número de série. <b>Enter</b> confirma o primeiro pendente.</div>

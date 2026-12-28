@@ -31,6 +31,8 @@ test('busca acha o equipamento e o acessório do kit e confirma pela janela', as
   const kit = dlg(page).locator('.bcr', { hasText: eq.kit }).first();
   await expect(kit).toContainText('Pendente');
   await expect(kit).toContainText('Confira os acessórios antes');
+  await expect(kit).toContainText('1 un');
+  await expect(dlg(page).locator('#bc_l')).not.toContainText('undefined');
   // acessório do kit aparece pelo próprio nome e confirma pela janela, que continua aberta e atualizada
   await dlg(page).locator('#bc_q').fill(eq.peca);
   const ac = dlg(page).locator('.bcr', { hasText: 'acessório de ' + eq.kit }).first();
