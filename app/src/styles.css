@@ -653,3 +653,6 @@ body:has(.avbar:not([hidden])) #toast{bottom:120px}
 
 /* textos de baixo da linha em linhas separadas (Manutenção: "pouca saída" e "Entregue por" grudavam) */
 .row .m>span:not(.chip)+span:not(.chip){display:block;margin-top:2px}
+/* tipos de equipamento editáveis (2026-12-28) */
+.tgr{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--ln)}
+.tgn{display:flex;gap:8px;align-items:center;margin-top:6px}.tgn input{flex:1}

@@ -107,7 +107,7 @@ test('conferir tipos: aceitar, corrigir, desfazer e trocar à mão', async ({ pa
   await expect(page.locator('#tpl h3')).toHaveText('2 tipos para conferir');
   await bt(page, 'Desfazer').click(); expect(await t('HMI FRESNEL 18.000W ARRI')).toEqual(['Focal', undefined]);
   await expect(page.locator('#tpl h3')).toHaveText('7 tipos para conferir');
-  await page.evaluate(() => eqCadDlg(EQ.findIndex(e => e.n == 'ESTRANHO'))); await page.fill('#cc_t', 'Focal'); await page.locator('#ccSalvar').click();
+  await page.evaluate(() => eqCadDlg(EQ.findIndex(e => e.n == 'ESTRANHO'))); await page.selectOption('#cc_t', 'Focal'); await page.locator('#ccSalvar').click();
   expect(await t('ESTRANHO')).toEqual(['Focal', ['focal']]);
   await page.evaluate(() => { close_(); eqAba('mod'); }); await page.getByLabel('Filtrar por tipo').selectOption('focal');
   await expect(page.locator('#eql .row.c')).toHaveCount(2);

@@ -48,7 +48,7 @@ test('Estoque cria equipamento novo e ele aparece na lista e no banco', async ({
   await page.locator('#v').getByRole('button', { name: 'Novo equipamento' }).click();
   await d(page).locator('#cn_n').fill('  Refletor   Cadastro  Teste ');
   await d(page).locator('#cn_p').fill('PAT-901');
-  await d(page).locator('#cn_t').fill('Focal');
+  await d(page).locator('#cn_t').selectOption('Focal');
   await d(page).locator('#cn_q').fill('3');
   await expect(d(page).locator('#cn_ft')).toBeChecked();
   await btn(page, 'Criar').click();
