@@ -62,3 +62,34 @@ test('salvar sem mudar nada não suja o histórico', async ({ page }) => {
   await expect(page.locator('#toast')).toContainText('Nada foi alterado');
   expect(await page.evaluate(id => S.mt.find(x => x.id == id).hist.length, m.id)).toBe(1);
 });
+
+// pedido do dono (2026-12-28): a linha da fila só abre o pop-up; todos os botões do equipamento ficam dentro dele
+test('a linha não tem botões; o pop-up tem Situação, Pedir peça, Editar e Cancelar manutenção', async ({ page }) => {
+  const erros = await openAs(page, 'gestao');
+  await go(page, 'mt');
+  const m = await novaMt(page);
+  const row = page.locator('#mtl .row', { hasText: 'tela trincada' });
+  await expect(row.locator('button, select')).toHaveCount(0);
+  await row.click();
+  for (const b of ['Pedir peça', 'Editar', 'Cancelar manutenção', 'Fechar']) await expect(d(page).getByRole('button', { name: b, exact: true })).toHaveCount(1);
+  const sit = d(page).getByLabel('Situação da manutenção');
+  await expect(sit).toHaveValue('Entrada');
+  await sit.selectOption('Em reparo');
+  await expect(d(page).locator('.chip', { hasText: 'Em reparo' })).toBeVisible();   // o pop-up continua aberto, já atualizado
+  expect(await page.evaluate(id => S.mt.find(x => x.id == id).st, m.id)).toBe('Em reparo');
+  await d(page).getByRole('button', { name: 'Cancelar manutenção', exact: true }).click();
+  await expect(d(page).locator('h2')).toHaveText('Cancelar manutenção');
+  await d(page).getByRole('button', { name: 'Voltar' }).click();
+  await expect(d(page).locator('h2')).toHaveText(m.eq);                            // Voltar volta para o pop-up
+  expect(erros).toEqual([]);
+});
+
+test('concluir pelo pop-up sem o serviço abre o Editar exigindo os campos', async ({ page }) => {
+  await openAs(page, 'gestao');
+  await go(page, 'mt');
+  const m = await novaMt(page);
+  await page.evaluate(id => mtVer(id), m.id);
+  await d(page).getByLabel('Situação da manutenção').selectOption('Concluído');
+  await expect(d(page).locator('h2')).toHaveText('Editar manutenção');
+  await expect(d(page)).toContainText('Para concluir');
+});
