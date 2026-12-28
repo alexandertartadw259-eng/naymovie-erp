@@ -94,8 +94,9 @@ test('Manutenção com o app já aberto recebe a frente nova e o Em reparo é sa
   await page.evaluate(() => st.store.ressincronizar());
   await expect.poll(() => page.evaluate(() => S.mt.filter(m => m.bo).length), { timeout: 15000 }).toBe(1);
   const mtId = await page.evaluate(() => S.mt.find(m => m.bo).id);
-  const sel = page.locator(`#v select[onchange^="mtSet(${mtId},"]`);
-  await expect(sel).toBeVisible();
+  await page.evaluate(id => mtVer(id), mtId);                       // as ações ficam no pop-up do equipamento (2026-12-28)
+  await expect(d(page).locator('#mtv_st')).toBeVisible();
+  await page.evaluate(() => close_());
 
   // anotação na frente pela Minhas frentes (como o PATRICK às 12:49)
   await page.evaluate(() => go('fr'));
@@ -106,7 +107,8 @@ test('Manutenção com o app já aberto recebe a frente nova e o Em reparo é sa
   await sincronizado(page);
 
   await page.evaluate(() => go('mt'));
-  await page.locator(`#v select[onchange^="mtSet(${mtId},"]`).selectOption('Em reparo');
+  await page.evaluate(id => mtVer(id), mtId);
+  await d(page).locator('#mtv_st').selectOption('Em reparo');
   await sincronizado(page);
   expect(await recusas(page)).toEqual([]);
   expect((await sql(page, `select m.status from manutencoes m join bo_frentes f on f.manutencao_id = m.id`))[0].status).toBe('Em reparo');

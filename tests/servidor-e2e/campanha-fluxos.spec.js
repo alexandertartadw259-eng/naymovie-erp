@@ -429,12 +429,14 @@ test('3. Manutenção: entrada pela fila, editar, Em reparo, concluir (com exig�
   const mid = await page.evaluate(() => S.mt.find(m => m.obs == 'TESTE CAMPANHA MT: não liga').id);
 
   // Em reparo pela fila
-  await page.locator(`#v select[onchange^="mtSet(${mid},"]`).selectOption('Em reparo');
+  await page.evaluate(id => mtVer(id), mid);
+  await d(page).locator('#mtv_st').selectOption('Em reparo');
   await sincronizado(page);
   expect((await sql(page, `select status, inicio_reparo is not null ini from manutencoes where ocorrido like 'TESTE CAMPANHA%'`))).toEqual([{ status: 'Em reparo', ini: true }]);
 
   // concluir pela fila sem serviço → abre editar exigindo os campos
-  await page.locator(`#v select[onchange^="mtSet(${mid},"]`).selectOption('Concluído');
+  await page.evaluate(id => mtVer(id), mid);
+  await d(page).locator('#mtv_st').selectOption('Concluído');
   await expect(d(page)).toContainText('Para concluir');
   await d(page).locator('#mq2').fill('1');
   await d(page).locator('#mst').selectOption('Concluído');
