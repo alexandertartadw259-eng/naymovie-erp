@@ -109,6 +109,10 @@ export function montarCache(T) {
     const n = nomeEq.get(a.equipamento_id); if (n) S.ape.push({ _id: a.id, chave: a.chave, eq: n });
   }
 
+  // tipos de equipamento (0019): sem a tabela (SQL não rodado) fica indefinido e o app usa os de fábrica
+  const tipos = tab('tipos_equipamento');
+  if (tipos.length) S.tipos = [...tipos].sort((a, b) => a.ordem - b.ordem || a.chave.localeCompare(b.chave)).map(t => ({ _id: t.id, k: t.chave, t: t.rotulo, n: t.nome, o: t.ordem }));
+
   Object.assign(S, montarExp(T, hist));
   return { DATA, S, EI_PATHS };
 }
@@ -138,7 +142,7 @@ export function extrairLinhas(S, EQ) {
   ids(EQ, vistos);
   const idEq = new Map(EQ.map(e => [e.n, e._id]));
   const L = { equipamentos: new Map(), unidades: new Map(), manutencoes: new Map(), indisponiveis: new Map(), orcamentos: new Map(), pedidos_compra: new Map(),
-    demanda_perdida: new Map(), pedido_apelidos: new Map(), empresa: null, kits: new Map(), vinculos: new Map(), eventos: [], reservaItens: [] };
+    demanda_perdida: new Map(), pedido_apelidos: new Map(), tipos_equipamento: new Map(), empresa: null, kits: new Map(), vinculos: new Map(), eventos: [], reservaItens: [] };
   const novo = (obj, linha) => { if (!obj._id) L.eventos.push({ linha, obj }); };
 
   for (const e of EQ) {
@@ -191,6 +195,8 @@ export function extrairLinhas(S, EQ) {
 
   ids(S.ape || [], vistos);
   for (const a of S.ape || []) { const e = idEq.get(a.eq); if (e) L.pedido_apelidos.set(a._id, { id: a._id, chave: a.chave, equipamento_id: e }); }
+  ids(S.tipos || [], vistos);
+  for (const t of S.tipos || []) L.tipos_equipamento.set(t._id, { id: t._id, chave: t.k, nome: t.n, rotulo: t.t, ordem: t.o ?? 0 });
 
   extrairExp(S, L, novo, lista => ids(lista, vistos));
 

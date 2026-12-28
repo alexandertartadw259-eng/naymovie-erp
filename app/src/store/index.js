@@ -15,13 +15,13 @@ const INVALIDO = 'Não foi possível salvar: dado inválido. As informações fo
 const TXT = { ok: 'Sincronizado', salvando: 'Salvando…', falha: 'Falha ao salvar — tentando de novo', carregando: 'Carregando dados…' };
 
 const TABELAS = ['equipamentos', 'kit_itens', 'kits_sem_vinculo', 'unidades', 'reservas', 'reserva_itens', 'manutencoes', 'indisponiveis',
-  'orcamentos', 'empresa', 'eventos', 'demanda_perdida', 'pedido_apelidos', 'pedidos_compra',
+  'orcamentos', 'empresa', 'eventos', 'demanda_perdida', 'pedido_apelidos', 'tipos_equipamento', 'pedidos_compra',
   'expedicoes', 'exp_itens', 'exp_linhas', 'retornos', 'bos', 'bo_frentes', 'faltas_conhecidas', 'arquivamentos', 'checklist_marcas'];
 const ANTES_DA_SAIDA = ['SEPARACAO', 'CONFERINDO_SAIDA'];
 const EXP = ['expedicoes', 'exp_itens', 'exp_linhas', 'retornos', 'bos'];          // pais antes dos filhos (chaves estrangeiras)
 const EXP_FIM = ['bo_frentes', 'faltas_conhecidas', 'arquivamentos', 'checklist_marcas'];   // frentes depois de manutenções e pedidos (chaves estrangeiras)
 const VERSIONADAS = ['equipamentos', 'unidades', 'manutencoes', 'orcamentos', 'empresa', 'reservas', 'pedidos_compra', 'expedicoes', 'bos', 'bo_frentes'];
-const PLANAS = ['equipamentos', 'unidades', 'manutencoes', 'indisponiveis', 'orcamentos', 'demanda_perdida', 'pedido_apelidos', 'pedidos_compra', ...EXP, ...EXP_FIM];
+const PLANAS = ['equipamentos', 'unidades', 'manutencoes', 'indisponiveis', 'orcamentos', 'demanda_perdida', 'pedido_apelidos', 'tipos_equipamento', 'pedidos_compra', ...EXP, ...EXP_FIM];
 const PAGINA = 1000;
 const IMG_SEG = 86400;
 
@@ -79,7 +79,7 @@ export function criarStore({ client, aviso = () => {}, status = () => {}, espera
 
   // ---------- leitura ----------
   // Tabela nova que o banco ainda não tem (o site foi publicado antes da migração): o sistema abre sem ela, em vez de parar.
-  const OPCIONAIS = ['pedido_apelidos'], ausentes = new Set();
+  const OPCIONAIS = ['pedido_apelidos', 'tipos_equipamento'], ausentes = new Set();
   async function ler(tabela) {
     if (OPCIONAIS.includes(tabela)) {
       try { const r = await paginar(tabela); ausentes.delete(tabela); return r; }
@@ -464,6 +464,7 @@ export function criarStore({ client, aviso = () => {}, status = () => {}, espera
     if (!ausentes.has('pedido_apelidos')) await enviarPlana('pedido_apelidos', L.pedido_apelidos, R);
     await enviarPlana('pedidos_compra', L.pedidos_compra, R);
     for (const t of EXP_FIM) await enviarPlana(t, L[t], R);
+    if (!ausentes.has('tipos_equipamento')) await enviarPlana('tipos_equipamento', L.tipos_equipamento, R);   // depois dos equipamentos: tipo trocado antes de excluir
     await enviarPlana('bos', L.bos, R);             // BO que está sendo fechado: depois das frentes (o banco confere se todas terminaram)
     await enviarEventos(L, R);
     return R;
