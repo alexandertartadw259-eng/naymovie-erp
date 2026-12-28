@@ -165,7 +165,7 @@ export function extrairLinhas(S, EQ) {
     L.manutencoes.set(m._id, { id: m._id, equipamento: m.eq, qtd: m.qty, status: m.st, entrada: dt(m.ent), rm: m.rm ?? null, ocorrido: m.obs ?? null,
       unidade_id: nul(m.unit), bo_ref: nul(m.bo), ref_linha: nul(m.lnk), inicio_reparo: dt(m.d_rep), conclusao: dt(m.d_fim),
       entregou: m.by_in ?? null, recebeu: m.rec ?? null, liberou: m.lib ?? null, servico: m.serv ?? null, extra: sem(m, CAMPOS_MT) });
-    for (const h of m.hist || []) novo(h, { tipo: 'manutencao', ref_id: m._id, equipamento: m.eq, texto: 'Manutenção: ' + (h.st || ''), dados: sem(h, []) });
+    for (const h of m.hist || []) novo(h, { tipo: 'manutencao', ref_id: m._id, equipamento: m.eq, texto: 'Manutenção: ' + (h.t ? h.t + ' (' + (h.ch || []).map(x => x.c).join(', ') + ')' : h.st || ''), dados: sem(h, []) });
   }
 
   ids(S.ind || [], vistos);
