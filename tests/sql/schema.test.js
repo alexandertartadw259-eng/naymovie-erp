@@ -3,7 +3,7 @@ import { newDb, fails } from './harness.js';
 
 const TABELAS = ['acessos', 'arquivamentos', 'bo_frentes', 'bos', 'checklist_marcas', 'config_acesso', 'demanda_perdida', 'empresa', 'equipamentos', 'eventos', 'exp_itens', 'exp_linhas', 'expedicoes',
   'faltas_conhecidas', 'fotos', 'indisponiveis', 'kit_itens', 'kits_sem_vinculo', 'liberacoes_remotas', 'manutencoes', 'mensagens', 'orcamentos', 'pedido_apelidos', 'pedidos_compra',
-  'perfis', 'redes_empresa', 'reserva_itens', 'reservas', 'retornos', 'sessoes_rede', 'unidades'];
+  'perfis', 'redes_empresa', 'reserva_itens', 'reservas', 'retornos', 'sessoes_rede', 'tipos_equipamento', 'unidades'];
 
 let db;
 beforeAll(async () => { db = await newDb(); });
