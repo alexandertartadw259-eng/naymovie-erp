@@ -660,3 +660,6 @@ body:has(.avbar:not([hidden])) #toast{bottom:120px}
 .acsfora h2{font-size:21px}
 .acsst .row .btn{margin-left:6px}
 .acsr .chip{margin-right:4px}
+/* tipos de equipamento editáveis (2026-12-28) */
+.tgr{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--ln)}
+.tgn{display:flex;gap:8px;align-items:center;margin-top:6px}.tgn input{flex:1}

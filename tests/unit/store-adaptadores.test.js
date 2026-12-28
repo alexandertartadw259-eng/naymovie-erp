@@ -211,3 +211,24 @@ test('qr_ver vai e volta', () => {
   expect(C2.S.co.qrv).toBeNull();
   expect(extrairLinhas(C2.S, C2.DATA.eq).empresa.qr_ver).toBeNull();
 });
+
+// tipos de equipamento editáveis (0019)
+const T1 = '00000000-0000-4000-8000-0000000000c1', T2 = '00000000-0000-4000-8000-0000000000c2';
+const linhasTipos = [{ id: T2, chave: 'u-lentes', nome: 'Lentes', rotulo: 'Lentes', ordem: 13 }, { id: T1, chave: 'acessorio', nome: 'Acessório', rotulo: 'Acessórios', ordem: 6 }];
+test('tipos_equipamento vira S.tipos ordenado', () => {
+  const C = montarCache(vazioT({ tipos_equipamento: linhasTipos }));
+  expect(C.S.tipos).toEqual([{ _id: T1, k: 'acessorio', t: 'Acessórios', n: 'Acessório', o: 6 }, { _id: T2, k: 'u-lentes', t: 'Lentes', n: 'Lentes', o: 13 }]);
+});
+test('sem tabela, S.tipos indefinido', () => {
+  expect(montarCache(vazioT({})).S.tipos).toBeUndefined();
+});
+test('S.tipos volta às linhas', () => {
+  const C = montarCache(vazioT({ tipos_equipamento: linhasTipos }));
+  C.S.tipos.push({ k: 'u-gruas', t: 'Gruas', n: 'Gruas', o: 14 });
+  const L = extrairLinhas(C.S, C.DATA.eq);
+  expect(L.tipos_equipamento.get(T2)).toEqual({ id: T2, chave: 'u-lentes', nome: 'Lentes', rotulo: 'Lentes', ordem: 13 });
+  const novo = [...L.tipos_equipamento.values()].find(r => r.chave == 'u-gruas');
+  expect(novo).toMatchObject({ nome: 'Gruas', rotulo: 'Gruas', ordem: 14 });
+  expect(novo.id).toMatch(/^[0-9a-f-]{36}$/);
+  expect(extrairLinhas(montarCache(vazioT({})).S, []).tipos_equipamento.size).toBe(0);
+});
