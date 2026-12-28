@@ -13,7 +13,21 @@ export const TIPOS_EQ = [
   { k: 'lampada', t: 'Tungstênio, lâmpadas e ribaltas', n: 'Lâmpadas e ribaltas' }, { k: 'tecido', t: 'Tecidos e grip', n: 'Tecidos e grip' },
 ];
 export const TIPOS_PRINCIPAIS = 7;                       // os primeiros aparecem direto; o resto fica em "Mais tipos"
+// a lista vem do banco (tabela tipos_equipamento, 0019) e a Gestão/Diretoria muda; estes são os de fábrica
+export const TIPOS_PADRAO = Object.freeze(TIPOS_EQ.map(x => Object.freeze({ ...x })));
 const POR = new Map(TIPOS_EQ.map(x => [x.k, x]));
+// troca a lista no lugar (quem importou TIPOS_EQ continua vendo a mesma); null = os de fábrica
+export function definirTipos(lista) {
+  TIPOS_EQ.splice(0, TIPOS_EQ.length, ...(lista && lista.length ? lista : TIPOS_PADRAO).map(x => ({ k: x.k, t: x.t, n: x.n })));
+  POR.clear(); TIPOS_EQ.forEach(x => POR.set(x.k, x));
+}
+// chave de um tipo criado por uma pessoa: u-<nome sem acento>, com -2, -3… se já existir
+export function novaChave(nome, existentes) {
+  const b = 'u-' + (nz(nome).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'tipo');
+  let k = b, i = 2; while (existentes.includes(k)) k = b + '-' + i++;
+  return k;
+}
+export const tipoRepetido = nome => { const x = nz(nome).trim(); return TIPOS_EQ.find(y => nz(y.n) == x || nz(y.t) == x); };
 export const tipoTxt = k => POR.get(k)?.t || '';
 export const tipoNome = k => POR.get(k)?.n || '';
 // nome digitado por uma pessoa no cadastro → chave ("Painel", "painéis")
@@ -64,7 +78,7 @@ export function classificar(EQ, kitOf) {
   for (const e of EQ) for (const [p] of kitOf(e.n) || []) if (p != e.n) { if (!usos.has(p)) usos.set(p, new Set()); usos.get(p).add(e.n); }
   const M = new Map();
   for (const e of EQ) {
-    const conf = Array.isArray(e.tp) && e.tp.every(k => POR.has(k)), sug = tiposPeloNome(e.n, { peca: usos.has(e.n), kit: !!(kitOf(e.n) || []).length });
+    const conf = Array.isArray(e.tp) && e.tp.every(k => POR.has(k)), sug = tiposPeloNome(e.n, { peca: usos.has(e.n), kit: !!(kitOf(e.n) || []).length }).filter(k => POR.has(k));
     const tp = conf ? e.tp : sug, ac = tp[0] == 'acessorio', semTipo = !e.t || e.t == 'nan' || e.t == 'Sem tipo';
     // acessório que já estava sem tipo não precisa de conferência: nada diz o contrário
     M.set(e.n, { tp, conf, pend: !conf && !(ac && semTipo), esp: ac ? especie(e.n) : '', marca: marca(e.n), serve: usos.get(e.n) || new Set() });
