@@ -52,7 +52,8 @@ test('triagem completa com Gestão, Manutenção e Compras', async ({ page }) =>
   // Manutenção: Em reparo pela Fila e concluir
   await entrar(page, 'manutencao');
   await page.evaluate(() => go('mt'));
-  const sel = page.locator('#v .row', { hasText: 'TESTE TRIAGEM' }).locator('select');
+  await page.locator('#v .row', { hasText: 'TESTE TRIAGEM' }).click();      // a linha abre o pop-up; a situação fica nele (2026-12-28)
+  const sel = d(page).locator('#mtv_st');
   await expect(sel).toBeVisible();
   await sel.selectOption('Em reparo');
   await sincronizado(page);
